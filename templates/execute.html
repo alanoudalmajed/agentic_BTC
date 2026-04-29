@@ -298,10 +298,11 @@
 
 {% block scripts %}
 <script>
-// Trade page is admin-only — /api/confirm_trade requires AdminUser, and the
-// preview SSE burns LLM credits that non-admins can't act on. Bounce non-admins
-// to / instead of letting them hit a 401 mid-stream.
-if (!requireAuth({ admin: true })) { /* halts further code; redirect already triggered */ }
+// Page is open to any signed-in user: non-admins see the analysis preview but
+// the Confirm panel is hidden via .admin-only (mirrors the AdminUser gate on
+// /api/confirm_trade). Locking the page entirely was too aggressive — users
+// have a legitimate reason to read the agent breakdown.
+if (!requireAuth()) { /* halts further code; redirect already triggered */ }
 
 const cap = s => s ? (s[0].toUpperCase() + s.slice(1)) : '--';
 

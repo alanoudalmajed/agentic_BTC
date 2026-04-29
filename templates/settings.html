@@ -360,11 +360,11 @@
 
 {% block scripts %}
 <script>
-// Settings page is admin-only — every actionable section (Binance keys,
-// scheduler, risk, limits) is .admin-only, and after the page-level fixes
-// above the only thing left for a non-admin is the read-only Account card.
-// They can still see their email + log out from the nav dropdown.
-if (!requireAuth({ admin: true })) { /* redirect already triggered */ }
+// Page is open to any signed-in user — the actionable sections (Binance keys,
+// scheduler, risk, limits) are individually .admin-only. Non-admins still
+// need access for the read-only Account card and the user-only banner that
+// explains why the rest of the page is hidden.
+if (!requireAuth()) { /* redirect already triggered */ }
 
 const u = Auth.user();
 $('acc-email').textContent = u.email;
