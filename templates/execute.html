@@ -1,0 +1,1281 @@
+{% extends "base.html" %}
+
+{% block title %}Trade | MetaBTC{% endblock %}
+
+{% block head_extra %}
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+{% endblock %}
+
+{% block content %}
+
+<header class="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+  <div>
+    <p class="text-[10px] font-semibold text-ink-secondary uppercase tracking-widest mb-1">Make a trade</p>
+    <h1 class="text-2xl font-bold text-ink-primary dark:text-on-surface tracking-tight">New Trade</h1>
+    <div class="flex items-center gap-2 mt-2">
+      <span class="w-2 h-2 rounded-full bg-tertiary" id="hdr-dot"></span>
+      <span class="text-xs font-semibold text-ink-secondary" id="hdr-phase">Ready to start</span>
+    </div>
+  </div>
+  <button id="btn-analyze"
+          class="px-5 py-2.5 bg-primary hover:bg-primary-hover text-on-primary font-bold text-sm rounded-lg shadow-sm flex items-center gap-2 whitespace-nowrap">
+    <span class="material-symbols-outlined text-[18px]">play_arrow</span>
+    Run Analysis
+  </button>
+</header>
+
+<!-- ─── BTC CANDLESTICK CHART (admin-only — distracts non-technical users) ─── -->
+<section class="admin-only mb-6 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
+  <div class="flex items-center justify-between mb-3">
+    <div>
+      <h2 class="text-sm font-bold text-ink-primary dark:text-on-surface">Live Bitcoin Price</h2>
+      <p class="text-[10px] text-ink-secondary">Last 100 candles · pick a timeframe</p>
+    </div>
+    <div class="flex gap-1 bg-surface dark:bg-dk-bg rounded-lg p-1 border border-border-default dark:border-dk-border" id="tf-tabs">
+      {% for tf in ['15m', '1h', '4h', '1d'] %}
+      <button data-tf="{{ tf }}" class="tf-btn px-2.5 py-1 text-[11px] font-semibold rounded {% if tf == '1h' %}bg-white dark:bg-dk-card text-ink-primary dark:text-on-surface shadow-sm{% else %}text-ink-secondary{% endif %}">{{ tf }}</button>
+      {% endfor %}
+    </div>
+  </div>
+  <div id="candle-chart" class="w-full h-72 relative">
+    <div id="candle-loading" class="absolute inset-0 skeleton rounded-lg"></div>
+  </div>
+</section>
+
+<!-- Progress stepper — visualises the 4-stage pipeline as it runs -->
+<section id="progress-stepper" class="mb-5 hidden">
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
+    <div class="flex items-center gap-3 sm:gap-4 overflow-x-auto" id="stepper-list">
+      <!-- 4 step pills built by JS -->
+    </div>
+  </div>
+</section>
+
+<!-- ─── STEP 1: ANALYSIS ─────────────────────────────────────────── -->
+<section id="step-analysis" class="mb-6">
+  <div class="flex items-center gap-2 mb-4">
+    <div id="step1-num" class="w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center text-xs font-bold">1</div>
+    <h2 class="text-base font-bold text-ink-primary dark:text-on-surface">Step 1 — What each Agent sees</h2>
+    <span class="text-xs text-ink-secondary ml-auto" id="step1-status">All four Agents check the market at the same time</span>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-3" id="agents-grid"></div>
+</section>
+
+<!-- ─── STEP 2: TRADING DECISION ────────────────────────────────── -->
+<section id="step-decision" class="mb-6 opacity-40 transition-opacity duration-500">
+  <div class="flex items-center gap-2 mb-4">
+    <div id="step2-num" class="w-6 h-6 rounded-full bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-tertiary flex items-center justify-center text-xs font-bold">2</div>
+    <h2 class="text-base font-bold text-ink-primary dark:text-on-surface">Step 2 — Our Suggestion</h2>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+    <!-- Decision card — direction (bullish/bearish) + confidence (0–100%).
+         Single vocabulary across the whole UI: bullish / bearish. -->
+    <div class="lg:col-span-4 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-6 flex flex-col items-center justify-center text-center" id="score-card">
+      <p class="text-[10px] text-ink-secondary uppercase tracking-widest mb-2">What we suggest</p>
+      <p id="mgr-action" class="text-5xl font-bold text-ink-tertiary leading-none mb-3">--</p>
+
+      <!-- Direction + confidence in one line, same scale the act-threshold uses -->
+      <div class="mb-3">
+        <p class="leading-none">
+          <span id="mgr-direction" class="text-base font-bold uppercase tracking-wide text-ink-tertiary">--</span>
+          <span class="text-base font-bold text-ink-tertiary mx-1">·</span>
+          <span id="mgr-confidence" class="text-3xl font-bold text-ink-primary dark:text-on-surface">--</span>
+        </p>
+        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mt-1">
+          Direction · Confidence
+          <span class="help-icon" data-tip="The Manager combines all Agent votes into a single sentiment direction (bullish or bearish) and a confidence number (0–100%). It only acts when confidence is ≥ the act threshold below.">?</span>
+        </p>
+      </div>
+
+      <!-- Symmetric act-threshold bar: marker slides bearish ← → bullish.
+           Red & green edges fill the "act" zones (≥ confidence threshold). -->
+      <div class="w-full mb-3">
+        <div class="relative h-2 rounded-full overflow-hidden bg-warn/60">
+          <div id="conf-bar-bearish" class="bg-error/80 absolute left-0 top-0 bottom-0" style="width:15%"></div>
+          <div id="conf-bar-bullish" class="bg-tertiary/80 absolute right-0 top-0 bottom-0" style="width:15%"></div>
+          <div id="threshold-marker"
+               class="absolute top-1/2 w-3 h-3 rounded-full bg-ink-primary dark:bg-on-surface border-2 border-white dark:border-dk-card shadow transition-all duration-700"
+               style="left: 50%; transform: translate(-50%, -50%);"></div>
+        </div>
+        <div class="flex justify-between text-[9px] text-ink-tertiary mt-1 font-mono">
+          <span class="text-error font-semibold">← Bearish</span>
+          <span>Neutral</span>
+          <span class="text-tertiary font-semibold">Bullish →</span>
+        </div>
+        <p class="text-[10px] text-ink-tertiary text-center mt-1">
+          Acts only when confidence ≥ <span id="conf-act-pct" class="font-mono font-semibold text-ink-primary dark:text-on-surface">70%</span>
+        </p>
+      </div>
+
+      <span id="mgr-status-tag" class="inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary mb-3">waiting</span>
+
+      <div class="w-full pt-3 border-t border-border-default dark:border-dk-border flex items-center justify-center gap-4 text-[11px] text-ink-secondary">
+        <span>Agents voting <strong class="text-ink-primary dark:text-on-surface font-mono" id="mgr-active-count">--</strong></span>
+        <!-- Admin-only: raw 0–1 score for power users -->
+        <span class="admin-only w-px h-3 bg-border-default dark:bg-dk-border"></span>
+        <span class="admin-only font-mono">raw score: <strong id="mgr-score">--</strong></span>
+        <span class="admin-only font-mono">·</span>
+        <span class="admin-only font-mono">score %: <strong id="mgr-score-pct">--</strong></span>
+      </div>
+
+      <p id="mgr-reason" class="text-xs text-ink-secondary text-left mt-3 leading-relaxed"></p>
+    </div>
+
+    <!-- Per-signal contribution breakdown -->
+    <div class="lg:col-span-4 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">How each AI voted<span class="help-icon" data-tip="Each AI's vote = direction (Buy or Sell) × how sure × how much we trust it.">?</span></h3>
+        <span id="meta-badge" class="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded bg-surface dark:bg-dk-bg text-ink-secondary">waiting</span>
+      </div>
+
+      <!-- Impact rows: Signal · Conf × Weight = Impact -->
+      <div class="space-y-3" id="impact-container"></div>
+
+      <div class="mt-4 pt-4 border-t border-border-default dark:border-dk-border grid grid-cols-3 gap-2 text-center">
+        <div>
+          <p class="text-[9px] text-ink-secondary uppercase">If we buy<span class="help-icon" data-tip="Percent of your cash we would spend if you confirm a BUY.">?</span></p>
+          <p class="text-sm font-bold text-tertiary" id="meta-buy-pct">--</p>
+        </div>
+        <div>
+          <p class="text-[9px] text-ink-secondary uppercase">If we sell<span class="help-icon" data-tip="Percent of your BTC we would sell if you confirm a SELL.">?</span></p>
+          <p class="text-sm font-bold text-error" id="meta-sell-pct">--</p>
+        </div>
+        <div>
+          <p class="text-[9px] text-ink-secondary uppercase">Market mood<span class="help-icon" data-tip="How wild the market is right now. High = bigger price swings, smaller trades. Low = calmer market, normal trades.">?</span></p>
+          <p class="text-sm font-bold text-ink-primary dark:text-on-surface" id="meta-vol">--</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Execute Controls -->
+    <div class="lg:col-span-4 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5">
+      <div id="exec-pre">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">Place the trade</h3>
+          <span id="sys-recommend" class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary">--</span>
+        </div>
+
+        <div class="flex gap-1 mb-3 bg-surface dark:bg-dk-bg rounded-lg p-1 border border-border-default dark:border-dk-border">
+          <button id="mode-auto"   class="flex-1 py-1.5 text-xs font-semibold rounded-md bg-white dark:bg-dk-card text-ink-primary dark:text-on-surface shadow-sm">Use suggestion</button>
+          <button id="mode-manual" class="flex-1 py-1.5 text-xs font-semibold rounded-md text-ink-secondary">Decide myself</button>
+        </div>
+
+        <div id="auto-controls">
+          <p class="text-xs text-ink-secondary leading-relaxed">
+            Go with our suggestion. The system picks how much to trade and follows your safety rules.
+          </p>
+        </div>
+
+        <div id="manual-controls" style="display:none">
+          <div class="flex gap-2 mb-3">
+            <button id="man-buy"  class="flex-1 py-2 rounded-lg text-xs font-bold border border-border-default dark:border-dk-border text-ink-secondary hover:border-tertiary">BUY</button>
+            <button id="man-sell" class="flex-1 py-2 rounded-lg text-xs font-bold border border-border-default dark:border-dk-border text-ink-secondary hover:border-error">SELL</button>
+          </div>
+          <div>
+            <div class="flex justify-between items-baseline text-[11px] mb-1">
+              <span class="text-ink-secondary">How much to trade</span>
+              <span>
+                <span class="font-bold text-ink-primary dark:text-on-surface" id="pct-display">10%</span>
+                <span class="text-ink-tertiary font-mono ml-1" id="pct-dollar">≈ --</span>
+              </span>
+            </div>
+            <input id="pct-slider" type="range" min="1" max="100" value="10" class="w-full accent-primary"/>
+            <!-- Quick-pick chips so users don't need to drag for round numbers -->
+            <div class="flex gap-1 mt-2">
+              <button type="button" data-pct="25" class="pct-chip flex-1 py-1 text-[10px] font-semibold rounded border border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">25%</button>
+              <button type="button" data-pct="50" class="pct-chip flex-1 py-1 text-[10px] font-semibold rounded border border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">50%</button>
+              <button type="button" data-pct="75" class="pct-chip flex-1 py-1 text-[10px] font-semibold rounded border border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">75%</button>
+              <button type="button" data-pct="100" class="pct-chip flex-1 py-1 text-[10px] font-semibold rounded border border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">Max</button>
+            </div>
+          </div>
+          <p class="text-[11px] text-ink-secondary mt-2" id="manual-desc">Pick Buy or Sell and choose how much of your money to use.</p>
+        </div>
+
+        <button id="btn-confirm" disabled
+                class="w-full mt-4 py-2.5 bg-primary/30 text-on-primary/50 font-bold text-sm rounded-lg cursor-not-allowed flex items-center justify-center gap-2">
+          <span class="material-symbols-outlined text-[18px]">check_circle</span> Confirm &amp; place trade
+        </button>
+      </div>
+
+      <div id="exec-result" style="display:none">
+        <div id="result-header" class="text-center pb-3 border-b border-border-default dark:border-dk-border mb-3">
+          <p id="result-action" class="text-2xl font-bold mb-1">--</p>
+          <span id="result-status-tag" class="text-[10px] font-bold uppercase">--</span>
+        </div>
+        <div id="result-details" class="text-xs space-y-1.5"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Confirmation modal — shown before any real trade.
+     Visual style switches between Practice (amber) and Live (red) once the
+     mode is known. Live mode also adds a typed-confirmation field so users
+     can't tap through real-money trades by accident. -->
+<div id="confirm-modal" class="hidden fixed inset-0 z-[80] flex items-center justify-center p-4 modal-backdrop">
+  <div id="confirm-card"
+       class="bg-white dark:bg-dk-card rounded-xl border-2 border-warn/40 max-w-md w-full shadow-2xl">
+    <!-- Top accent strip + headline; class swapped at runtime by setConfirmMode() -->
+    <div id="confirm-strip" class="h-1.5 bg-warn rounded-t-[10px]"></div>
+    <div class="px-5 py-4 border-b border-border-default dark:border-dk-border flex items-start gap-3">
+      <span id="confirm-icon" class="material-symbols-outlined text-warn text-[28px]">warning</span>
+      <div>
+        <h2 id="confirm-title" class="text-base font-bold text-ink-primary dark:text-on-surface">Are you sure?</h2>
+        <p id="confirm-subtitle" class="text-xs text-ink-secondary mt-0.5">Check the details below. Once you confirm, the trade goes through and cannot be undone.</p>
+      </div>
+    </div>
+    <div class="p-5 space-y-3 text-sm">
+      <div class="flex items-center justify-between">
+        <span class="text-ink-secondary">Trading mode</span>
+        <span id="confirm-mode" class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-warn-bg text-warn border border-warn/30">PRACTICE</span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="text-ink-secondary">What we'll do</span>
+        <span id="confirm-action" class="text-base font-bold">--</span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="text-ink-secondary">How much</span>
+        <span id="confirm-size" class="font-mono font-bold">--</span>
+      </div>
+      <!-- Live $ estimate + risk hint, computed from the wallet snapshot.
+           Shown to ALL users (not admin-only) — this is the safety-critical
+           "what does this trade actually cost / what could I lose" answer. -->
+      <div class="flex items-center justify-between">
+        <span class="text-ink-secondary">Estimated amount</span>
+        <span id="confirm-amount-usd" class="font-mono font-bold text-ink-primary dark:text-on-surface">--</span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="text-ink-secondary">Max possible loss<span class="help-icon" data-tip="Estimated worst-case loss based on your Emergency Stop drawdown limit (Settings → Safety Rules). If Emergency Stop is off, we show 100% as the cap.">?</span></span>
+        <span id="confirm-max-loss" class="font-mono font-bold text-error">--</span>
+      </div>
+      <div class="admin-only flex items-center justify-between">
+        <span class="text-ink-secondary">Score</span>
+        <span id="confirm-score" class="font-mono font-bold">--</span>
+      </div>
+      <div class="pt-2 border-t border-border-default dark:border-dk-border">
+        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Why</p>
+        <p id="confirm-reason" class="text-xs leading-relaxed">--</p>
+      </div>
+      <!-- Live-mode warning + typed-confirmation. Hidden in Practice mode. -->
+      <div id="confirm-live-block" class="hidden mt-2 p-3 rounded-lg bg-error-bg dark:bg-[#1a0c0c] border border-error/40">
+        <p class="text-xs font-bold text-error mb-1">⚠ Real money will move</p>
+        <p class="text-[11px] text-ink-secondary mb-2">This is a real Binance order. Type <strong>LIVE</strong> below to enable the confirm button.</p>
+        <input id="confirm-live-input" type="text" placeholder="Type LIVE" autocomplete="off"
+               class="w-full font-mono text-sm tracking-widest"/>
+      </div>
+    </div>
+    <div class="px-5 py-4 border-t border-border-default dark:border-dk-border flex gap-2 justify-end">
+      <button id="confirm-cancel"
+              class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg">
+        Cancel
+      </button>
+      <button id="confirm-go"
+              class="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg flex items-center gap-2">
+        <span class="material-symbols-outlined text-[16px]">check</span><span id="confirm-go-label">Place trade</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+if (!requireAuth()) { /* halts further code; redirect already triggered */ }
+
+const cap = s => s ? (s[0].toUpperCase() + s.slice(1)) : '--';
+
+// ── Live Bitcoin price chart ──────────────────────────────────────────
+let candleSeries = null, chart = null, currentTf = '1h';
+
+function initChart() {
+  const isDark = document.documentElement.classList.contains('dark');
+  const el = $('candle-chart');
+  chart = LightweightCharts.createChart(el, {
+    width: el.clientWidth,
+    height: 288,
+    layout: { background: { color: 'transparent' }, textColor: isDark ? '#848E9C' : '#707A8A' },
+    grid: {
+      vertLines: { color: isDark ? 'rgba(42,47,58,0.4)' : 'rgba(234,236,239,0.4)' },
+      horzLines: { color: isDark ? 'rgba(42,47,58,0.4)' : 'rgba(234,236,239,0.4)' },
+    },
+    crosshair: { mode: 1 },
+    rightPriceScale: { borderColor: isDark ? '#2a2f3a' : '#EAECEF' },
+    timeScale:       { borderColor: isDark ? '#2a2f3a' : '#EAECEF', timeVisible: true, secondsVisible: false },
+  });
+  candleSeries = chart.addCandlestickSeries({
+    upColor: '#006d41', downColor: '#ba1a1a',
+    borderUpColor: '#006d41', borderDownColor: '#ba1a1a',
+    wickUpColor: '#006d41', wickDownColor: '#ba1a1a',
+  });
+  window.addEventListener('resize', () => { if (chart) chart.applyOptions({ width: el.clientWidth }); });
+}
+
+async function loadCandles(tf) {
+  if (!candleSeries) return;
+  try {
+    const url = `https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=${tf}&limit=100`;
+    const data = await fetch(url).then(r => r.json());
+    const candles = data.map(k => ({
+      time: Math.floor(k[0] / 1000),
+      open:  parseFloat(k[1]),
+      high:  parseFloat(k[2]),
+      low:   parseFloat(k[3]),
+      close: parseFloat(k[4]),
+    }));
+    candleSeries.setData(candles);
+    chart.timeScale().fitContent();
+    $('candle-loading').style.display = 'none';
+  } catch (e) {
+    $('candle-loading').style.display = 'none';
+    Toast.show('Could not load chart', 'warn');
+  }
+}
+
+initChart();
+loadCandles(currentTf);
+
+document.querySelectorAll('.tf-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentTf = btn.dataset.tf;
+    document.querySelectorAll('.tf-btn').forEach(b => {
+      b.className = 'tf-btn px-2.5 py-1 text-[11px] font-semibold rounded ' +
+        (b === btn ? 'bg-white dark:bg-dk-card text-ink-primary dark:text-on-surface shadow-sm' : 'text-ink-secondary');
+    });
+    $('candle-loading').style.display = '';
+    loadCandles(currentTf);
+  });
+});
+
+// ── Signal cards (4 signals) ───────────────────────────────────────────────
+const AGENTS = [
+  { id: 'market',   label: 'Market Agent',   icon: 'show_chart',     desc: 'Price charts'          },
+  { id: 'news',     label: 'News Agent',     icon: 'newspaper',      desc: 'Latest BTC news'       },
+  { id: 'economic', label: 'Economy Agent',  icon: 'account_balance', desc: 'Stocks & rates'        },
+  { id: 'onchain',  label: 'On-Chain Agent', icon: 'hub',            desc: 'Whale wallets & exchange flows' },
+];
+
+// ── Progress stepper ─────────────────────────────────────────────────────
+const STEPS = [
+  { id: 'collect', label: 'Collect data',  icon: 'cloud_download' },
+  { id: 'signals', label: 'Run signals',   icon: 'analytics'      },
+  { id: 'tune',    label: 'Auto-tune',     icon: 'tune'           },
+  { id: 'decide',  label: 'Final decision', icon: 'gavel'         },
+];
+
+(function buildStepper() {
+  $('stepper-list').innerHTML = STEPS.map((s, i) => `
+    <div class="flex items-center ${i < STEPS.length - 1 ? 'flex-1' : ''}">
+      <div id="step-${s.id}" class="flex items-center gap-2 whitespace-nowrap">
+        <div id="step-${s.id}-bubble" class="w-7 h-7 rounded-full border-2 border-border-default dark:border-dk-border bg-surface dark:bg-dk-bg flex items-center justify-center transition-all">
+          <span class="material-symbols-outlined text-ink-tertiary text-[16px]">${s.icon}</span>
+        </div>
+        <div>
+          <p id="step-${s.id}-label" class="text-xs font-bold text-ink-tertiary">${s.label}</p>
+        </div>
+      </div>
+      ${i < STEPS.length - 1
+        ? `<div id="step-${s.id}-connector" class="flex-1 h-px bg-border-default dark:bg-dk-border mx-2 sm:mx-3"></div>`
+        : ''}
+    </div>`).join('');
+})();
+
+function setStepState(id, state) {
+  const bubble = $(`step-${id}-bubble`);
+  const label  = $(`step-${id}-label`);
+  if (!bubble || !label) return;
+  const cfg = {
+    pending: { bub: 'border-2 border-border-default dark:border-dk-border bg-surface dark:bg-dk-bg', icon: 'text-ink-tertiary', txt: 'text-ink-tertiary' },
+    active:  { bub: 'border-2 border-primary bg-primary-soft dark:bg-[#3a2c00] animate-pulse',     icon: 'text-on-primary dark:text-primary', txt: 'text-on-primary dark:text-primary' },
+    done:    { bub: 'border-2 border-tertiary bg-tertiary-soft dark:bg-[#0a1a10]',                  icon: 'text-tertiary',                     txt: 'text-tertiary' },
+  };
+  const c = cfg[state] || cfg.pending;
+  bubble.className = `w-7 h-7 rounded-full ${c.bub} flex items-center justify-center transition-all`;
+  bubble.querySelector('.material-symbols-outlined').className = 'material-symbols-outlined ' + c.icon + ' text-[16px]';
+  label.className  = 'text-xs font-bold ' + c.txt;
+}
+
+function setStepConnector(id, done) {
+  const c = $(`step-${id}-connector`);
+  if (c) c.className = 'flex-1 h-px ' + (done ? 'bg-tertiary' : 'bg-border-default dark:bg-dk-border') + ' mx-2 sm:mx-3';
+}
+
+function resetStepper() {
+  STEPS.forEach((s, i) => {
+    setStepState(s.id, 'pending');
+    if (i < STEPS.length - 1) setStepConnector(s.id, false);
+  });
+}
+
+function showStepper() { $('progress-stepper').classList.remove('hidden'); }
+function advanceStep(id) {
+  // Mark all earlier steps as done, this one as active
+  let foundActive = false;
+  STEPS.forEach((s, i) => {
+    if (s.id === id) {
+      setStepState(s.id, 'active');
+      foundActive = true;
+    } else if (!foundActive) {
+      setStepState(s.id, 'done');
+      if (i < STEPS.length - 1) setStepConnector(s.id, true);
+    }
+  });
+}
+function completeStepper() {
+  STEPS.forEach((s, i) => {
+    setStepState(s.id, 'done');
+    if (i < STEPS.length - 1) setStepConnector(s.id, true);
+  });
+}
+
+(function buildAgentCards() {
+  $('agents-grid').innerHTML = AGENTS.map(a => `
+    <div id="card-${a.id}" class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 transition-all">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-lg bg-primary-soft dark:bg-[#3a2c00] flex items-center justify-center text-on-primary dark:text-primary">
+            <span class="material-symbols-outlined text-[20px]">${a.icon}</span>
+          </div>
+          <div>
+            <p class="text-sm font-bold text-ink-primary dark:text-on-surface">${a.label}</p>
+            <p class="text-[10px] text-ink-secondary">${a.desc}</p>
+          </div>
+        </div>
+        <span id="${a.id}-badge" class="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded bg-surface dark:bg-dk-bg text-ink-secondary">idle</span>
+      </div>
+      <div class="grid grid-cols-2 gap-3 pt-3 border-t border-border-default dark:border-dk-border">
+        <div>
+          <p class="text-[10px] text-ink-secondary uppercase mb-1">Its vote</p>
+          <span id="${a.id}-signal" class="px-2 py-0.5 rounded text-xs font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary">--</span>
+        </div>
+        <div>
+          <p class="text-[10px] text-ink-secondary uppercase mb-1">How sure</p>
+          <span id="${a.id}-conf" class="text-sm font-bold text-ink-secondary">--</span>
+        </div>
+      </div>
+      <div class="mt-3 pt-3 border-t border-border-default dark:border-dk-border">
+        <p class="text-[10px] text-ink-secondary uppercase mb-1.5">Why</p>
+        <div id="${a.id}-reasons" class="text-[11px] text-ink-primary dark:text-on-surface leading-relaxed max-h-28 overflow-y-auto"><span class="text-ink-secondary italic">Run analysis to see why.</span></div>
+      </div>
+
+      <!-- Admin-only: raw Input + raw Output. Hidden in user view via CSS. -->
+      <details class="admin-only mt-3 pt-3 border-t border-border-default dark:border-dk-border group">
+        <summary class="cursor-pointer flex items-center justify-between text-[10px] text-ink-secondary uppercase tracking-wide hover:text-ink-primary dark:hover:text-on-surface select-none">
+          <span class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[14px]">data_object</span>
+            Input &amp; Output (technical)
+          </span>
+          <span class="material-symbols-outlined text-[16px] transition-transform group-open:rotate-180">expand_more</span>
+        </summary>
+        <div class="mt-2 space-y-2">
+          <div>
+            <p class="text-[9px] font-bold text-ink-tertiary uppercase tracking-wider mb-1">↓ Input — what the agent received</p>
+            <pre id="${a.id}-input" class="text-[10px] font-mono leading-relaxed bg-surface dark:bg-dk-bg p-2 rounded border border-border-default dark:border-dk-border max-h-48 overflow-auto whitespace-pre-wrap"><span class="text-ink-tertiary italic">Click "Run Analysis" to load.</span></pre>
+          </div>
+          <div>
+            <p class="text-[9px] font-bold text-ink-tertiary uppercase tracking-wider mb-1">↑ Output — raw LLM response</p>
+            <pre id="${a.id}-output" class="text-[10px] font-mono leading-relaxed bg-surface dark:bg-dk-bg p-2 rounded border border-border-default dark:border-dk-border max-h-48 overflow-auto whitespace-pre-wrap"><span class="text-ink-tertiary italic">Awaiting agent response...</span></pre>
+          </div>
+        </div>
+      </details>
+    </div>`).join('');
+})();
+
+// ── Per-signal impact rows (Signal · Confidence × Weight = Impact) ──────
+// State accumulates as the SSE stream completes signals + meta weights.
+const _signalState = { market: {}, news: {}, economic: {}, onchain: {} };
+
+(function buildImpactRows() {
+  // Layout: agent label + signal pill + bar are USER-friendly. The
+  // numeric impact ("conf × weight = +0.15") is admin-only — confuses
+  // non-technical users. The bar conveys magnitude visually for everyone.
+  $('impact-container').innerHTML = AGENTS.map(a => `
+    <div class="text-[11px]">
+      <div class="flex items-center justify-between mb-1">
+        <span class="font-semibold text-ink-primary dark:text-on-surface">${a.label}</span>
+        <span class="admin-only font-mono font-bold" id="impact-${a.id}-val">--</span>
+      </div>
+      <div class="flex items-center gap-2 text-ink-secondary">
+        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg" id="impact-${a.id}-sig">--</span>
+        <span class="admin-only font-mono" id="impact-${a.id}-conf">--</span>
+        <span class="admin-only">×</span>
+        <span class="admin-only font-mono" id="impact-${a.id}-w">--</span>
+      </div>
+      <div class="mt-1 h-1 bg-surface dark:bg-dk-bg rounded-full overflow-hidden">
+        <div class="h-full transition-all duration-500" id="impact-${a.id}-bar" style="width:0"></div>
+      </div>
+    </div>`).join('');
+})();
+
+function _renderImpact(id) {
+  const s = _signalState[id];
+  if (!s) return;
+  const sig    = s.signal || null;
+  const conf   = s.confidence != null ? s.confidence : null;
+  const weight = s.weight    != null ? s.weight    : null;
+
+  const sigEl  = $(`impact-${id}-sig`);
+  const confEl = $(`impact-${id}-conf`);
+  const wEl    = $(`impact-${id}-w`);
+  const valEl  = $(`impact-${id}-val`);
+  const barEl  = $(`impact-${id}-bar`);
+
+  if (sigEl) {
+    sigEl.textContent = sig ? sig : '--';
+    const cls = sig === 'bullish' ? 'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary'
+              : sig === 'bearish' ? 'bg-error-bg dark:bg-[#1a0c0c] text-error'
+              : 'bg-surface dark:bg-dk-bg text-ink-secondary';
+    sigEl.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ' + cls;
+  }
+  if (confEl) confEl.textContent = conf  != null ? Math.round(conf * 100)  + '%' : '--';
+  if (wEl)    wEl.textContent    = weight != null ? Math.round(weight * 100) + '%' : '--';
+
+  if (sig && conf != null && weight != null) {
+    const dir    = sig === 'bullish' ? 1 : sig === 'bearish' ? -1 : 0;
+    const impact = dir * conf * weight;
+    if (valEl) {
+      valEl.textContent = (impact > 0 ? '+' : '') + impact.toFixed(2);
+      valEl.className   = 'font-mono font-bold ' + (impact > 0 ? 'text-tertiary' : impact < 0 ? 'text-error' : 'text-ink-secondary');
+    }
+    if (barEl) {
+      barEl.style.width = Math.min(Math.abs(impact) * 200, 100) + '%';
+      barEl.className   = 'h-full transition-all duration-500 ' + (impact > 0 ? 'bg-tertiary' : impact < 0 ? 'bg-error' : 'bg-ink-tertiary');
+    }
+  }
+}
+
+function resetImpacts() {
+  for (const id of Object.keys(_signalState)) _signalState[id] = {};
+  AGENTS.forEach(a => _renderImpact(a.id));
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────────
+let analysisRunning = false;
+let analysisComplete = false;
+let currentMode = 'auto';
+let manualAction = null;
+
+// Event log section was removed; keep `log()` as a no-op so existing call sites work.
+function log(_msg, _type) {}
+
+function setBadge(id, text, type) {
+  const el = $(id); if (!el) return;
+  const styles = {
+    idle: 'bg-surface dark:bg-dk-bg text-ink-secondary',
+    run:  'bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary',
+    done: 'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary',
+    err:  'bg-error-bg dark:bg-[#1a0c0c] text-error',
+    na:   'bg-surface dark:bg-dk-bg text-ink-tertiary',
+  };
+  el.textContent = text;
+  el.className = 'text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded ' + (styles[type] || styles.idle);
+}
+
+function sigBadge(id, sig) {
+  const el = $(id); if (!el) return;
+  if (sig === 'bullish') {
+    el.textContent = 'Up';
+    el.className   = 'px-2 py-0.5 rounded text-xs font-bold uppercase bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary';
+  } else if (sig === 'bearish') {
+    el.textContent = 'Down';
+    el.className   = 'px-2 py-0.5 rounded text-xs font-bold uppercase bg-error-bg dark:bg-[#1a0c0c] text-error';
+  } else {
+    el.textContent = sig ? sig : '--';
+    el.className   = 'px-2 py-0.5 rounded text-xs font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary';
+  }
+}
+
+function sigColor(s) { return s === 'bullish' ? 'text-tertiary' : s === 'bearish' ? 'text-error' : 'text-ink-secondary'; }
+
+// `updateScoreRing` removed — the score ring was replaced by the Decision card.
+
+// ── Mode toggle ──────────────────────────────────────────────────────────
+function setMode(mode) {
+  currentMode = mode;
+  manualAction = null;
+  if (mode === 'auto') {
+    $('mode-auto').className   = 'flex-1 py-1.5 text-xs font-semibold rounded-md bg-white dark:bg-dk-card text-ink-primary dark:text-on-surface shadow-sm';
+    $('mode-manual').className = 'flex-1 py-1.5 text-xs font-semibold rounded-md text-ink-secondary';
+    $('auto-controls').style.display   = '';
+    $('manual-controls').style.display = 'none';
+  } else {
+    $('mode-auto').className   = 'flex-1 py-1.5 text-xs font-semibold rounded-md text-ink-secondary';
+    $('mode-manual').className = 'flex-1 py-1.5 text-xs font-semibold rounded-md bg-white dark:bg-dk-card text-ink-primary dark:text-on-surface shadow-sm';
+    $('auto-controls').style.display   = 'none';
+    $('manual-controls').style.display = '';
+    $('man-buy').className  = 'flex-1 py-2 rounded-lg text-xs font-bold border border-border-default dark:border-dk-border text-ink-secondary hover:border-tertiary';
+    $('man-sell').className = 'flex-1 py-2 rounded-lg text-xs font-bold border border-border-default dark:border-dk-border text-ink-secondary hover:border-error';
+    $('manual-desc').textContent = 'Select an action and set your desired position size.';
+  }
+}
+
+function setManualAction(action) {
+  manualAction = action;
+  if (action === 'BUY') {
+    $('man-buy').className   = 'flex-1 py-2 rounded-lg text-xs font-bold border border-tertiary bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary';
+    $('man-sell').className  = 'flex-1 py-2 rounded-lg text-xs font-bold border border-border-default dark:border-dk-border text-ink-secondary hover:border-error';
+    $('manual-desc').textContent = `Will BUY BTC using ${$('pct-slider').value}% of your USDT balance.`;
+  } else {
+    $('man-sell').className  = 'flex-1 py-2 rounded-lg text-xs font-bold border border-error bg-error-bg dark:bg-[#1a0c0c] text-error';
+    $('man-buy').className   = 'flex-1 py-2 rounded-lg text-xs font-bold border border-border-default dark:border-dk-border text-ink-secondary hover:border-tertiary';
+    $('manual-desc').textContent = `Will SELL ${$('pct-slider').value}% of your BTC balance.`;
+  }
+}
+
+// ── Wire up controls ─────────────────────────────────────────────────────
+$('btn-analyze').addEventListener('click', startAnalysis);
+
+// Auto-run was removed: opening this page used to fire the (rate-limited,
+// LLM-billed) pipeline automatically. That cost real money for users who
+// were just glancing at the page. Now the user must click "Check the market"
+// explicitly. The header phase text below cues that it's idle.
+$('hdr-phase').textContent = 'Click "Check the market" to start';
+$('btn-confirm').addEventListener('click', openConfirmModal);
+$('confirm-cancel').addEventListener('click', closeConfirmModal);
+$('confirm-go').addEventListener('click', () => {
+  // For Live mode the button is gated until "LIVE" is typed exactly.
+  if ($('confirm-go').disabled) return;
+  closeConfirmModal();
+  confirmTrade();
+});
+$('confirm-modal').addEventListener('click', (e) => { if (e.target.id === 'confirm-modal') closeConfirmModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeConfirmModal(); });
+
+// Re-evaluate the Live typed-confirmation as the user types.
+$('confirm-live-input').addEventListener('input', () => {
+  const ok = $('confirm-live-input').value === 'LIVE';
+  $('confirm-go').disabled = !ok;
+  $('confirm-go').className = (ok
+    ? 'px-4 py-2 bg-error hover:opacity-90 text-white font-bold text-xs rounded-lg'
+    : 'px-4 py-2 bg-error/40 text-white/70 font-bold text-xs rounded-lg cursor-not-allowed'
+  ) + ' flex items-center gap-2';
+});
+
+/**
+ * Re-skin the confirm modal based on the current trading mode. Practice gets
+ * an amber accent + warning icon; Live gets a red accent + the typed-confirmation
+ * gate. Called from openConfirmModal so the styling stays in sync with what
+ * the backend would actually do on confirm.
+ */
+function setConfirmMode(mode) {
+  const card    = $('confirm-card');
+  const strip   = $('confirm-strip');
+  const icon    = $('confirm-icon');
+  const chip    = $('confirm-mode');
+  const title   = $('confirm-title');
+  const sub     = $('confirm-subtitle');
+  const liveBlk = $('confirm-live-block');
+  const goBtn   = $('confirm-go');
+  const goLbl   = $('confirm-go-label');
+  const liveIn  = $('confirm-live-input');
+
+  if (mode === 'live') {
+    card.className  = 'bg-white dark:bg-dk-card rounded-xl border-2 border-error/60 max-w-md w-full shadow-2xl';
+    strip.className = 'h-1.5 bg-error rounded-t-[10px]';
+    icon.textContent = 'warning';
+    icon.className   = 'material-symbols-outlined text-error text-[28px]';
+    chip.textContent = 'LIVE — REAL MONEY';
+    chip.className   = 'px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-error-bg text-error border border-error/40';
+    title.textContent = 'Place a real trade?';
+    sub.textContent   = "This will route a real Binance order against your money. There is no undo.";
+    liveBlk.classList.remove('hidden');
+    liveIn.value = '';
+    goBtn.disabled = true;
+    goBtn.className = 'px-4 py-2 bg-error/40 text-white/70 font-bold text-xs rounded-lg cursor-not-allowed flex items-center gap-2';
+    goLbl.textContent = 'Place real trade';
+  } else {
+    // Practice / testnet / no-keys → amber theme, no typed gate
+    card.className  = 'bg-white dark:bg-dk-card rounded-xl border-2 border-warn/40 max-w-md w-full shadow-2xl';
+    strip.className = 'h-1.5 bg-warn rounded-t-[10px]';
+    icon.textContent = 'info';
+    icon.className   = 'material-symbols-outlined text-warn text-[28px]';
+    chip.textContent = mode === 'testnet' ? 'PRACTICE' : 'NO KEYS';
+    chip.className   = 'px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-warn-bg text-warn border border-warn/30';
+    title.textContent = 'Are you sure?';
+    sub.textContent   = "Check the details below. Once you confirm, the trade goes through and cannot be undone.";
+    liveBlk.classList.add('hidden');
+    goBtn.disabled = false;
+    goBtn.className = 'px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg flex items-center gap-2';
+    goLbl.textContent = 'Place trade';
+  }
+}
+
+function openConfirmModal() {
+  if (!analysisComplete) return;
+  if (currentMode === 'manual' && !manualAction) {
+    Toast.show('Select BUY or SELL before executing', 'warn');
+    return;
+  }
+  // Apply mode-specific styling (Practice = amber, Live = red + typed gate)
+  const m = (window.Mode && window.Mode.get()) || { mode: 'unknown' };
+  setConfirmMode(m.mode);
+
+  // Fill modal with the about-to-execute decision
+  const action = (currentMode === 'manual' && manualAction)
+                 ? manualAction
+                 : ($('mgr-action').textContent || 'HOLD');
+  const score  = $('mgr-score').textContent || '--';
+  const reason = $('mgr-reason').textContent || $('manual-desc').textContent || '--';
+  const size   = (currentMode === 'manual')
+                 ? $('pct-slider').value + '% (manual override)'
+                 : ($('meta-buy-pct').textContent !== '--'
+                      ? `BUY ${$('meta-buy-pct').textContent} · SELL ${$('meta-sell-pct').textContent}`
+                      : 'auto');
+
+  $('confirm-action').textContent = action;
+  $('confirm-action').className   = 'text-base font-bold ' +
+    (action === 'BUY' ? 'text-tertiary' : action === 'SELL' ? 'text-error' : 'text-warn');
+  $('confirm-score').textContent  = score;
+  $('confirm-size').textContent   = size;
+  $('confirm-reason').textContent = reason;
+
+  // ── Live $ estimate + max-loss row ───────────────────────────────────
+  // BUY uses USDT cash, SELL converts BTC → USDT. The percentage comes from
+  // either the slider (manual mode) or the Manager's preview position size.
+  let pctOfSide = 0;
+  if (currentMode === 'manual') {
+    pctOfSide = parseInt($('pct-slider').value, 10) / 100;
+  } else if (action === 'BUY') {
+    const t = $('meta-buy-pct').textContent.replace('%','');
+    pctOfSide = t ? parseFloat(t) / 100 : 0;
+  } else if (action === 'SELL') {
+    const t = $('meta-sell-pct').textContent.replace('%','');
+    pctOfSide = t ? parseFloat(t) / 100 : 0;
+  }
+
+  let amountUsd = 0;
+  if (_wallet && pctOfSide > 0 && action !== 'HOLD') {
+    amountUsd = action === 'BUY'
+      ? _wallet.usdt * pctOfSide
+      : (_wallet.btc * _wallet.btc_price) * pctOfSide;
+  }
+  $('confirm-amount-usd').textContent = amountUsd > 0 ? '$' + fmt(amountUsd) : '--';
+
+  // Max loss heuristic: tied to the user's Emergency Stop % (Safety Rules).
+  // We fetch it once per modal open so the figure reflects current settings.
+  // If Emergency Stop is off, fall back to 100% of the trade size.
+  $('confirm-max-loss').textContent = '--';
+  if (amountUsd > 0) {
+    fetch('/api/settings/risk', { headers: Auth.headers() })
+      .then(r => r.json())
+      .then(r => {
+        if (!r || r.error) return;
+        const stopPct = r.enabled ? Number(r.stop_loss_pct || 0) : 1.0;
+        const maxLoss = amountUsd * stopPct;
+        const label   = r.enabled
+          ? `≈ −$${fmt(maxLoss)} (${Math.round(stopPct * 100)}% Stop-Loss)`
+          : `up to −$${fmt(amountUsd)} (Stop-Loss off)`;
+        $('confirm-max-loss').textContent = label;
+      })
+      .catch(() => { /* leave as -- */ });
+  }
+
+  $('confirm-modal').classList.remove('hidden');
+  if (m.mode === 'live') $('confirm-live-input').focus();
+}
+
+function closeConfirmModal() { $('confirm-modal').classList.add('hidden'); }
+$('mode-auto').addEventListener('click',   () => setMode('auto'));
+$('mode-manual').addEventListener('click', () => setMode('manual'));
+$('man-buy').addEventListener('click',     () => setManualAction('BUY'));
+$('man-sell').addEventListener('click',    () => setManualAction('SELL'));
+
+// ── Wallet snapshot used to convert slider % → live $ amount ────────────
+// Fetched once on page open (and re-fetched after a confirmed trade) so the
+// "≈ $X" hint under the slider tracks the user's actual balance rather than
+// hard-coded placeholders.
+let _wallet = null;
+async function fetchWalletSnapshot() {
+  try {
+    const r = await fetch('/api/wallet', { headers: Auth.headers() }).then(r => r.json());
+    if (!r || r.error) return;
+    _wallet = { usdt: Number(r.usdt || 0), btc: Number(r.btc || 0), btc_price: Number(r.btc_price || 0) };
+    updatePctDollar();
+  } catch (e) { /* leave dollar hint as -- */ }
+}
+function updatePctDollar() {
+  const el = $('pct-dollar');
+  if (!el) return;
+  const pct = parseInt($('pct-slider').value, 10) / 100;
+  if (!_wallet || pct <= 0) { el.textContent = '≈ --'; return; }
+  // BUY  → spend USDT cash. SELL → sell BTC at live price.
+  // If no manual action picked yet, show whichever side has balance so the
+  // user gets *some* feedback while exploring the slider.
+  const action = manualAction || (_wallet.usdt > 0 ? 'BUY' : 'SELL');
+  const usd = action === 'BUY'
+    ? _wallet.usdt * pct
+    : (_wallet.btc * _wallet.btc_price) * pct;
+  el.textContent = '≈ $' + fmt(usd);
+}
+fetchWalletSnapshot();
+
+$('pct-slider').addEventListener('input', (e) => {
+  $('pct-display').textContent = e.target.value + '%';
+  updatePctDollar();
+  if (manualAction) setManualAction(manualAction);
+});
+
+// Quick-pick chips: 25 / 50 / 75 / Max
+document.querySelectorAll('.pct-chip').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const v = btn.dataset.pct;
+    $('pct-slider').value = v;
+    $('pct-display').textContent = v + '%';
+    updatePctDollar();
+    if (manualAction) setManualAction(manualAction);
+  });
+});
+
+// ── Reset before new run ─────────────────────────────────────────────────
+function resetAnalysisUI() {
+  $('hdr-dot').className = 'w-2 h-2 rounded-full bg-primary';
+  $('hdr-phase').textContent = 'Running analysis...';
+  $('btn-analyze').disabled = true;
+  $('btn-analyze').className = 'px-5 py-2.5 bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-secondary font-bold text-sm rounded-lg cursor-not-allowed flex items-center gap-2';
+  $('btn-analyze').innerHTML = '<span class="material-symbols-outlined text-[18px] animate-spin">progress_activity</span> Analyzing...';
+
+  $('exec-result').style.display = 'none';
+  $('exec-pre').style.display = '';
+
+  AGENTS.forEach(a => {
+    setBadge(a.id + '-badge', 'Running', 'run');
+    sigBadge(a.id + '-signal', null);
+    $(a.id + '-conf').textContent = '--';
+    $(a.id + '-conf').className = 'text-sm font-bold text-ink-secondary';
+    $(a.id + '-reasons').innerHTML = '<span class="text-ink-secondary italic">Analyzing...</span>';
+  });
+  resetImpacts();
+  setBadge('meta-badge', 'Running', 'run');
+  $('mgr-score').textContent     = '--';
+  $('mgr-score-pct').textContent = '--';
+  $('mgr-direction').textContent = '--';
+  $('mgr-direction').className   = 'text-base font-bold uppercase tracking-wide text-ink-tertiary';
+  $('mgr-confidence').textContent = '--';
+  $('mgr-confidence').className   = 'text-3xl font-bold text-ink-primary dark:text-on-surface';
+  $('mgr-active-count').textContent = '--';
+  $('mgr-action').textContent = '--';
+  $('mgr-action').className   = 'text-5xl font-bold text-ink-tertiary leading-none mb-3';
+  // Reset threshold marker to neutral
+  const _marker = $('threshold-marker');
+  if (_marker) _marker.style.left = '50%';
+  $('mgr-status-tag').textContent = 'awaiting';
+  $('mgr-status-tag').className = 'inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary mb-3';
+  $('mgr-reason').textContent = '';
+
+  $('step-decision').style.opacity = '0.4';
+  $('step2-num').className = 'w-6 h-6 rounded-full bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-tertiary flex items-center justify-center text-xs font-bold';
+  $('btn-confirm').disabled = true;
+  $('btn-confirm').className = 'w-full mt-4 py-2.5 bg-primary/30 text-on-primary/50 font-bold text-sm rounded-lg cursor-not-allowed flex items-center justify-center gap-2';
+  $('btn-confirm').innerHTML = '<span class="material-symbols-outlined text-[18px]">check_circle</span> Confirm &amp; Execute';
+
+  setMode('auto');
+  $('pct-slider').value = 10;
+  $('pct-display').textContent = '10%';
+  $('sys-recommend').textContent = '--';
+  $('sys-recommend').className = 'inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary';
+}
+
+// Admin-only: fetch the raw API input each agent will receive and paint
+// the "Input" pre-blocks. Skipped in user mode to avoid wasted API calls
+// for data that won't be displayed anyway.
+function fetchAgentInputs() {
+  if (document.documentElement.dataset.viewMode !== 'admin') return;
+  const endpoints = {
+    market:   '/api/preview/market',
+    news:     '/api/preview/news',
+    economic: '/api/preview/economic',
+    onchain:  '/api/preview/onchain',
+  };
+  Object.entries(endpoints).forEach(([id, url]) => {
+    const el = $(id + '-input');
+    if (!el) return;
+    el.innerHTML = '<span class="text-ink-tertiary italic">Fetching API data...</span>';
+    fetch(url, { headers: Auth.headers() })
+      .then(r => r.json())
+      .then(d => {
+        if (d && d.error) {
+          el.innerHTML = `<span class="text-error">Error: ${d.error}</span>`;
+        } else {
+          el.textContent = JSON.stringify(d, null, 2);
+        }
+      })
+      .catch(e => { el.innerHTML = `<span class="text-error">Failed: ${e.message}</span>`; });
+  });
+}
+
+// ── Step 1: Run Analysis (SSE) ──────────────────────────────────────────
+function startAnalysis() {
+  if (analysisRunning) return;
+  analysisRunning  = true;
+  analysisComplete = false;
+
+  resetAnalysisUI();
+  resetStepper();
+  showStepper();
+  advanceStep('collect');
+  log('Pipeline execution initiated', 'ok');
+  Toast.show('Pipeline started', 'info');
+
+  // ── Admin-only: fetch the raw API input each agent will receive, in parallel
+  // with the LLM run, and paint the "Input" pre-blocks on each agent card.
+  // We don't await this — the SSE stream below proceeds independently.
+  fetchAgentInputs();
+
+  // EventSource doesn't support headers; pass token as query param
+  const token = Auth.token();
+  const qs = token ? '&token=' + encodeURIComponent(token) : '';
+  const es = new EventSource('/api/run?mode=analyze' + qs);
+
+  es.onmessage = (ev) => {
+    const d = JSON.parse(ev.data);
+    handleEvent(d, es);
+  };
+
+  es.onerror = () => {
+    es.close();
+    analysisRunning = false;
+    $('hdr-phase').textContent = 'Connection error';
+    $('hdr-phase').className   = 'text-xs font-semibold text-error';
+    $('hdr-dot').className     = 'w-2 h-2 rounded-full bg-error';
+    log('SSE connection error. The server may be busy or offline.', 'err');
+    Toast.show('Connection error. Please try again.', 'error');
+    resetAnalyzeBtn();
+    AGENTS.forEach(a => $('card-' + a.id).classList.remove('agent-active'));
+  };
+}
+
+function handleEvent(d, es) {
+  switch (d.type) {
+    case 'auth_error':
+      // Server rejected our token (missing / expired). Stop the stream and
+      // bounce to the login screen rather than silently spinning.
+      es.close();
+      analysisRunning = false;
+      log('Sign-in required: ' + (d.error || 'unauthenticated'), 'err');
+      Toast.show('Please sign in again.', 'error');
+      setTimeout(() => Auth.logout(), 800);
+      break;
+
+    case 'rate_limited': {
+      // Server told us to slow down. Disable the analyze button and re-enable
+      // it after the retry-after window so the user can't spam through it.
+      es.close();
+      analysisRunning = false;
+      const wait = Math.max(1, Number(d.retry_after) || 60);
+      log('Rate limited: ' + (d.error || 'too many runs'), 'warn');
+      Toast.show(d.error || `Slow down — try again in ${wait}s`, 'warn');
+      $('hdr-phase').textContent = `Cooling down (${wait}s)`;
+      $('hdr-dot').className     = 'w-2 h-2 rounded-full bg-warn';
+      const btn = $('btn-analyze');
+      btn.disabled  = true;
+      btn.className = 'px-5 py-2.5 bg-warn/30 text-warn font-bold text-sm rounded-lg shadow-sm flex items-center gap-2 whitespace-nowrap cursor-not-allowed';
+      let left = wait;
+      btn.innerHTML = `<span class="material-symbols-outlined text-[18px]">schedule</span> Wait ${left}s`;
+      const tick = setInterval(() => {
+        left -= 1;
+        if (left <= 0) {
+          clearInterval(tick);
+          resetAnalyzeBtn();
+          $('hdr-phase').textContent = 'Ready';
+          $('hdr-dot').className     = 'w-2 h-2 rounded-full bg-tertiary';
+        } else {
+          btn.innerHTML = `<span class="material-symbols-outlined text-[18px]">schedule</span> Wait ${left}s`;
+        }
+      }, 1000);
+      break;
+    }
+
+    case 'agent_start':
+      if (d.name === 'meta') {
+        setBadge('meta-badge', 'Running', 'run');
+        log('Meta Agent: analyzing trade history...', 'info');
+      } else if (AGENTS.find(a => a.id === d.name)) {
+        setBadge(d.name + '-badge', 'Running', 'run');
+        $('card-' + d.name).classList.add('agent-active');
+        log(d.name + ' agent: fetching data + LLM call...', 'info');
+      }
+      break;
+
+    case 'agent_done': {
+      if (!AGENTS.find(a => a.id === d.name)) break;
+      const confPct = d.confidence != null ? Math.round(d.confidence * 100) + '%' : '--';
+      setBadge(d.name + '-badge', 'Done', 'done');
+      $('card-' + d.name).classList.remove('agent-active');
+      sigBadge(d.name + '-signal', d.signal);
+      $(d.name + '-conf').textContent = confPct;
+      $(d.name + '-conf').className   = 'text-sm font-bold ' + sigColor(d.signal);
+      $(d.name + '-reasons').innerHTML = (d.reasons || []).length
+        ? (d.reasons.map(r => '<div class="mb-1">• ' + r + '</div>').join(''))
+        : '<span class="text-ink-secondary italic">No reason given</span>';
+      // Admin-only: paint the structured LLM output in the Output pane.
+      const outEl = $(d.name + '-output');
+      if (outEl) {
+        outEl.textContent = JSON.stringify({
+          signal:     d.signal,
+          confidence: d.confidence,
+          reasons:    d.reasons || [],
+        }, null, 2);
+      }
+      // Feed the per-signal impact panel
+      _signalState[d.name] = { ..._signalState[d.name],
+                               signal: d.signal, confidence: d.confidence };
+      _renderImpact(d.name);
+      // First agent_done → move stepper from "Collect" to "Run signals"
+      advanceStep('signals');
+      log(`${d.name}: ${d.signal} (${confPct})`, 'ok');
+      Toast.show(`${cap(d.name)}: ${cap(d.signal)}`, 'success');
+      break;
+    }
+
+    case 'agent_unavailable':
+      if (AGENTS.find(a => a.id === d.name)) {
+        setBadge(d.name + '-badge', 'N/A', 'na');
+        $('card-' + d.name).classList.remove('agent-active');
+        $(d.name + '-reasons').innerHTML = '<span class="text-warn italic">Agent unavailable</span>';
+      }
+      log(d.name + ' agent unavailable', 'warn');
+      break;
+
+    case 'agent_error':
+      log(`Agent error (${d.name}): ${d.error}`, 'err');
+      Toast.show(`Agent error: ${d.name || 'unknown'}`, 'error');
+      break;
+
+    case 'meta_manager_done': {
+      setBadge('meta-badge', 'Done', 'done');
+      const w = d.weights || {};
+      AGENTS.forEach(a => {
+        _signalState[a.id] = { ..._signalState[a.id], weight: w[a.id] };
+        _renderImpact(a.id);
+      });
+      advanceStep('tune');
+      const ps = d.position_size || {};
+      $('meta-buy-pct').textContent  = ps.buy_pct  ? Math.round(ps.buy_pct  * 100) + '%' : '--';
+      $('meta-sell-pct').textContent = ps.sell_pct ? Math.round(ps.sell_pct * 100) + '%' : '--';
+      const vr = d.volatility_regime || 'normal';
+      $('meta-vol').textContent = vr;
+      $('meta-vol').className   = 'text-sm font-bold ' + (vr === 'high' ? 'text-error' : vr === 'low' ? 'text-tertiary' : 'text-ink-primary dark:text-on-surface');
+      log(`Meta Agent weights set | Vol: ${vr}`, 'ok');
+      break;
+    }
+
+    case 'analysis_complete': {
+      es.close();
+      analysisRunning = false;
+      analysisComplete = true;
+      completeStepper();
+      $('step-decision').style.opacity = '1';
+      $('step2-num').className = 'w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center text-xs font-bold';
+      $('btn-confirm').disabled = false;
+      $('btn-confirm').className = 'w-full mt-4 py-2.5 bg-primary hover:bg-primary-hover text-on-primary font-bold text-sm rounded-lg flex items-center justify-center gap-2';
+
+      // Server-computed preview decision (no execution yet).
+      const previewAction = d.action || 'HOLD';
+      const previewScore  = (d.score != null) ? Number(d.score) : null;
+
+      // The raw score (0–1) is what the manager compares to BUY_THRESHOLD/SELL_THRESHOLD.
+      // We display it as a 0–100% number so the user can directly compare to the
+      // threshold labels on the bar (e.g. "78% ≥ 70% → BUY").
+      const scorePct = previewScore != null ? Math.round(previewScore * 100) : null;
+      const actionColor = previewAction === 'BUY'  ? 'text-tertiary'
+                        : previewAction === 'SELL' ? 'text-error'
+                        : 'text-warn';
+
+      $('mgr-score').textContent     = previewScore != null ? previewScore.toFixed(2) : '--';
+      $('mgr-score-pct').textContent = scorePct != null ? scorePct + '%' : '--';
+      $('mgr-score-pct').className   = 'text-3xl font-bold leading-none ' + actionColor;
+
+      // Slide the marker on the threshold bar to the score's position
+      const marker = $('threshold-marker');
+      if (marker && scorePct != null) {
+        marker.style.left = scorePct + '%';
+      }
+
+      const activeCount = AGENTS.filter(a => _signalState[a.id] && _signalState[a.id].signal).length;
+      $('mgr-active-count').textContent = `${activeCount} / ${AGENTS.length}`;
+
+      $('mgr-action').textContent = previewAction;
+      $('mgr-action').className   = 'text-5xl font-bold leading-none mb-3 ' +
+        (previewAction === 'BUY' ? 'text-tertiary' : previewAction === 'SELL' ? 'text-error' : 'text-warn');
+      $('mgr-status-tag').textContent = 'preview';
+      $('mgr-status-tag').className   = 'inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary mb-3';
+      if (d.reason) {
+        // User-mode sees only the friendly summary; admin-mode also sees the
+        // raw backend reason (technical scores, weights, gate IDs, etc.)
+        const friendly = humanizeReason(d.reason, previewAction);
+        $('mgr-reason').innerHTML = friendly
+          ? `<strong class="text-ink-primary dark:text-on-surface">${friendly}</strong>` +
+            `<br><span class="admin-only text-[11px] text-ink-tertiary">${d.reason}</span>`
+          : `<span class="text-ink-secondary">${d.reason}</span>`;
+      }
+
+      const sr = $('sys-recommend');
+      sr.textContent = previewAction;
+      sr.className = 'inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ' + (
+        previewAction === 'BUY'  ? 'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary' :
+        previewAction === 'SELL' ? 'bg-error-bg dark:bg-[#1a0c0c] text-error' :
+                                   'bg-warn-bg dark:bg-[#1a170c] text-warn');
+
+      $('hdr-phase').textContent = 'Analysis complete — awaiting confirmation';
+      $('btn-analyze').innerHTML = '<span class="material-symbols-outlined text-[18px]">check</span> Analysis Done';
+      log(`Preview: ${previewAction} @ score ${previewScore != null ? previewScore.toFixed(2) : '--'}`, 'ok');
+      Toast.show('Analysis complete!', 'success');
+      break;
+    }
+
+    case 'complete':
+      es.close();
+      analysisRunning = false;
+      break;
+  }
+}
+
+function resetAnalyzeBtn() {
+  $('btn-analyze').disabled = false;
+  $('btn-analyze').className = 'px-5 py-2.5 bg-primary hover:bg-primary-hover text-on-primary font-bold text-sm rounded-lg shadow-sm flex items-center gap-2 whitespace-nowrap';
+  $('btn-analyze').innerHTML = '<span class="material-symbols-outlined text-[18px]">play_arrow</span> Run Analysis';
+}
+
+
+// Translate technical "reason" strings into plain English the user can grasp
+// at a glance. Returns '' when nothing matches — the caller falls back to the
+// raw text.
+function humanizeReason(reason, action) {
+  if (!reason) return '';
+  const r = reason.toLowerCase();
+
+  if (r.includes('drawdown')) {
+    return "Trading is on pause — losses have reached the limit you set.";
+  }
+  if (r.includes('daily trade cap') || r.includes('trade cap reached')) {
+    return "Already traded today. We only place one trade per day for safety.";
+  }
+  if (r.includes('daily loss') && r.includes('limit')) {
+    return "Today's losses hit the safety limit. Trading paused for the rest of the day.";
+  }
+  if (r.includes('cooldown') || r.includes('consecutive losses')) {
+    return "Recent trades lost money. Pausing briefly to avoid bigger losses.";
+  }
+  if (r.includes('conflict')) {
+    return "The Agents strongly disagreed — one bullish, another bearish. Better to wait than guess.";
+  }
+  if (r.includes('neutral zone')) {
+    return "Signals are mixed and not confidently bullish or bearish — we'll wait.";
+  }
+  if (r.includes('bullish') && action === 'BUY') {
+    return "Most Agents are confidently bullish on BTC.";
+  }
+  if (r.includes('bearish') && action === 'SELL') {
+    return "Most Agents are confidently bearish on BTC.";
+  }
+  if (r.includes('manual')) {
+    return "You overrode the system's suggestion.";
+  }
+  return '';
+}
+
+// ── Step 2: Confirm Trade ────────────────────────────────────────────────
+async function confirmTrade() {
+  if (!analysisComplete) return;
+
+  if (currentMode === 'manual' && !manualAction) {
+    Toast.show('Select BUY or SELL before executing', 'warn');
+    return;
+  }
+
+  analysisComplete = false;
+  $('btn-confirm').disabled = true;
+  $('btn-confirm').innerHTML = '<span class="material-symbols-outlined text-[18px] animate-spin">progress_activity</span> Executing...';
+  $('btn-confirm').className = 'w-full mt-4 py-2.5 bg-primary/40 text-on-primary/60 font-bold text-sm rounded-lg cursor-not-allowed flex items-center justify-center gap-2';
+  $('hdr-phase').textContent = 'Executing trade...';
+
+  log('Confirming trade execution via Manager Agent...', 'info');
+  Toast.show('Executing trade...', 'info');
+
+  let url = '/api/confirm_trade';
+  if (currentMode === 'manual' && manualAction) {
+    const pct = $('pct-slider').value;
+    url += `?action_override=${manualAction}&position_pct=${pct}`;
+    log(`Manual override: ${manualAction} at ${pct}%`, 'info');
+  }
+
+  try {
+    const res = await fetch(url, { method: 'POST', headers: Auth.headers() }).then(r => r.json());
+    if (res.error) {
+      log('Trade error: ' + res.error, 'err');
+      Toast.show('Trade error: ' + res.error, 'error');
+      $('hdr-phase').textContent = 'Trade error';
+      resetAnalyzeBtn();
+      return;
+    }
+
+    const action     = res.action || 'HOLD';
+    const score      = parseFloat(res.score || 0);
+    const scorePct   = Math.round(score * 100);
+    const actionCol  = action === 'BUY'  ? 'text-tertiary'
+                     : action === 'SELL' ? 'text-error'
+                     : 'text-warn';
+
+    $('mgr-score').textContent     = score.toFixed(2);
+    $('mgr-score-pct').textContent = scorePct + '%';
+    $('mgr-score-pct').className   = 'text-3xl font-bold leading-none ' + actionCol;
+    const marker = $('threshold-marker');
+    if (marker) marker.style.left = scorePct + '%';
+
+    $('mgr-action').textContent = action;
+    $('mgr-action').className   = 'text-5xl font-bold leading-none mb-3 ' + actionCol;
+
+    $('mgr-status-tag').textContent = res.execution_status || '--';
+    $('mgr-status-tag').className   = 'inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase ' +
+      (res.execution_status === 'executed' ? 'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary' :
+       res.execution_status === 'error'    ? 'bg-error-bg dark:bg-[#1a0c0c] text-error' :
+                                              'bg-surface dark:bg-dk-bg text-ink-secondary');
+    $('mgr-reason').textContent = res.reason || '--';
+
+    $('exec-pre').style.display    = 'none';
+    $('exec-result').style.display = '';
+
+    const ah = $('result-header');
+    ah.className = 'text-center pb-3 border-b border-border-default dark:border-dk-border mb-3 ' +
+      (action === 'BUY' ? 'bg-tertiary-soft dark:bg-[#0a1a10]' : action === 'SELL' ? 'bg-error-bg dark:bg-[#1a0c0c]' : 'bg-warn-bg dark:bg-[#1a170c]') +
+      ' rounded-t-lg -mx-5 -mt-5 px-5 pt-5';
+    $('result-action').textContent = action;
+    $('result-action').className   = 'text-2xl font-bold mb-1 ' +
+      (action === 'BUY' ? 'text-tertiary' : action === 'SELL' ? 'text-error' : 'text-warn');
+    $('result-status-tag').textContent = res.execution_status || '--';
+    $('result-status-tag').className   = 'text-[10px] font-bold uppercase ' +
+      (res.execution_status === 'executed' ? 'text-tertiary' : 'text-ink-secondary');
+
+    const rd = $('result-details');
+    let html = '';
+    if (res.order_id) html += `<div class="flex justify-between"><span class="text-ink-secondary">Order ID</span><span class="font-mono text-ink-primary dark:text-on-surface">${res.order_id}</span></div>`;
+    if (res.amount)   html += `<div class="flex justify-between"><span class="text-ink-secondary">Amount</span><span class="font-mono text-ink-primary dark:text-on-surface">${res.amount}</span></div>`;
+    if (res.balance_before) {
+      html += `<div class="flex justify-between"><span class="text-ink-secondary">USDT before</span><span class="font-mono text-ink-primary dark:text-on-surface">$${fmt(res.balance_before.USDT || 0)}</span></div>`;
+      html += `<div class="flex justify-between"><span class="text-ink-secondary">BTC before</span><span class="font-mono text-ink-primary dark:text-on-surface">${(res.balance_before.BTC || 0).toFixed(6)}</span></div>`;
+    }
+    if (res.balance_after) {
+      html += `<div class="flex justify-between border-t border-border-default dark:border-dk-border pt-1.5 mt-1.5"><span class="text-ink-secondary">USDT after</span><span class="font-mono text-tertiary">$${fmt(res.balance_after.USDT || 0)}</span></div>`;
+      html += `<div class="flex justify-between"><span class="text-ink-secondary">BTC after</span><span class="font-mono text-tertiary">${(res.balance_after.BTC || 0).toFixed(6)}</span></div>`;
+    }
+    rd.innerHTML = html || '<p class="text-ink-secondary text-center">No trade was placed (we held off)</p>';
+
+    $('hdr-phase').textContent = 'Done';
+    log(`Trade executed: ${action} | Strength: ${score.toFixed(2)} | Status: ${res.execution_status || '--'}`, 'ok');
+
+    if (res.execution_status === 'executed')      Toast.show(`Trade ${action} placed!`, 'success');
+    else if (res.execution_status === 'skipped')  Toast.show(`Trade put on hold`, 'info');
+    else                                          Toast.show(`Trade status: ${res.execution_status || 'unknown'}`, 'warn');
+  } catch (e) {
+    log('Confirm error: ' + e.message, 'err');
+    Toast.show('Execution failed: ' + e.message, 'error');
+    $('hdr-phase').textContent = 'Error';
+  }
+
+  resetAnalyzeBtn();
+}
+</script>
+{% endblock %}

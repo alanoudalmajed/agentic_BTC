@@ -1,0 +1,32 @@
+<!-- Mobile drawer + backdrop (md:hidden) -->
+<div id="mobile-backdrop" class="md:hidden hidden fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"></div>
+
+<aside id="mobile-drawer" class="md:hidden fixed left-0 top-0 z-50 h-full w-64 bg-white dark:bg-dk-card border-r border-border-default dark:border-dk-border shadow-xl">
+  <div class="flex items-center gap-3 p-4 border-b border-border-default dark:border-dk-border">
+    <img src="/static/logo.png" alt="MetaBTC" class="h-11 w-auto"/>
+    <button onclick="toggleMobileDrawer()" class="ml-auto p-1.5 rounded hover:bg-surface dark:hover:bg-dk-bg" aria-label="Close menu">
+      <span class="material-symbols-outlined text-ink-secondary dark:text-on-surface">close</span>
+    </button>
+  </div>
+
+  <nav class="p-3 space-y-1">
+    {% set links = [
+      ('/',          'dashboard',    'Overview',      'home'),
+      ('/execute',   'analysis',     'Trade',         'play_arrow'),
+      ('/dashboard', 'history',      'Dashboard',     'dashboard'),
+      ('/meta',      'meta',         'Insights',      'insights'),
+      ('/settings',  'settings',     'Settings',      'settings'),
+    ] %}
+    {% for href, key, label, icon in links %}
+      {% if active_page == key %}
+        <a href="{{ href }}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary font-semibold">
+          <span class="material-symbols-outlined text-[20px]">{{ icon }}</span>{{ label }}
+        </a>
+      {% else %}
+        <a href="{{ href }}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-ink-secondary hover:bg-surface dark:hover:bg-dk-bg hover:text-ink-primary dark:hover:text-on-surface">
+          <span class="material-symbols-outlined text-[20px]">{{ icon }}</span>{{ label }}
+        </a>
+      {% endif %}
+    {% endfor %}
+  </nav>
+</aside>

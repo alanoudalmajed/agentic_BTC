@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block title %}Sign in | MetaBTC Terminal{% endblock %}
+{% block main_class %}flex-1 flex items-center justify-center px-4 py-12 min-h-screen{% endblock %}
+
+{% block head_extra %}
+<style>
+  body.admin-mode input:focus { border-color:#7c3aed; box-shadow: 0 0 0 3px rgba(124,58,237,0.15); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="w-full max-w-md space-y-4">
+
+  <!-- Header (login has no nav, so draw a minimal logo bar) -->
+  <div class="text-center mb-2">
+    <img src="/static/logo.png" alt="MetaBTC" class="h-32 w-auto mx-auto mb-2"/>
+    <p class="text-xs text-ink-secondary">Smart BTC trading dashboard</p>
+  </div>
+
+  <!-- Role toggle -->
+  <div class="flex gap-1 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-1 shadow-sm">
+    <button id="role-user"  onclick="switchRole('user')"
+            class="flex-1 py-2.5 text-sm font-semibold rounded-lg flex items-center justify-center gap-1.5 bg-primary text-on-primary shadow-sm">
+      <span class="material-symbols-outlined text-[18px]">person</span> User
+    </button>
+    <button id="role-admin" onclick="switchRole('admin')"
+            class="flex-1 py-2.5 text-sm font-semibold rounded-lg flex items-center justify-center gap-1.5 text-ink-secondary">
+      <span class="material-symbols-outlined text-[18px]">shield_person</span> Admin
+    </button>
+  </div>
+
+  <!-- Card -->
+  <section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-7 shadow-sm">
+    <div class="text-center mb-5">
+      <h1 id="form-title" class="text-2xl font-bold tracking-tight">Welcome back</h1>
+      <p id="form-subtitle" class="text-sm text-ink-secondary mt-1">Sign in to your trading terminal</p>
+    </div>
+
+    <!-- Login/Register tabs (user mode only) -->
+    <div id="action-tabs" class="flex gap-1 mb-5 bg-surface dark:bg-dk-bg rounded-lg p-1 border border-border-default dark:border-dk-border">
+      <button id="tab-login"    onclick="switchAction('login')"    class="flex-1 py-2 text-sm font-semibold rounded-md bg-white dark:bg-dk-card shadow-sm">Sign in</button>
+      <button id="tab-register" onclick="switchAction('register')" class="flex-1 py-2 text-sm font-semibold rounded-md text-ink-secondary">Create account</button>
+    </div>
+
+    <!-- Admin notice -->
+    <div id="admin-notice" class="mb-5 p-3 bg-admin-bg dark:bg-[#1f1730] border border-admin/20 rounded-lg flex items-start gap-2" style="display:none">
+      <span class="material-symbols-outlined text-admin text-[18px] mt-0.5">info</span>
+      <p class="text-xs text-admin leading-relaxed">
+        Admin sign-in only. New admin accounts must be created via <code class="font-mono bg-white/60 dark:bg-black/40 px-1 rounded">setup_user.py --admin</code> on the server.
+      </p>
+    </div>
+
+    <form id="auth-form" onsubmit="submitForm(event)" class="space-y-4">
+      <div id="name-row" style="display:none">
+        <label class="block text-xs font-semibold text-ink-secondary uppercase tracking-wide mb-1.5">Full name</label>
+        <input id="name" type="text" placeholder="Your name" autocomplete="name"/>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-ink-secondary uppercase tracking-wide mb-1.5">Email</label>
+        <input id="email" type="email" required placeholder="you@example.com" autocomplete="email"/>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-ink-secondary uppercase tracking-wide mb-1.5">Password</label>
+        <input id="password" type="password" required minlength="8" placeholder="At least 8 characters" autocomplete="current-password"/>
+      </div>
+
+      <button id="submit-btn" type="submit"
+              class="w-full py-3 bg-primary hover:bg-primary-hover text-on-primary font-bold text-sm rounded-lg shadow-sm flex items-center justify-center gap-2">
+        <span id="submit-icon" class="material-symbols-outlined text-[18px]">login</span>
+        <span id="submit-label">Sign in</span>
+      </button>
+    </form>
+
+    <div id="msg" class="mt-4 text-sm text-center min-h-[20px]"></div>
+
+    <div id="google-row" class="mt-6 pt-6 border-t border-border-default dark:border-dk-border">
+      <button onclick="alert('Google OAuth will be enabled in Phase 3.')" disabled
+              class="w-full py-2.5 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border text-sm font-semibold rounded-lg flex items-center justify-center gap-2 disabled:opacity-50">
+        <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+        Continue with Google <span class="text-[10px] text-ink-tertiary">(coming in Phase 3)</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- Authenticated panel -->
+  <section id="token-panel" class="bg-white dark:bg-dk-card border border-tertiary/30 rounded-xl p-5 shadow-sm" style="display:none">
+    <div class="flex items-center gap-2 mb-3">
+      <span class="material-symbols-outlined text-tertiary text-[20px]" style="font-variation-settings:'FILL' 1">verified</span>
+      <h3 class="font-semibold text-sm text-tertiary">Authenticated</h3>
+    </div>
+    <div id="user-info" class="text-sm space-y-1.5 mb-4 bg-surface dark:bg-dk-bg p-4 rounded-lg border border-border-default dark:border-dk-border"></div>
+    <div class="flex gap-2">
+      <a href="/" class="flex-1 py-2 px-3 bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5">
+        <span class="material-symbols-outlined text-[16px]">dashboard</span> Open Dashboard
+      </a>
+      <button onclick="Auth.logout()"
+              class="flex-1 py-2 px-3 bg-error-bg/50 dark:bg-[#1a0c0c] border border-error/40 text-error text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5">
+        <span class="material-symbols-outlined text-[16px]">logout</span> Logout
+      </button>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let role   = "user";
+let action = "login";
+
+// Restore session
+const savedToken = Auth.token();
+const savedUser  = Auth.user();
+if (savedToken && savedUser) showAuthenticated(savedUser);
+
+function switchRole(newRole) {
+  role = newRole;
+  const isAdmin = role === "admin";
+  document.body.classList.toggle("admin-mode", isAdmin);
+
+  $("role-user").className  = "flex-1 py-2.5 text-sm font-semibold rounded-lg flex items-center justify-center gap-1.5 " +
+                              (isAdmin ? "text-ink-secondary" : "bg-primary text-on-primary shadow-sm");
+  $("role-admin").className = "flex-1 py-2.5 text-sm font-semibold rounded-lg flex items-center justify-center gap-1.5 " +
+                              (isAdmin ? "bg-admin text-white shadow-sm" : "text-ink-secondary");
+
+  $("action-tabs").style.display  = isAdmin ? "none" : "flex";
+  $("admin-notice").style.display = isAdmin ? "flex" : "none";
+  $("google-row").style.display   = isAdmin ? "none" : "block";
+
+  if (isAdmin) action = "login";
+  applyAction();
+
+  if (isAdmin) {
+    $("form-title").textContent    = "Admin sign-in";
+    $("form-subtitle").textContent = "Restricted to authorised administrators";
+    $("submit-btn").className =
+      "w-full py-3 bg-admin hover:bg-admin/90 text-white font-bold text-sm rounded-lg shadow-sm flex items-center justify-center gap-2";
+  } else {
+    $("form-title").textContent    = "Welcome back";
+    $("form-subtitle").textContent = "Sign in to your trading terminal";
+    $("submit-btn").className =
+      "w-full py-3 bg-primary hover:bg-primary-hover text-on-primary font-bold text-sm rounded-lg shadow-sm flex items-center justify-center gap-2";
+  }
+  $("msg").textContent = "";
+}
+
+function switchAction(newAction) {
+  if (role === "admin") return;
+  action = newAction;
+  applyAction();
+}
+
+function applyAction() {
+  const isLogin = action === "login";
+  $("name-row").style.display     = isLogin ? "none" : "block";
+  $("submit-label").textContent   = isLogin ? "Sign in" : "Create account";
+  $("submit-icon").textContent    = isLogin ? "login" : "person_add";
+  $("password").autocomplete      = isLogin ? "current-password" : "new-password";
+  $("tab-login").className        = "flex-1 py-2 text-sm font-semibold rounded-md " +
+                                    (isLogin ? "bg-white dark:bg-dk-card shadow-sm" : "text-ink-secondary");
+  $("tab-register").className     = "flex-1 py-2 text-sm font-semibold rounded-md " +
+                                    (!isLogin ? "bg-white dark:bg-dk-card shadow-sm" : "text-ink-secondary");
+  $("msg").textContent = "";
+}
+
+async function submitForm(ev) {
+  ev.preventDefault();
+  $("submit-btn").disabled = true;
+  $("msg").innerHTML = `<span class="text-ink-secondary">Working…</span>`;
+
+  const body = { email: $("email").value.trim(), password: $("password").value };
+  if (role === "user" && action === "register" && $("name").value.trim()) {
+    body.full_name = $("name").value.trim();
+  }
+  const path = (role === "admin" || action === "login") ? "/auth/login" : "/auth/register";
+
+  try {
+    const resp = await fetch(path, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      $("msg").innerHTML = `<span class="text-error font-medium">${data.detail || "Request failed"}</span>`;
+      return;
+    }
+    if (role === "admin" && !data.user.is_admin) {
+      $("msg").innerHTML = `<span class="text-error font-medium">This account is not an administrator.</span>`;
+      return;
+    }
+    localStorage.setItem("jwt", data.access_token);
+    localStorage.setItem("user", JSON.stringify(data.user));
+    showAuthenticated(data.user);
+    setTimeout(() => location.href = "/", 600);
+  } catch (e) {
+    $("msg").innerHTML = `<span class="text-error font-medium">Network error: ${e.message}</span>`;
+  } finally {
+    $("submit-btn").disabled = false;
+  }
+}
+
+function row(label, value, valueClass = "text-ink-primary dark:text-on-surface font-mono") {
+  return `<div class="flex justify-between gap-3">
+    <span class="text-ink-secondary">${label}</span><span class="${valueClass}">${value}</span></div>`;
+}
+
+function showAuthenticated(user) {
+  $("token-panel").style.display = "block";
+  $("user-info").innerHTML =
+    row("ID",            `<span class="text-primary font-bold">${user.id}</span>`) +
+    row("Email",         user.email) +
+    row("Name",          user.full_name || "—") +
+    row("Role",          user.is_admin ? "Administrator" : "User",
+                         user.is_admin ? "text-admin font-bold" : "text-ink-primary dark:text-on-surface") +
+    row("Binance keys",  user.has_binance_keys ? "Linked" : "Not linked",
+                         user.has_binance_keys ? "text-tertiary font-bold" : "text-ink-secondary");
+  $("msg").innerHTML = `<span class="text-tertiary font-medium">Signed in as ${user.email} — redirecting…</span>`;
+}
+</script>
+{% endblock %}

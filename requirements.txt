@@ -1,0 +1,34 @@
+# ── Core LLM + Graph ──────────────────────────────────────────
+anthropic>=0.89.0
+langchain>=1.2.15
+langgraph>=1.1.6
+python-dotenv>=1.2.2
+
+# ── Web framework + async HTTP ───────────────────────────────
+fastapi>=0.135.0
+uvicorn[standard]>=0.44.0
+httpx>=0.28.0
+email-validator>=2.0.0       # pydantic EmailStr
+
+# ── Data + indicators ────────────────────────────────────────
+pandas>=3.0.0
+requests>=2.33.0
+yfinance>=1.2.0
+
+# ── Scheduling ───────────────────────────────────────────────
+schedule>=1.2.0
+
+# ── Plotting (architecture diagram) ──────────────────────────
+matplotlib>=3.8
+
+# ── Auth (Phase 2 onward) ────────────────────────────────────
+python-jose[cryptography]>=3.3.0
+bcrypt>=4.1.0                # used directly (passlib is unmaintained)
+authlib>=1.3.0
+itsdangerous>=2.1.0          # Starlette session middleware (for OAuth state)
+
+# ── Encryption for stored Binance keys ───────────────────────
+cryptography>=41.0.0
+
+# ── Binance trading client (live + testnet) ──────────────────
+python-binance>=1.0.19

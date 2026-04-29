@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>{% block title %}MetaBTC Terminal{% endblock %}</title>
+<link rel="icon" type="image/png" href="/static/logo.png"/>
+<link rel="apple-touch-icon" href="/static/logo.png"/>
+
+<!-- Tailwind (CDN — for production, swap to a built CSS file) -->
+<script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+<script>
+tailwind.config = {
+  darkMode: "class",
+  theme: { extend: {
+    colors: {
+      "primary":        "#F3BA2F",
+      "primary-hover":  "#e0a91c",
+      "primary-soft":   "#fef6df",
+      "on-primary":     "#1E2329",
+      "surface":        "#f8f9fa",
+      "border-default": "#EAECEF",
+      "tertiary":       "#006d41",
+      "tertiary-soft":  "#dff7ec",
+      "error":          "#ba1a1a",
+      "error-bg":       "#ffdad6",
+      "warn":           "#a36800",
+      "warn-bg":        "#fff4d4",
+      "ink-primary":    "#1E2329",
+      "ink-secondary":  "#707A8A",
+      "ink-tertiary":   "#848E9C",
+      "admin":          "#7c3aed",
+      "admin-bg":       "#ede9fe",
+      // Dark theme accents
+      "dk-bg":          "#0c0e11",
+      "dk-card":        "#161a1f",
+      "dk-border":      "#2a2f3a",
+      "on-surface":     "#e0e6f1",
+    },
+    borderRadius: { DEFAULT: "0.25rem", lg: "0.5rem", xl: "0.75rem", full: "9999px" },
+    fontFamily: { body: ["Inter"] },
+  }}
+};
+</script>
+
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+
+<!-- App stylesheet -->
+<link rel="stylesheet" href="/static/css/app.css"/>
+
+{% block head_extra %}{% endblock %}
+</head>
+
+<body class="bg-surface text-ink-primary dark:bg-dk-bg dark:text-on-surface">
+
+{# Top nav (skip for login page that wants its own minimal header) #}
+{% if not no_nav %}
+{% include "partials/_nav.html" %}
+{% include "partials/_mobile_drawer.html" %}
+{% endif %}
+
+<main class="{% block main_class %}pt-20 px-6 pb-12 min-h-screen max-w-[1280px] mx-auto{% endblock %}">
+  {% block content %}{% endblock %}
+</main>
+
+{% if not no_footer %}
+{% include "partials/_footer.html" %}
+{% endif %}
+
+<!-- Shared utilities (Auth, Toast, Theme, Ticker, Clock, MobileNav) -->
+<script src="/static/js/app.js"></script>
+
+{% block scripts %}{% endblock %}
+
+</body>
+</html>

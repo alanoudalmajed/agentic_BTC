@@ -1,0 +1,1063 @@
+{% extends "base.html" %}
+
+{% block title %}Insights | MetaBTC{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+
+<header class="mb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+  <div>
+    <p class="text-[10px] font-semibold text-ink-secondary uppercase tracking-widest mb-1">How the system is learning</p>
+    <h1 class="text-2xl font-bold text-ink-primary dark:text-on-surface tracking-tight">Insights</h1>
+  </div>
+  <p class="text-[11px] text-ink-secondary">
+    Window: last <span id="lookback" class="text-primary font-semibold">30</span> days
+  </p>
+</header>
+
+<!-- Strategy for Next Trade — compact card with primary side-stripe accent -->
+<section id="meta-run-banner" class="hidden mb-4 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border border-l-4 border-l-primary rounded-xl overflow-hidden">
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 border-b border-border-default dark:border-dk-border">
+    <span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings:'FILL' 1">tune</span>
+    <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">Next trade strategy</h3>
+    <span id="meta-run-status" class="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded"></span>
+    <span class="text-[11px] text-ink-secondary truncate" id="meta-run-trigger">--</span>
+    <span class="ml-auto text-[10px] font-mono text-ink-tertiary whitespace-nowrap" id="meta-run-when">--</span>
+  </div>
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-xs px-4 py-3" id="meta-run-weights">--</div>
+</section>
+
+<!-- Compact warming banner (shown when executed_trades < min) -->
+<div id="warming-banner" class="hidden mb-3 p-3 bg-warn-bg dark:bg-[#1a170c] border border-warn/30 rounded-lg flex items-center gap-3">
+  <span class="material-symbols-outlined text-warn text-[18px] shrink-0">hourglass_empty</span>
+  <div class="flex-1 min-w-0 text-[11px] text-ink-secondary leading-snug" id="warming-detail">
+    Still gathering data — need <span id="warming-need" class="font-semibold text-warn">--</span> trades. All AIs trusted equally for now.
+  </div>
+  <div class="w-24 h-1.5 bg-surface dark:bg-dk-bg rounded-full overflow-hidden shrink-0 hidden sm:block">
+    <div id="warming-bar" class="h-full bg-warn transition-all duration-700" style="width:0"></div>
+  </div>
+</div>
+
+<!-- KPI strip — tighter padding, smaller numbers -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4" id="kpi-strip">
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-3">
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Success rate<span class="help-icon" data-tip="How many trades made money out of the recent ones we looked at.">?</span></p>
+    <p class="text-lg font-bold" id="kpi-winrate">--</p>
+    <p class="text-[10px] text-ink-tertiary mt-0.5 truncate" id="kpi-trades">--</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-3">
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Most accurate<span class="help-icon" data-tip="The AI that has been right most often lately.">?</span></p>
+    <p class="text-base font-bold text-tertiary truncate" id="kpi-best">--</p>
+    <p class="text-[10px] text-ink-tertiary mt-0.5 truncate" id="kpi-best-detail">--</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-3">
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Least accurate<span class="help-icon" data-tip="The AI that has been wrong most often lately.">?</span></p>
+    <p class="text-base font-bold text-error truncate" id="kpi-worst">--</p>
+    <p class="text-[10px] text-ink-tertiary mt-0.5 truncate" id="kpi-worst-detail">--</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-3">
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Losing streak<span class="help-icon" data-tip="How many trades in a row recently lost money.">?</span></p>
+    <p class="text-lg font-bold" id="kpi-streak">--</p>
+    <p class="text-[10px] text-ink-tertiary mt-0.5">losses in a row</p>
+  </div>
+</div>
+
+<!-- Decision rule — symmetric directional-confidence threshold.
+     Compressed: header + bar + one-line conflict rule. The 3 BUY/HOLD/SELL
+     cards from the old version are now baked into the inline labels around
+     the bar — same info, less vertical space. -->
+<section class="mb-4 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-5">
+  <div class="flex items-start gap-2 mb-3">
+    <span class="material-symbols-outlined text-primary text-[18px] mt-0.5">rule</span>
+    <div class="flex-1">
+      <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">When does the Manager trade?</h3>
+      <p class="text-[11px] text-ink-secondary mt-0.5">
+        Trades only when directional confidence ≥ <span id="th-pct" class="font-mono font-bold text-primary">--</span>.
+      </p>
+    </div>
+  </div>
+
+  <!-- Symmetric bar: bearish-act | hold-zone | bullish-act -->
+  <div class="mb-3">
+    <div class="relative h-2.5 rounded-full overflow-hidden flex bg-warn/60">
+      <div id="th-bar-bearish" class="bg-error/80 absolute left-0 top-0 bottom-0 transition-all" style="width: 30%"></div>
+      <div id="th-bar-bullish" class="bg-tertiary/80 absolute right-0 top-0 bottom-0 transition-all" style="width: 30%"></div>
+    </div>
+    <div class="flex justify-between text-[10px] mt-1.5 font-mono">
+      <span class="text-error font-bold">SELL ≥ <span id="th-sell-pct">--</span> bearish</span>
+      <span class="text-warn font-bold">HOLD &lt; <span id="th-hold-pct">--</span></span>
+      <span class="text-tertiary font-bold">BUY ≥ <span id="th-buy-pct">--</span> bullish</span>
+    </div>
+  </div>
+
+  <!-- Conflict override — single tight line -->
+  <p class="text-[11px] text-ink-secondary leading-relaxed flex items-start gap-1.5">
+    <span class="material-symbols-outlined text-ink-tertiary text-[14px] mt-0.5 shrink-0">warning</span>
+    <span><strong class="text-ink-primary dark:text-on-surface">Conflict:</strong>
+    if any Agent is bullish ≥ <span class="font-mono font-semibold" id="th-conflict-val">--</span> AND another is bearish ≥ <span class="font-mono font-semibold" id="th-conflict-val-2">--</span>, force HOLD.</span>
+  </p>
+</section>
+
+<!-- Meta-calibrated risk knobs (threshold + position-size base). The Meta
+     Agent retunes these every Friday from agent performance — strong streaks
+     loosen the dials (lower threshold, larger size), weak streaks tighten. -->
+<section class="mb-4 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-5">
+  <div class="flex items-start gap-2 mb-3">
+    <span class="material-symbols-outlined text-primary text-[18px] mt-0.5">tune</span>
+    <div class="flex-1">
+      <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">Meta Agent risk dials</h3>
+      <p class="text-[11px] text-ink-secondary mt-0.5">
+        Auto-tuned every Friday. Confident weeks loosen the dials; rough weeks tighten them.
+      </p>
+    </div>
+    <span id="risk-source" class="text-[9px] font-bold uppercase tracking-wide bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary px-2 py-0.5 rounded">--</span>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <!-- Action threshold -->
+    <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-lg p-3">
+      <div class="flex items-baseline justify-between mb-1">
+        <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Trade threshold</p>
+        <span id="risk-thr-delta" class="text-[10px] font-mono text-ink-tertiary">--</span>
+      </div>
+      <p class="text-2xl font-bold text-ink-primary dark:text-on-surface leading-none mb-2"><span id="risk-thr-val">--</span></p>
+      <div class="relative h-1.5 bg-white dark:bg-dk-card rounded-full overflow-hidden border border-border-default dark:border-dk-border">
+        <div id="risk-thr-bar" class="absolute left-0 top-0 h-full bg-primary transition-all" style="width: 0%"></div>
+      </div>
+      <p class="text-[10px] text-ink-tertiary mt-1 font-mono"><span id="risk-thr-bounds">--</span></p>
+    </div>
+
+    <!-- BUY size base -->
+    <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-lg p-3">
+      <div class="flex items-baseline justify-between mb-1">
+        <p class="text-[10px] text-ink-secondary uppercase tracking-wide">BUY size base</p>
+        <span id="risk-buy-delta" class="text-[10px] font-mono text-ink-tertiary">--</span>
+      </div>
+      <p class="text-2xl font-bold text-tertiary leading-none mb-2"><span id="risk-buy-val">--</span></p>
+      <div class="relative h-1.5 bg-white dark:bg-dk-card rounded-full overflow-hidden border border-border-default dark:border-dk-border">
+        <div id="risk-buy-bar" class="absolute left-0 top-0 h-full bg-tertiary transition-all" style="width: 0%"></div>
+      </div>
+      <p class="text-[10px] text-ink-tertiary mt-1 font-mono"><span id="risk-buy-bounds">--</span></p>
+    </div>
+
+    <!-- SELL size base -->
+    <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-lg p-3">
+      <div class="flex items-baseline justify-between mb-1">
+        <p class="text-[10px] text-ink-secondary uppercase tracking-wide">SELL size base</p>
+        <span id="risk-sell-delta" class="text-[10px] font-mono text-ink-tertiary">--</span>
+      </div>
+      <p class="text-2xl font-bold text-error leading-none mb-2"><span id="risk-sell-val">--</span></p>
+      <div class="relative h-1.5 bg-white dark:bg-dk-card rounded-full overflow-hidden border border-border-default dark:border-dk-border">
+        <div id="risk-sell-bar" class="absolute left-0 top-0 h-full bg-error transition-all" style="width: 0%"></div>
+      </div>
+      <p class="text-[10px] text-ink-tertiary mt-1 font-mono"><span id="risk-sell-bounds">--</span></p>
+    </div>
+  </div>
+</section>
+
+<!-- Admin-only research metrics: Annual + Cumulative Return.
+     Computed from the live wallet vs first-trade portfolio_before so the
+     numbers always tie back to the trades table + /api/wallet (no
+     hand-typed defaults). Hidden from non-admin viewers via .admin-only. -->
+<div class="admin-only mb-4">
+  <div class="flex items-center gap-2 mb-2">
+    <span class="material-symbols-outlined text-primary text-[16px]">science</span>
+    <h3 class="text-[10px] font-bold text-ink-secondary uppercase tracking-widest">Research metrics (admin)</h3>
+  </div>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
+      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Cumulative Return (CR)<span class="help-icon" data-tip="(V_end − V_start) / V_start × 100. Total % gain or loss over the full testing period.">?</span></p>
+      <p class="text-xl font-bold" id="kpi-cum-return">--</p>
+      <p class="text-[10px] text-ink-tertiary mt-1 font-mono" id="kpi-cum-detail">--</p>
+    </div>
+    <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
+      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Annual Return (AR)<span class="help-icon" data-tip="CAGR = ((V_end / V_start)^(365/days) − 1) × 100. Annualised growth rate independent of testing duration.">?</span></p>
+      <p class="text-xl font-bold" id="kpi-annual-return">--</p>
+      <p class="text-[10px] text-ink-tertiary mt-1 font-mono" id="kpi-annual-detail">--</p>
+    </div>
+  </div>
+</div>
+
+<!-- Loading state (skeletons) -->
+<div id="meta-loading" class="space-y-4">
+  <div class="bg-white dark:bg-dk-card rounded-xl p-6 border border-border-default dark:border-dk-border space-y-5">
+    {% for _ in range(4) %}
+    <div>
+      <div class="flex justify-between mb-2">
+        <span class="skeleton inline-block h-4 w-40"></span>
+        <span class="skeleton inline-block h-6 w-12"></span>
+      </div>
+      <span class="skeleton block h-2 w-full"></span>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Content -->
+<div id="meta-content" style="display:none">
+
+  <!-- Charts: Trust evolution + BUY size, side-by-side on desktop, stacked on mobile -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-4">
+    <section class="bg-white dark:bg-dk-card rounded-xl p-4 sm:p-5 border border-border-default dark:border-dk-border">
+      <div class="flex flex-wrap items-baseline justify-between mb-3 gap-1">
+        <h3 class="text-sm font-bold flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-primary text-[16px]">timeline</span>
+          Trust over time
+        </h3>
+        <span id="evol-range" class="text-[10px] text-ink-tertiary font-mono">--</span>
+      </div>
+      <p class="text-[11px] text-ink-secondary mb-2">Trust shifts toward the more accurate AIs.</p>
+      <div class="h-52 relative">
+        <canvas id="evol-chart"></canvas>
+      </div>
+    </section>
+
+    <section class="bg-white dark:bg-dk-card rounded-xl p-4 sm:p-5 border border-border-default dark:border-dk-border">
+      <div class="flex flex-wrap items-baseline justify-between mb-3 gap-1">
+        <h3 class="text-sm font-bold flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-primary text-[16px]">tune</span>
+          BUY trade size
+        </h3>
+        <span id="size-range" class="text-[10px] text-ink-tertiary font-mono">--</span>
+      </div>
+      <p class="text-[11px] text-ink-secondary mb-2">Shrinks during losing streaks, grows after wins.</p>
+      <div class="h-52 relative">
+        <canvas id="size-chart"></canvas>
+      </div>
+    </section>
+  </div>
+
+<!-- Trust panel — agent track record + current weight on a single shared scale.
+     Range markers (10% / 25% / 60%) are drawn ONCE above the rows so we don't
+     repeat "Trust range: 10%–60%" under every bar. Each bar is colored by the
+     delta direction (green up, red down, grey unchanged). -->
+  <section class="bg-white dark:bg-dk-card rounded-xl p-6 border border-border-default dark:border-dk-border mb-4">
+    <div class="flex flex-wrap justify-between items-start mb-5 gap-2">
+      <div>
+        <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">How much we trust each Agent right now</h3>
+        <p class="text-[11px] text-ink-secondary mt-0.5">
+          Auto-adjusted every Friday from each Agent's recent accuracy. Min <strong>10%</strong> · equal trust <strong>25%</strong> · max <strong>60%</strong>.
+        </p>
+      </div>
+      <div class="flex gap-2 shrink-0">
+        <span class="px-2.5 py-1 bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary rounded-md text-[10px] font-bold uppercase" data-tip="Trust weights are recomputed every Friday over the last 30 days.">Weekly auto-tune</span>
+        <span class="px-2.5 py-1 bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-secondary rounded-md text-[10px] font-bold uppercase" id="trades-badge">-- trades</span>
+      </div>
+    </div>
+
+    <!-- Shared scale guide — drawn once above the rows, indented to align with bars -->
+    <div class="pl-[3.25rem] pr-[7rem] mb-3">
+      <div class="relative h-4 text-[9px] font-mono text-ink-tertiary">
+        <span class="absolute" style="left: 0">10%<span class="block w-px h-1 bg-ink-tertiary mx-auto mt-0.5"></span></span>
+        <span class="absolute -translate-x-1/2 text-center" style="left: 30%">25%<span class="block w-px h-1 bg-ink-tertiary mx-auto mt-0.5"></span><span class="block text-[8px] -mt-0.5">equal</span></span>
+        <span class="absolute -translate-x-full" style="left: 100%">60%<span class="block w-px h-1 bg-ink-tertiary mx-auto mt-0.5"></span></span>
+      </div>
+    </div>
+
+    <div class="space-y-4" id="weights-container"></div>
+
+    <div class="mt-6 pt-4 border-t border-border-default dark:border-dk-border">
+      <p class="text-xs text-ink-secondary leading-relaxed" id="weight-reason">Loading...</p>
+    </div>
+  </section>
+
+  <!-- Progress Reports — admin-only, collapsed by default -->
+  <details class="admin-only bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border overflow-hidden mb-4 group">
+    <summary class="px-5 py-3 flex items-center justify-between cursor-pointer hover:bg-surface dark:hover:bg-dk-bg select-none gap-2 flex-wrap">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="material-symbols-outlined text-primary text-[18px]">monitoring</span>
+        <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">Progress Reports</h3>
+        <span class="px-2 py-0.5 bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-secondary rounded text-[10px] font-bold uppercase" id="reviews-count">--</span>
+      </div>
+      <div class="flex items-center gap-2 ml-auto">
+        <span class="px-2 py-0.5 bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary rounded text-[10px] font-bold uppercase" id="next-review-badge">Next: Friday</span>
+        <span class="material-symbols-outlined text-ink-secondary text-[18px] transition-transform group-open:rotate-180">expand_more</span>
+      </div>
+    </summary>
+    <div id="reviews-container" class="divide-y divide-border-default dark:divide-dk-border border-t border-border-default dark:border-dk-border">
+      <div class="px-5 py-10 text-center text-ink-tertiary text-sm">Loading...</div>
+    </div>
+  </details>
+
+  <!-- Recent Decisions — admin-only, collapsed by default -->
+  <details class="admin-only bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border overflow-hidden group">
+    <summary class="px-5 py-3 flex items-center justify-between cursor-pointer hover:bg-surface dark:hover:bg-dk-bg select-none">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-primary text-[18px]">history</span>
+        <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">Recent Decisions</h3>
+        <span class="text-xs text-ink-secondary" id="log-count">--</span>
+      </div>
+      <span class="material-symbols-outlined text-ink-secondary text-[18px] transition-transform group-open:rotate-180">expand_more</span>
+    </summary>
+    <div class="overflow-x-auto border-t border-border-default dark:border-dk-border">
+      <table class="w-full text-left">
+        <thead>
+          <tr class="text-[10px] font-bold text-ink-secondary uppercase tracking-wide bg-surface dark:bg-dk-bg">
+            <th class="px-4 py-3">Date</th>
+            <th class="px-4 py-3">Action</th>
+            <th class="px-4 py-3">Score</th>
+            <th class="px-4 py-3">Trust (M/N/E/O)</th>
+            <th class="px-4 py-3">P&amp;L</th>
+            <th class="px-4 py-3">Result</th>
+            <th class="px-4 py-3">Why</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border-default dark:divide-dk-border text-xs" id="log-body">
+          <tr><td class="px-4 py-5 text-ink-tertiary" colspan="7">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+
+</div>
+
+<!-- Error state -->
+<div id="meta-error" style="display:none" class="flex flex-col items-center justify-center py-20 text-center">
+  <span class="material-symbols-outlined text-4xl text-error mb-3">error_outline</span>
+  <p class="text-base font-bold text-ink-primary dark:text-on-surface mb-1">Failed to load Meta Agent data</p>
+  <p class="text-sm text-ink-secondary mb-4" id="meta-error-msg">Unknown error</p>
+  <button id="btn-retry" class="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-sm rounded-lg">Retry</button>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+if (!requireAuth()) { /* halts further code; redirect already triggered */ }
+
+const pct = v => (v * 100).toFixed(1) + '%';
+
+const AGENTS = [
+  { id: 'market',   label: 'Market Agent',   icon: 'show_chart',      desc: 'Price charts'    },
+  { id: 'news',     label: 'News Agent',     icon: 'newspaper',       desc: 'Latest BTC news' },
+  { id: 'economic', label: 'Economy Agent',  icon: 'account_balance', desc: 'Stocks & rates'  },
+  { id: 'onchain',  label: 'On-Chain Agent', icon: 'hub',             desc: 'Whale wallets & exchange flows' },
+];
+
+function renderWeights(weights, prevWeights, scores) {
+  // Trust scale runs from 10% (min weight) to 60% (max weight). Bar fills
+  // proportionally to where `w` sits inside that visible range — so a value
+  // of 10% appears as 0% bar fill, 35% as 50% bar fill, 60% as 100% bar fill.
+  const TRUST_MIN = 0.10;
+  const TRUST_MAX = 0.60;
+  const TRUST_RANGE = TRUST_MAX - TRUST_MIN;        // 0.50
+  const EQUAL_PCT = ((0.25 - TRUST_MIN) / TRUST_RANGE) * 100;   // 30% — equal-trust marker
+
+  $('weights-container').innerHTML = AGENTS.map(a => {
+    const w     = weights[a.id]     || 0;
+    const prev  = prevWeights[a.id] || 0;
+    const delta = w - prev;
+    const upDelta   = delta >  0.005;
+    const downDelta = delta < -0.005;
+    const arrow     = upDelta ? '↑' : downDelta ? '↓' : '→';
+    const deltaCls  = upDelta ? 'text-tertiary' : downDelta ? 'text-error' : 'text-ink-tertiary';
+
+    // Bar fill colored by direction of trust change vs previous run.
+    const barFillCls = upDelta   ? 'bg-tertiary'
+                     : downDelta ? 'bg-error'
+                     :             'bg-primary';
+
+    // Track-record line — wins/losses over recent trades.
+    const s = scores ? scores[a.id] : null;
+    let recordTxt = 'Not enough trades yet';
+    let recordCls = 'text-ink-tertiary';
+    if (s && typeof s === 'object' && s.trades > 0) {
+      const winRate = Math.round((s.wins / s.trades) * 100);
+      recordCls = winRate >= 50 ? 'text-tertiary'
+                : winRate >= 30 ? 'text-warn'
+                :                 'text-error';
+      const skipNote = s.skips ? ` · sat out ${s.skips}` : '';
+      recordTxt = `${winRate}% right · ${s.wins}W / ${s.losses}L over ${s.trades} trade${s.trades === 1 ? '' : 's'}${skipNote}`;
+    } else if (s && typeof s === 'object' && s.skips > 0) {
+      recordTxt = `Hasn't voted yet (sat out ${s.skips})`;
+    }
+
+    // Bar fill width = where w falls inside [TRUST_MIN, TRUST_MAX].
+    const fillPct = Math.max(0, Math.min(100,
+      ((w - TRUST_MIN) / TRUST_RANGE) * 100
+    ));
+    const deltaTxt = prev > 0
+      ? `${arrow} ${(delta >= 0 ? '+' : '')}${(delta * 100).toFixed(1)}pp`
+      : 'baseline';
+
+    return `
+      <div class="grid grid-cols-[2.25rem_1fr_5.5rem] items-center gap-3">
+        <!-- Avatar -->
+        <div class="w-9 h-9 rounded-lg bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border flex items-center justify-center text-ink-secondary">
+          <span class="material-symbols-outlined text-[18px]">${a.icon}</span>
+        </div>
+
+        <!-- Label + record + bar -->
+        <div class="min-w-0">
+          <div class="flex items-baseline justify-between gap-3 mb-1">
+            <p class="text-sm font-bold text-ink-primary dark:text-on-surface truncate">${a.label}</p>
+            <p class="text-[10px] text-ink-tertiary truncate hidden sm:block">${a.desc}</p>
+          </div>
+          <p class="text-[11px] ${recordCls} font-semibold mb-1.5 truncate">${recordTxt}</p>
+
+          <!-- Bar with equal-trust marker at 25% (30% of visible bar width) -->
+          <div class="relative h-2 bg-surface dark:bg-dk-bg rounded-full overflow-hidden border border-border-default dark:border-dk-border">
+            <div class="absolute inset-y-0 left-0 ${barFillCls} rounded-full transition-all duration-700"
+                 style="width: ${fillPct.toFixed(1)}%"></div>
+            <!-- Equal-trust reference line at 25% (= 30% of [10..60] bar) -->
+            <div class="absolute top-0 bottom-0 w-px bg-ink-secondary/40"
+                 style="left: ${EQUAL_PCT.toFixed(1)}%"></div>
+          </div>
+        </div>
+
+        <!-- Right: weight % + delta vs previous tune -->
+        <div class="text-right">
+          <p class="text-xl font-bold text-ink-primary dark:text-on-surface leading-none">${pct(w)}</p>
+          <p class="text-[10px] ${deltaCls} font-semibold mt-1">${deltaTxt}</p>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+
+// Map technical status codes to plain English the user can read.
+const STATUS_LABELS = {
+  executed: 'Done',
+  skipped:  'On hold',
+  error:    'Error',
+  preview:  'Ready',
+};
+
+// Translate technical reason strings into a short, plain-English summary.
+// Matches the same patterns used on the Trade page so the wording is consistent.
+function shortReason(reason, action) {
+  if (!reason) return '--';
+  const r = reason.toLowerCase();
+  if (r.includes('drawdown'))         return 'Paused — losses hit the safety limit';
+  if (r.includes('daily trade cap'))  return 'Already traded today';
+  if (r.includes('daily loss'))       return "Today's losses hit the daily limit";
+  if (r.includes('cooldown'))         return 'On a short break after recent losses';
+  if (r.includes('conflict'))         return 'AIs disagreed — better to wait';
+  if (r.includes('neutral zone'))     return 'Signals were unclear';
+  if (r.includes('manual'))           return 'You picked this manually';
+  if (r.includes('bullish') && action === 'BUY')  return 'Most Agents were bullish on BTC';
+  if (r.includes('bearish') && action === 'SELL') return 'Most Agents were bearish on BTC';
+  return reason;   // fall back to the original technical text
+}
+
+function renderLogs(logs, total) {
+  $('log-count').textContent = total ? `${total} decision${total === 1 ? '' : 's'}` : 'No decisions yet';
+  const body = $('log-body');
+  if (!logs || !logs.length) {
+    body.innerHTML = `<tr><td class="px-4 py-10" colspan="7">
+      <div class="flex flex-col items-center text-center">
+        <span class="material-symbols-outlined text-3xl text-ink-tertiary mb-2">history</span>
+        <p class="text-sm font-bold text-ink-primary dark:text-on-surface mb-1">No decisions yet</p>
+        <p class="text-xs text-ink-secondary">Run your first analysis to start filling this in.</p>
+      </div>
+    </td></tr>`;
+    return;
+  }
+  body.innerHTML = logs.map(r => {
+    const pnl = parseFloat(r.pnl || 0);
+    const pc  = pnl > 0 ? 'text-tertiary' : pnl < 0 ? 'text-error' : 'text-ink-secondary';
+    const ac  = r.action === 'BUY' ? 'text-tertiary' : r.action === 'SELL' ? 'text-error' : 'text-warn';
+    const sc  = r.status === 'executed' ? 'text-tertiary' : 'text-ink-secondary';
+    const oW  = r.onchain_w || '--';
+    const friendlyStatus = STATUS_LABELS[r.status] || (r.status || '--');
+    const why = shortReason(r.reason, r.action);
+    return `<tr class="hover:bg-surface dark:hover:bg-dk-bg transition-colors">
+      <td class="px-4 py-3 text-ink-secondary font-mono">${r.date}</td>
+      <td class="px-4 py-3 font-bold ${ac}">${r.action || '--'}</td>
+      <td class="px-4 py-3 font-mono">${r.score ? Number(r.score * 100).toFixed(0) + '%' : '--'}</td>
+      <td class="px-4 py-3 font-mono text-ink-secondary">${r.market_w} / ${r.news_w} / ${r.economic_w} / ${oW}</td>
+      <td class="px-4 py-3 font-bold font-mono ${pc}">${pnl >= 0 ? '+' : ''}${fmt(pnl)}</td>
+      <td class="px-4 py-3 font-bold text-[11px] ${sc}">${friendlyStatus}</td>
+      <td class="px-4 py-3 text-ink-secondary max-w-xs truncate" title="${(r.reason || '').replace(/"/g, '&quot;')}">${why}</td>
+    </tr>`;
+  }).join('');
+}
+
+// Synced from /api/meta on load (default 1 — matches backend _MIN_TRADES_FOR_ADJUSTMENT).
+let MIN_TRADES_FOR_TUNING = 1;
+
+function renderKPIs(d) {
+  const wr = (d.win_rate != null) ? Math.round(d.win_rate * 100) : 0;
+  $('kpi-winrate').textContent = wr + '%';
+  $('kpi-winrate').className   = 'text-xl font-bold ' + (wr >= 50 ? 'text-tertiary' : 'text-error');
+  $('kpi-trades').textContent  = d.executed_trades + ' completed of ' + d.total_rows + ' total';
+
+  // Best & worst signal by win-rate (over executed trades only).
+  //
+  // Two safety rules to avoid the "On-Chain Agent: 50% from 1W/1L" foot-gun
+  // where an agent that only saw 2 trades is unfairly flagged as worst:
+  //
+  //   1. Per-agent floor — an agent must have at least MIN_AGENT_TRADES
+  //      executed trades to be eligible for the best/worst spot.
+  //   2. Same-floor comparison — best and worst are picked from the SAME
+  //      eligible set, so we never compare a 5-trade agent to a 2-trade one.
+  //
+  // If fewer than 2 agents are eligible, we show "Not enough data yet".
+  const MIN_AGENT_TRADES = 5;
+  const eligible = AGENTS
+    .map(a => {
+      const s = d.scores && d.scores[a.id];
+      if (!s || typeof s !== 'object') return null;
+      const trades = s.trades || 0;
+      if (trades < MIN_AGENT_TRADES) return null;
+      return [a.label, s.wins / trades, s.wins, s.losses, trades];
+    })
+    .filter(Boolean);
+
+  if (eligible.length >= 2) {
+    eligible.sort((a, b) => b[1] - a[1]);
+    const [bestN,  bestWR,  bW, bL, bT] = eligible[0];
+    const [worstN, worstWR, wW, wL, wT] = eligible[eligible.length - 1];
+    $('kpi-best').textContent        = bestN;
+    $('kpi-best-detail').textContent = Math.round(bestWR * 100) + '% right (' + bW + 'W / ' + bL + 'L, ' + bT + ' trades)';
+    $('kpi-worst').textContent       = worstN;
+    $('kpi-worst-detail').textContent = Math.round(worstWR * 100) + '% right (' + wW + 'W / ' + wL + 'L, ' + wT + ' trades)';
+  } else {
+    // Not enough data yet — be honest about it instead of crowning a winner
+    // off a 1W/1L sample.
+    const detail = `Need ${MIN_AGENT_TRADES}+ trades each to compare`;
+    $('kpi-best').textContent  = '—';
+    $('kpi-best').className    = 'text-xl font-bold text-ink-tertiary';
+    $('kpi-best-detail').textContent  = detail;
+    $('kpi-worst').textContent = '—';
+    $('kpi-worst').className   = 'text-xl font-bold text-ink-tertiary';
+    $('kpi-worst-detail').textContent = detail;
+  }
+
+  $('kpi-streak').textContent = d.consecutive_losses || '0';
+  $('kpi-streak').className   = 'text-xl font-bold ' +
+    (d.consecutive_losses >= 2 ? 'text-error' : d.consecutive_losses == 1 ? 'text-warn' : 'text-tertiary');
+}
+
+// Annual + Cumulative Return — admin-only research metrics on the Insights
+// page. Both numbers are sourced strictly from the trades table (V_start =
+// first row's portfolio_before) and the live Binance wallet snapshot
+// (V_end = current portfolio); we never paint hand-typed defaults.
+async function renderResearchMetrics(meta) {
+  const ar = $('kpi-annual-return');
+  const cr = $('kpi-cum-return');
+  if (!ar || !cr) return;
+
+  const logs = (meta && meta.logs) || [];
+  if (!logs.length) {
+    ar.textContent = cr.textContent = '--';
+    $('kpi-annual-detail').textContent = $('kpi-cum-detail').textContent = 'no trades yet';
+    return;
+  }
+
+  // logs come back newest-first; oldest row carries the starting portfolio.
+  const oldest = logs[logs.length - 1];
+  const newest = logs[0];
+  const Vstart = parseFloat(oldest.portfolio_before || oldest.portfolio_after || 0);
+
+  // Prefer the live wallet snapshot for V_end so unrealised BTC moves count.
+  let Vend = parseFloat(newest.portfolio_after || 0);
+  try {
+    const wallet = await fetch('/api/wallet', { headers: Auth.headers() }).then(r => r.json());
+    if (wallet && !wallet.error && wallet.portfolio != null) {
+      Vend = parseFloat(wallet.portfolio);
+    }
+  } catch (e) { /* fall back to last trade's portfolio_after */ }
+
+  if (!(Vstart > 0) || !(Vend > 0)) {
+    ar.textContent = cr.textContent = '--';
+    $('kpi-annual-detail').textContent = $('kpi-cum-detail').textContent = 'insufficient data';
+    return;
+  }
+
+  // Cumulative Return = (V_end − V_start) / V_start × 100
+  const crPct = ((Vend - Vstart) / Vstart) * 100;
+  cr.textContent = (crPct >= 0 ? '+' : '') + crPct.toFixed(2) + '%';
+  cr.className   = 'text-xl font-bold ' + (crPct >= 0 ? 'text-tertiary' : 'text-error');
+  $('kpi-cum-detail').textContent =
+    `V_start $${Vstart.toFixed(2)} → V_end $${Vend.toFixed(2)}`;
+
+  // Annual Return = ((V_end / V_start) ^ (365 / days) − 1) × 100
+  // Days span = unique trade dates (matches Dashboard's "Days Active").
+  const dates = new Set(logs.map(r => r.date).filter(Boolean));
+  const days  = Math.max(1, dates.size);
+  const arPct = (Math.pow(Vend / Vstart, 365 / days) - 1) * 100;
+  ar.textContent = (arPct >= 0 ? '+' : '') + arPct.toFixed(2) + '%';
+  ar.className   = 'text-xl font-bold ' + (arPct >= 0 ? 'text-tertiary' : 'text-error');
+  $('kpi-annual-detail').textContent =
+    `${days} day${days === 1 ? '' : 's'} of trading · annualised`;
+}
+
+function renderWarming(d) {
+  const banner = $('warming-banner');
+  if (d.executed_trades < MIN_TRADES_FOR_TUNING) {
+    banner.classList.remove('hidden');
+    $('warming-need').textContent = MIN_TRADES_FOR_TUNING;
+    const pctBar = Math.min(100, (d.executed_trades / MIN_TRADES_FOR_TUNING) * 100);
+    $('warming-bar').style.width = pctBar + '%';
+    $('warming-detail').innerHTML =
+      `We need at least <span class="font-semibold text-warn">${MIN_TRADES_FOR_TUNING}</span> completed trades before the system can decide which AI to trust more — we have <span class="font-semibold text-warn">${d.executed_trades}</span> so far. Until then, all four AIs are trusted equally (25% each).`;
+  } else {
+    banner.classList.add('hidden');
+  }
+}
+
+let evolChart = null;
+let sizeChart = null;
+
+function renderPositionSize(logs) {
+  // Plot the BUY size the Manager Agent picked for each row, plus a flat default
+  // line so the user can see when it chose to deviate.
+  const rows  = (logs || []).slice().reverse();   // chronological
+  const dates = rows.map(r => r.date || '');
+  const series = rows.map(r => {
+    const v = r.position_buy_pct;
+    return (v === null || v === undefined || v === '') ? null : parseFloat(v) * 100;
+  });
+  const baseline = series.map(() => 10);   // 10% default cold-start size
+  const hasAny   = series.some(v => v !== null);
+
+  $('size-range').textContent = dates.length ? `${dates[0]} → ${dates[dates.length - 1]}` : '--';
+
+  if (sizeChart) sizeChart.destroy();
+  if (!hasAny) {
+    // Nothing to plot — leave the canvas blank with a placeholder message.
+    const ctx = $('size-chart').getContext('2d');
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.fillStyle = '#848E9C';
+    ctx.font = '12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('No position-size history yet', ctx.canvas.width / 2, ctx.canvas.height / 2);
+    return;
+  }
+
+  sizeChart = new Chart($('size-chart'), {
+    type: 'line',
+    data: {
+      labels: dates,
+      datasets: [
+        {
+          label: 'BUY size used',
+          data: series,
+          borderColor: '#F3BA2F',
+          backgroundColor: '#F3BA2F30',
+          fill: true,
+          tension: 0.3,
+          pointRadius: 3,
+          borderWidth: 2,
+          spanGaps: true,
+        },
+        {
+          label: 'Default (10%)',
+          data: baseline,
+          borderColor: '#848E9C',
+          borderDash: [4, 4],
+          pointRadius: 0,
+          borderWidth: 1,
+          fill: false,
+        },
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend:  { position: 'bottom', labels: { color: '#707A8A', font: { size: 10 }, boxWidth: 10, padding: 8 } },
+        tooltip: { backgroundColor: '#1E2329', titleColor: '#fff', bodyColor: '#EAECEF', padding: 8,
+                   callbacks: {
+                     label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y == null ? '--' : ctx.parsed.y.toFixed(1) + '%'}`,
+                   } },
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: '#848E9C', font: { size: 9 }, maxTicksLimit: 8 } },
+        y: { grid: { color: 'rgba(234,236,239,0.4)' },
+             ticks: { color: '#848E9C', font: { size: 9 }, callback: v => v + '%' },
+             min: 0, suggestedMax: 40 },
+      },
+    },
+  });
+}
+
+function renderEvolution(logs) {
+  const rows = (logs || []).slice().reverse();   // chronological
+  const dates = rows.map(r => r.date || '');
+  const series = AGENTS.map(a => {
+    return rows.map(r => {
+      const w = (r[a.id + '_weight'] || '').toString().replace('%', '');
+      return w ? parseFloat(w) : null;
+    });
+  });
+
+  $('evol-range').textContent = dates.length ? `${dates[0]} → ${dates[dates.length - 1]}` : '--';
+
+  const colors = ['#F3BA2F', '#006d41', '#3b82f6', '#a855f7'];
+  if (evolChart) evolChart.destroy();
+  evolChart = new Chart($('evol-chart'), {
+    type: 'line',
+    data: {
+      labels: dates,
+      datasets: AGENTS.map((a, i) => ({
+        label:           a.label,
+        data:            series[i],
+        borderColor:     colors[i],
+        backgroundColor: colors[i] + '20',
+        tension: 0.3, pointRadius: 2, borderWidth: 2,
+      })),
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend:  { position: 'bottom', labels: { color: '#707A8A', font: { size: 10 }, boxWidth: 10, padding: 8 } },
+        tooltip: { backgroundColor: '#1E2329', titleColor: '#fff', bodyColor: '#EAECEF', padding: 8 },
+      },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: '#848E9C', font: { size: 9 }, maxTicksLimit: 8 } },
+        y: { grid: { color: 'rgba(234,236,239,0.4)' },
+             ticks: { color: '#848E9C', font: { size: 9 }, callback: v => v + '%' },
+             min: 0, suggestedMax: 60 },
+      },
+    },
+  });
+}
+
+// Paint the symmetric "When does the Manager Agent trade?" panel from the
+// `thresholds` payload returned by /api/meta. Prefers the live Meta-calibrated
+// `action_threshold` (auto-tuned weekly) over the static fallback constant.
+function renderThresholds(t, calib) {
+  if (!t && !calib) return;
+  // Prefer Meta-set live threshold if present (it's the one that actually
+  // gates the next trade); else fall back to the static constant.
+  const conf = (calib && typeof calib.action_threshold === 'number')
+             ? calib.action_threshold
+             : (t && typeof t.act_confidence === 'number' ? t.act_confidence : 0.70);
+  const confPct  = Math.round(conf * 100);
+  const confTxt  = confPct + '%';
+
+  // ── Filled "act" zones — both edges of the bar grow inward by (1 - conf)/2.
+  // Confidence 70% ⇒ each red/green edge takes 15% of the bar width.
+  const edgePct = ((1 - conf) / 2) * 100;
+  const bear = $('th-bar-bearish');  if (bear) bear.style.width = edgePct.toFixed(1) + '%';
+  const bull = $('th-bar-bullish');  if (bull) bull.style.width = edgePct.toFixed(1) + '%';
+
+  // Headline + per-rule percentages
+  const set = (id, val) => { const el = $(id); if (el) el.textContent = val; };
+  set('th-pct',         confTxt);
+  set('th-buy-pct',     confTxt);
+  set('th-sell-pct',    confTxt);
+  set('th-hold-pct',    confTxt);
+
+  // Conflict override — also a confidence number
+  const conflictPct = (typeof t === 'object' && t && typeof t.conflict === 'number')
+    ? Math.round(t.conflict * 100) + '%'
+    : confTxt;
+  set('th-conflict-val',   conflictPct);
+  set('th-conflict-val-2', conflictPct);
+}
+
+// Paint the Meta-calibrated risk dials (threshold + buy/sell base).
+// Each dial shows the live value vs. the static default (delta in pp), a fill
+// bar positioned within its allowed bounds, and the bounds as a footer.
+function renderRiskCalibration(c) {
+  if (!c) return;
+  const set = (id, val) => { const el = $(id); if (el) el.textContent = val; };
+  const fmtPct  = v => Math.round(v * 100) + '%';
+  const deltaPP = (cur, def) => {
+    const d = (cur - def) * 100;
+    if (Math.abs(d) < 0.5) return 'baseline';
+    return (d > 0 ? '↑ +' : '↓ ') + d.toFixed(1) + 'pp';
+  };
+  const deltaCls = (cur, def) => {
+    const d = cur - def;
+    if (Math.abs(d) < 0.005) return 'text-ink-tertiary';
+    return d > 0 ? 'text-warn' : 'text-tertiary';
+  };
+  const fillPct = (cur, lo, hi) => {
+    const span = hi - lo;
+    if (span <= 0) return 0;
+    return Math.max(0, Math.min(100, ((cur - lo) / span) * 100));
+  };
+
+  const thr  = c.action_threshold;
+  const pos  = c.position_size_base || {};
+  const dft  = c.defaults || {};
+  const bnd  = c.bounds || {};
+  const tBnd = bnd.action_threshold || [0.60, 1.00];
+  const bBnd = bnd.buy_pct          || [0.05, 0.40];
+  const sBnd = bnd.sell_pct         || [0.50, 1.00];
+
+  // Threshold
+  set('risk-thr-val',    fmtPct(thr));
+  set('risk-thr-delta',  deltaPP(thr, dft.action_threshold ?? 0.70));
+  const thrDeltaEl = $('risk-thr-delta');
+  if (thrDeltaEl) thrDeltaEl.className = 'text-[10px] font-mono ' + deltaCls(thr, dft.action_threshold ?? 0.70);
+  const thrBar = $('risk-thr-bar');
+  if (thrBar) thrBar.style.width = fillPct(thr, tBnd[0], tBnd[1]).toFixed(1) + '%';
+  set('risk-thr-bounds', `range ${fmtPct(tBnd[0])}–${fmtPct(tBnd[1])}`);
+
+  // BUY base
+  set('risk-buy-val',    fmtPct(pos.buy_pct));
+  set('risk-buy-delta',  deltaPP(pos.buy_pct, dft.buy_pct ?? 0.10));
+  const buyDeltaEl = $('risk-buy-delta');
+  if (buyDeltaEl) buyDeltaEl.className = 'text-[10px] font-mono ' + deltaCls(pos.buy_pct, dft.buy_pct ?? 0.10);
+  const buyBar = $('risk-buy-bar');
+  if (buyBar) buyBar.style.width = fillPct(pos.buy_pct, bBnd[0], bBnd[1]).toFixed(1) + '%';
+  set('risk-buy-bounds', `range ${fmtPct(bBnd[0])}–${fmtPct(bBnd[1])}`);
+
+  // SELL base
+  set('risk-sell-val',   fmtPct(pos.sell_pct));
+  set('risk-sell-delta', deltaPP(pos.sell_pct, dft.sell_pct ?? 0.90));
+  const sellDeltaEl = $('risk-sell-delta');
+  if (sellDeltaEl) sellDeltaEl.className = 'text-[10px] font-mono ' + deltaCls(pos.sell_pct, dft.sell_pct ?? 0.90);
+  const sellBar = $('risk-sell-bar');
+  if (sellBar) sellBar.style.width = fillPct(pos.sell_pct, sBnd[0], sBnd[1]).toFixed(1) + '%';
+  set('risk-sell-bounds', `range ${fmtPct(sBnd[0])}–${fmtPct(sBnd[1])}`);
+
+  // Source badge — "AUTO-TUNED" if Meta has set anything other than defaults
+  const isDefault =
+    Math.abs(thr        - (dft.action_threshold ?? 0.70)) < 0.005 &&
+    Math.abs(pos.buy_pct  - (dft.buy_pct  ?? 0.10)) < 0.005 &&
+    Math.abs(pos.sell_pct - (dft.sell_pct ?? 0.90)) < 0.005;
+  set('risk-source', isDefault ? 'baseline' : 'auto-tuned');
+}
+
+
+async function loadMeta() {
+  $('meta-loading').style.display = '';
+  $('meta-content').style.display = 'none';
+  $('meta-error').style.display   = 'none';
+
+  try {
+    const d = await fetch('/api/meta', { headers: Auth.headers() }).then(r => r.json());
+    if (d.error) {
+      $('meta-loading').style.display = 'none';
+      $('meta-error').style.display   = '';
+      $('meta-error-msg').textContent = d.error;
+      Toast.show('Failed to load meta data', 'error');
+      return;
+    }
+
+    $('meta-loading').style.display = 'none';
+    $('meta-content').style.display = '';
+
+    $('lookback').textContent     = d.lookback_days;
+    $('trades-badge').textContent = d.executed_trades + ' trades';
+    if (typeof d.min_trades_for_tuning === 'number') {
+      MIN_TRADES_FOR_TUNING = d.min_trades_for_tuning;
+    }
+
+    renderWarming(d);
+    renderKPIs(d);
+    renderThresholds(d.thresholds, d.risk_calibration);
+    renderRiskCalibration(d.risk_calibration);
+    renderEvolution(d.logs);
+    renderPositionSize(d.logs);
+    renderWeights(d.weights || {}, d.previous_weights || {}, d.scores || {});
+    renderLogs(d.logs, d.total_rows || 0);
+    renderResearchMetrics(d);
+
+    if (d.executed_trades < MIN_TRADES_FOR_TUNING) {
+      $('weight-reason').textContent =
+        `Still gathering data — ${d.executed_trades} of ${MIN_TRADES_FOR_TUNING} trades so far. All AIs trusted equally until we have enough.`;
+    } else {
+      $('weight-reason').textContent = d.changes ? d.changes.join(' · ') : 'No recent change.';
+    }
+  } catch (e) {
+    $('meta-loading').style.display = 'none';
+    $('meta-error').style.display   = '';
+    $('meta-error-msg').textContent = e.message || 'Network error';
+    Toast.show('Failed to load meta data', 'error');
+  }
+}
+
+function escapeHtml(s) {
+  return (s || '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+}
+
+function _timeAgo(iso) {
+  if (!iso) return '--';
+  const t = new Date(iso.replace(' ', 'T') + (iso.endsWith('Z') ? '' : 'Z'));
+  const sec = (Date.now() - t.getTime()) / 1000;
+  if (isNaN(sec)) return iso;
+  if (sec < 60)        return Math.floor(sec) + 's ago';
+  if (sec < 3600)      return Math.floor(sec / 60) + 'm ago';
+  if (sec < 86400)     return Math.floor(sec / 3600) + 'h ago';
+  return Math.floor(sec / 86400) + 'd ago';
+}
+
+async function loadLatestMetaRun() {
+  try {
+    const d = await fetch('/api/meta/latest_run', { headers: Auth.headers() }).then(r => r.json());
+    const run = d.run;
+    const banner = $('meta-run-banner');
+    if (!run) { banner.classList.add('hidden'); return; }
+
+    banner.classList.remove('hidden');
+
+    const status = $('meta-run-status');
+    if (run.applied_to_trade) {
+      status.textContent = 'Live · used ' + run.applied_to_trade;
+      status.className   = 'ml-2 px-2 py-0.5 text-[9px] font-bold uppercase rounded-md bg-tertiary/15 text-tertiary';
+    } else {
+      status.textContent = 'Ready for next trade';
+      status.className   = 'ml-2 px-2 py-0.5 text-[9px] font-bold uppercase rounded-md bg-warn/15 text-warn';
+    }
+
+    $('meta-run-when').textContent = _timeAgo(run.run_at) + ' · ' + (run.run_at || '');
+
+    const TRIGGER_LABELS = {
+      forced:     'Manual run',
+      weekly:     'Weekly auto-run (Friday)',
+      cold_start: 'First-time setup',
+      trade:      'Triggered by a trade',
+    };
+    const trig = TRIGGER_LABELS[run.triggered_by] || run.triggered_by || '--';
+    $('meta-run-trigger').textContent = trig;
+
+    const fmtW = v => v == null ? '--' : (v * 100).toFixed(1) + '%';
+    const wRows = AGENTS.map(a => {
+      const cur  = run[a.id + '_weight'];
+      const prev = run[a.id + '_weight_prev'];
+      const delta = (cur != null && prev != null) ? cur - prev : null;
+      const arrow = delta == null ? '' : delta > 0.005 ? '↑' : delta < -0.005 ? '↓' : '→';
+      const arrowCls = delta == null ? 'text-ink-tertiary' :
+        delta > 0.005 ? 'text-tertiary' : delta < -0.005 ? 'text-error' : 'text-ink-tertiary';
+      const deltaTxt = delta == null ? '' :
+        ` <span class="${arrowCls}">${arrow} ${(delta >= 0 ? '+' : '') + (delta * 100).toFixed(1)}pp</span>`;
+      return `
+        <div class="flex justify-between items-center">
+          <span class="text-ink-secondary">${a.label}</span>
+          <span class="font-mono">
+            <span class="text-ink-tertiary">${fmtW(prev)}</span>
+            <span class="text-ink-tertiary mx-1">→</span>
+            <span class="font-bold text-ink-primary dark:text-on-surface">${fmtW(cur)}</span>
+            ${deltaTxt}
+          </span>
+        </div>`;
+    }).join('');
+    $('meta-run-weights').innerHTML = wRows;
+
+  } catch (e) {
+    $('meta-run-banner').classList.add('hidden');
+  }
+}
+
+function renderReviews(reviews, totalOps, nextLabel) {
+  const container = $('reviews-container');
+  const n = reviews ? reviews.length : 0;
+  $('reviews-count').textContent = `${n} report${n === 1 ? '' : 's'}`;
+  $('next-review-badge').textContent = 'Next: ' + (nextLabel || 'Friday');
+
+  if (!reviews || !reviews.length) {
+    container.innerHTML = `
+      <div class="px-5 py-10 text-center">
+        <span class="material-symbols-outlined text-3xl text-ink-tertiary mb-2 block">hourglass_empty</span>
+        <p class="text-sm font-bold text-ink-primary dark:text-on-surface mb-1">No reports yet</p>
+        <p class="text-xs text-ink-secondary">
+          The system writes a report every Friday.
+          The next one runs <span class="font-semibold text-primary">${nextLabel || 'this Friday'}</span>.
+        </p>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = reviews.slice().reverse().map((r, idx) => {
+    const wr      = r.win_rate != null ? Math.round(r.win_rate * 100) : 0;
+    const wrCls   = wr >= 50 ? 'text-tertiary' : 'text-error';
+    const totPnl  = parseFloat(r.total_pnl || 0);
+    const pnlCls  = totPnl > 0 ? 'text-tertiary' : totPnl < 0 ? 'text-error' : 'text-ink-secondary';
+    const best    = parseFloat(r.best_trade_pnl || 0);
+    const worst   = parseFloat(r.worst_trade_pnl || 0);
+    const reviewId = 'review-text-' + r.id;
+    const isLong  = (r.review_text || '').length > 280;
+    const preview = isLong ? escapeHtml(r.review_text.slice(0, 280)) + '…' : escapeHtml(r.review_text || '');
+
+    return `
+      <div class="px-5 py-4">
+        <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+          <div>
+            <p class="text-sm font-bold text-ink-primary dark:text-on-surface">
+              Trades #${r.from_op}–#${r.to_op}
+            </p>
+            <p class="text-[11px] text-ink-tertiary font-mono mt-0.5">${escapeHtml(r.review_date || '')}</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <span class="px-2 py-1 bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-md text-[10px] font-bold">
+              <span class="text-ink-tertiary">Success rate:</span> <span class="${wrCls}">${wr}%</span>
+            </span>
+            <span class="px-2 py-1 bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-md text-[10px] font-bold">
+              <span class="text-ink-tertiary">Wins / Losses:</span> ${r.wins} / ${r.losses}
+            </span>
+            <span class="px-2 py-1 bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-md text-[10px] font-bold">
+              <span class="text-ink-tertiary">Total:</span> <span class="${pnlCls} font-mono">${totPnl >= 0 ? '+' : ''}${fmt(totPnl)}</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
+          <div class="bg-surface dark:bg-dk-bg rounded-md px-3 py-2">
+            <p class="text-[9px] text-ink-tertiary uppercase tracking-wide">Avg per trade</p>
+            <p class="text-xs font-bold font-mono ${parseFloat(r.avg_pnl || 0) >= 0 ? 'text-tertiary' : 'text-error'}">${parseFloat(r.avg_pnl) >= 0 ? '+' : ''}${fmt(r.avg_pnl)}</p>
+          </div>
+          <div class="bg-surface dark:bg-dk-bg rounded-md px-3 py-2">
+            <p class="text-[9px] text-ink-tertiary uppercase tracking-wide">Biggest win</p>
+            <p class="text-xs font-bold font-mono text-tertiary">+${fmt(best)}</p>
+          </div>
+          <div class="bg-surface dark:bg-dk-bg rounded-md px-3 py-2">
+            <p class="text-[9px] text-ink-tertiary uppercase tracking-wide">Biggest loss</p>
+            <p class="text-xs font-bold font-mono text-error">${fmt(worst)}</p>
+          </div>
+          <div class="bg-surface dark:bg-dk-bg rounded-md px-3 py-2">
+            <p class="text-[9px] text-ink-tertiary uppercase tracking-wide">Total trades</p>
+            <p class="text-xs font-bold font-mono">${r.total_trades || 0}</p>
+          </div>
+        </div>
+
+        <div class="bg-surface dark:bg-dk-bg rounded-md p-3 border border-border-default dark:border-dk-border">
+          <p class="text-[10px] font-bold text-ink-secondary uppercase tracking-widest mb-1.5">What the system thinks</p>
+          <p class="text-xs text-ink-primary dark:text-on-surface leading-relaxed whitespace-pre-wrap" id="${reviewId}-preview">${preview}</p>
+          ${isLong ? `
+            <p class="text-xs text-ink-primary dark:text-on-surface leading-relaxed whitespace-pre-wrap hidden" id="${reviewId}-full">${escapeHtml(r.review_text || '')}</p>
+            <button class="mt-2 text-[11px] font-bold text-primary hover:underline" onclick="toggleReview('${reviewId}', this)">Show more</button>
+          ` : ''}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+window.toggleReview = function(id, btn) {
+  const preview = $(id + '-preview');
+  const full    = $(id + '-full');
+  const expanded = !full.classList.contains('hidden');
+  if (expanded) {
+    full.classList.add('hidden');
+    preview.classList.remove('hidden');
+    btn.textContent = 'Show more';
+  } else {
+    full.classList.remove('hidden');
+    preview.classList.add('hidden');
+    btn.textContent = 'Show less';
+  }
+};
+
+async function loadReviews() {
+  try {
+    const d = await fetch('/api/meta/reviews', { headers: Auth.headers() }).then(r => r.json());
+    if (d.error) {
+      $('reviews-container').innerHTML = `
+        <div class="px-5 py-10 text-center text-error text-sm">Failed to load reviews: ${escapeHtml(d.error)}</div>`;
+      return;
+    }
+    renderReviews(d.reviews || [], d.total_operations || 0, d.next_review_at || 10);
+  } catch (e) {
+    $('reviews-container').innerHTML = `
+      <div class="px-5 py-10 text-center text-error text-sm">Network error: ${escapeHtml(e.message || '')}</div>`;
+  }
+}
+
+$('btn-retry').addEventListener('click', () => { loadMeta(); loadReviews(); loadLatestMetaRun(); });
+loadMeta();
+loadReviews();
+loadLatestMetaRun();
+</script>
+{% endblock %}

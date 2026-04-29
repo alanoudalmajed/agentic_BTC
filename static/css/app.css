@@ -1,0 +1,153 @@
+/* ───────────────────────────────────────────────────────────────────────
+   MetaBTC global styles
+   Tailwind theme is configured inline via <script>tailwind.config = ...</script>
+   in base.html. This file holds custom CSS that Tailwind cannot express.
+   ─────────────────────────────────────────────────────────────────────── */
+
+body {
+  font-family: 'Inter', sans-serif;
+  background-color: #f8f9fa;
+  color: #1E2329;
+}
+
+html.dark body {
+  background-color: #0c0e11;
+  color: #e0e6f1;
+}
+
+.material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+  vertical-align: middle;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #f8f9fa; }
+::-webkit-scrollbar-thumb { background: #d3c5ad; border-radius: 8px; }
+html.dark ::-webkit-scrollbar-track { background: #0c0e11; }
+html.dark ::-webkit-scrollbar-thumb { background: #2a2f3a; }
+
+/* Pulse dot for system-status indicator */
+@keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+.animate-pulse-dot { animation: pulse-dot 2s ease-in-out infinite; }
+
+/* ── View-mode visibility ───────────────────────────────────────────────
+   Set on <html data-view-mode="user|admin"> by static/js/app.js. Anything
+   tagged `.admin-only` is hidden from non-admin viewers; `.user-only` is
+   the inverse for admin-only sections that have a user-friendly fallback. */
+html[data-view-mode="user"] .admin-only { display: none !important; }
+html[data-view-mode="admin"] .user-only { display: none !important; }
+
+/* Hover tooltips */
+[data-tip] { position: relative; cursor: help; }
+[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1E2329;
+  color: #f8f9fa;
+  padding: 7px 11px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: normal;
+  width: max-content;
+  max-width: 240px;
+  text-align: center;
+  z-index: 100;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+}
+[data-tip]:hover::before {
+  content: '';
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 50%;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top-color: #1E2329;
+  z-index: 100;
+}
+
+/* Inline help icon next to a label — small, low-key, hover for tip */
+.help-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: #EAECEF;
+  color: #707A8A;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: help;
+  vertical-align: middle;
+  user-select: none;
+}
+.help-icon:hover { background: #d3c5ad; color: #1E2329; }
+html.dark .help-icon { background: #2a2f3a; color: #848E9C; }
+html.dark .help-icon:hover { background: #3a4252; color: #e0e6f1; }
+
+/* Loading skeleton */
+@keyframes skeleton-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+.skeleton {
+  background: linear-gradient(90deg, #EAECEF 0%, #f8f9fa 50%, #EAECEF 100%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.5s infinite;
+  border-radius: 6px;
+}
+html.dark .skeleton {
+  background: linear-gradient(90deg, #1b2027 0%, #20262e 50%, #1b2027 100%);
+  background-size: 200% 100%;
+}
+@keyframes skeleton-shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Modal */
+.modal-backdrop {
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(2px);
+}
+
+/* Active agent card glow during analysis */
+.agent-active {
+  box-shadow: 0 0 0 2px rgba(243, 186, 47, 0.3);
+}
+
+/* Form inputs (consistent across pages) */
+input, select, textarea {
+  background: #ffffff;
+  border: 1px solid #EAECEF;
+  color: #1E2329;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 14px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: #F3BA2F;
+  box-shadow: 0 0 0 3px rgba(243, 186, 47, 0.15);
+}
+input::placeholder { color: #a4adb8; }
+
+html.dark input, html.dark select, html.dark textarea {
+  background: #161a1f;
+  border-color: #2a2f3a;
+  color: #e0e6f1;
+}
+html.dark input::placeholder { color: #707A8A; }
+
+/* Mobile drawer */
+#mobile-drawer {
+  transform: translateX(-100%);
+  transition: transform 0.25s ease-out;
+}
+#mobile-drawer.open { transform: translateX(0); }

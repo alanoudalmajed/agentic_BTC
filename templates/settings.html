@@ -1,0 +1,692 @@
+{% extends "base.html" %}
+
+{% block title %}Settings | MetaBTC Terminal{% endblock %}
+
+{% block content %}
+
+<header class="mb-6">
+  <p class="text-[10px] font-semibold text-ink-secondary uppercase tracking-widest mb-1">Your account &amp; safety rules</p>
+  <h1 class="text-2xl font-bold text-ink-primary dark:text-on-surface tracking-tight">Settings</h1>
+</header>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+
+  <!-- Binance Keys (admin-only — non-admins don't enter raw API keys) -->
+  <section class="admin-only lg:col-span-2 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
+    <div class="flex items-start gap-3 mb-5">
+      <div class="w-10 h-10 rounded-lg bg-primary-soft dark:bg-[#3a2c00] flex items-center justify-center text-on-primary dark:text-primary">
+        <span class="material-symbols-outlined text-[22px]">vpn_key</span>
+      </div>
+      <div>
+        <h2 class="text-sm font-bold text-ink-primary dark:text-on-surface">Connect your Binance account</h2>
+        <p class="text-xs text-ink-secondary mt-0.5">These keys let the system place trades for you. We encrypt them — no one can read them, not even us.</p>
+      </div>
+      <span id="key-state" class="ml-auto inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary">checking...</span>
+    </div>
+
+    <form id="binance-form" class="space-y-4" autocomplete="off">
+      <div>
+        <label class="block text-xs font-semibold text-ink-secondary mb-1.5" for="api-key">API Key</label>
+        <input id="api-key" name="api_key" type="text" class="w-full font-mono text-xs"
+               placeholder="paste your Binance API key here" autocomplete="off"/>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-ink-secondary mb-1.5" for="api-secret">API Secret</label>
+        <div class="relative">
+          <input id="api-secret" name="api_secret" type="password" class="w-full font-mono text-xs pr-10"
+                 placeholder="paste your Binance secret here" autocomplete="new-password"/>
+          <button type="button" id="toggle-secret"
+                  class="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-surface dark:hover:bg-dk-bg"
+                  aria-label="Show secret">
+            <span class="material-symbols-outlined text-ink-secondary text-[18px]" id="toggle-secret-icon">visibility</span>
+          </button>
+        </div>
+        <p class="text-[10px] text-ink-tertiary mt-1">Leave blank if you only want to update the API key (the secret stays as-is).</p>
+      </div>
+      <label class="flex items-start gap-2 text-xs">
+        <input id="use-testnet" type="checkbox" class="!w-4 !h-4 !p-0 accent-primary mt-0.5"/>
+        <span>
+          <span class="text-ink-primary dark:text-on-surface font-medium">Practice mode (no real money)</span>
+          <span class="block text-ink-tertiary mt-0.5">Recommended while you're getting comfortable. Uncheck only when you're ready to use real money.</span>
+        </span>
+      </label>
+
+      <div class="flex flex-wrap gap-2 pt-2">
+        <button type="submit" id="btn-save"
+                class="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg flex items-center gap-2">
+          <span class="material-symbols-outlined text-[16px]">save</span>Save
+        </button>
+        <button type="button" id="btn-test"
+                class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-primary flex items-center gap-2">
+          <span class="material-symbols-outlined text-[16px]" id="btn-test-icon">network_check</span><span id="btn-test-label">Check it works</span>
+        </button>
+        <span id="test-feedback" class="text-[11px] hidden self-center"></span>
+        <button type="button" id="btn-delete"
+                class="ml-auto px-4 py-2 bg-error-bg dark:bg-[#1a0c0c] text-error font-bold text-xs rounded-lg hover:bg-error/20 flex items-center gap-2">
+          <span class="material-symbols-outlined text-[16px]">delete</span>Disconnect
+        </button>
+      </div>
+    </form>
+
+    <div class="mt-5 p-3 bg-warn-bg dark:bg-[#1a170c] border border-warn/30 rounded-lg flex items-start gap-2">
+      <span class="material-symbols-outlined text-warn text-[18px] mt-0.5">shield</span>
+      <p class="text-[11px] text-ink-primary dark:text-on-surface leading-relaxed">
+        <span class="font-bold">Stay safe:</span> when you make API keys on Binance, only allow <em>buying and selling</em> — never allow withdrawals. That way, even if the keys leak, no one can take your money out.
+      </p>
+    </div>
+  </section>
+
+  <!-- Account info -->
+  <section class="bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
+    <div class="flex items-start gap-3 mb-5">
+      <div class="w-10 h-10 rounded-lg bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border flex items-center justify-center text-ink-secondary">
+        <span class="material-symbols-outlined text-[22px]">person</span>
+      </div>
+      <div>
+        <h2 class="text-sm font-bold text-ink-primary dark:text-on-surface">Account</h2>
+        <p class="text-xs text-ink-secondary mt-0.5">Signed in.</p>
+      </div>
+    </div>
+
+    <dl class="space-y-3 text-sm">
+      <div>
+        <dt class="text-[10px] text-ink-secondary uppercase tracking-wide mb-0.5">Email</dt>
+        <dd class="font-mono text-ink-primary dark:text-on-surface" id="acc-email">--</dd>
+      </div>
+      <div>
+        <dt class="text-[10px] text-ink-secondary uppercase tracking-wide mb-0.5">Role</dt>
+        <dd id="acc-role" class="text-xs font-bold uppercase">--</dd>
+      </div>
+      <div>
+        <dt class="text-[10px] text-ink-secondary uppercase tracking-wide mb-0.5">User ID</dt>
+        <dd class="font-mono text-xs text-ink-secondary" id="acc-id">--</dd>
+      </div>
+    </dl>
+
+    <button id="btn-logout-page"
+            class="mt-6 w-full py-2 bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-error hover:text-error flex items-center justify-center gap-2">
+      <span class="material-symbols-outlined text-[16px]">logout</span>Sign out
+    </button>
+  </section>
+</div>
+
+<!-- Daily Auto-Trade -->
+<section class="mt-4 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
+  <div class="flex items-start gap-3 mb-5">
+    <div class="w-10 h-10 rounded-lg bg-primary-soft dark:bg-[#3a2c00] flex items-center justify-center text-on-primary dark:text-primary">
+      <span class="material-symbols-outlined text-[22px]">schedule</span>
+    </div>
+    <div>
+      <h2 class="text-sm font-bold text-ink-primary dark:text-on-surface">Daily auto-trade</h2>
+      <p class="text-xs text-ink-secondary mt-0.5">If on, the system runs the analysis and places trades automatically every day at the time you choose. Off means you click "Run Analysis" yourself on the Trade page.</p>
+    </div>
+    <span id="sched-state" class="ml-auto inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary">checking...</span>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+    <div>
+      <label class="block text-xs font-semibold text-ink-secondary mb-1.5" for="sched-input">Run time (ET)</label>
+      <input type="time" id="sched-input" value="16:30" class="w-full"/>
+      <p class="text-[10px] text-ink-tertiary mt-1" id="sched-detail">Loading…</p>
+    </div>
+    <div class="flex gap-2">
+      <button id="sched-start" class="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg flex items-center gap-2">
+        <span class="material-symbols-outlined text-[16px]">play_arrow</span>Turn on
+      </button>
+      <button id="sched-stop" class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-error hover:text-error flex items-center gap-2">
+        <span class="material-symbols-outlined text-[16px]">stop</span>Turn off
+      </button>
+    </div>
+  </div>
+</section>
+
+<!-- ─── Safety Rules (merged: pre-trade limits + portfolio circuit breaker) ─── -->
+<section class="mt-4 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
+  <div class="flex items-start gap-3 mb-5">
+    <div class="w-10 h-10 rounded-lg bg-warn-bg dark:bg-[#1a170c] flex items-center justify-center text-warn">
+      <span class="material-symbols-outlined text-[22px]">shield</span>
+    </div>
+    <div>
+      <h2 class="text-sm font-bold text-ink-primary dark:text-on-surface">Safety Rules</h2>
+      <p class="text-xs text-ink-secondary mt-0.5">
+        Two kinds of protection. <strong>Daily limits</strong> stop new trades before they happen; the <strong>emergency stop</strong> reacts to portfolio drops by selling everything.
+      </p>
+    </div>
+  </div>
+
+  <!-- ── A) Daily limits — pre-trade gates ──────────────────────────────── -->
+  <div class="flex items-center gap-2 mb-3 pb-2 border-b border-border-default dark:border-dk-border">
+    <span class="material-symbols-outlined text-warn text-[18px]">block</span>
+    <h3 class="text-xs font-bold text-ink-primary dark:text-on-surface uppercase tracking-wide">Daily limits</h3>
+    <span class="text-[10px] text-ink-tertiary">— checked before each new trade</span>
+  </div>
+
+  <!-- Each rule pairs a live "today's usage" bar with the input that controls
+       its limit. Single column on small screens; two-up on desktop. -->
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
+
+    <!-- Rule 1: Max trades per day -->
+    <div>
+      <div class="flex items-baseline justify-between mb-1.5">
+        <label class="text-xs font-semibold text-ink-primary dark:text-on-surface" for="lim-max-trades">Max trades per day</label>
+        <span class="text-[10px] font-mono text-ink-secondary">
+          today: <strong id="lim-today-trades-num" class="text-ink-primary dark:text-on-surface">0</strong>
+          <span class="text-ink-tertiary">/</span>
+          <strong id="lim-today-trades-cap" class="text-ink-primary dark:text-on-surface">5</strong>
+        </span>
+      </div>
+      <div class="h-1.5 bg-surface dark:bg-dk-bg rounded-full overflow-hidden mb-2">
+        <div id="lim-trades-bar" class="h-full bg-tertiary transition-all duration-500" style="width: 0%"></div>
+      </div>
+      <input id="lim-max-trades" type="number" min="1" max="100" step="1" class="w-full"/>
+      <p class="text-[10px] text-ink-tertiary mt-1">Once today's count hits this number, no more trades until tomorrow.</p>
+    </div>
+
+    <!-- Rule 2: Max loss per day -->
+    <div>
+      <div class="flex items-baseline justify-between mb-1.5">
+        <label class="text-xs font-semibold text-ink-primary dark:text-on-surface" for="lim-max-loss">Max loss per day ($)</label>
+        <span class="text-[10px] font-mono text-ink-secondary">
+          today: <strong id="lim-today-loss-num" class="text-ink-primary dark:text-on-surface">$0</strong>
+          <span class="text-ink-tertiary">/</span>
+          <strong id="lim-today-loss-cap" class="text-ink-primary dark:text-on-surface">$50</strong>
+        </span>
+      </div>
+      <div class="h-1.5 bg-surface dark:bg-dk-bg rounded-full overflow-hidden mb-2">
+        <div id="lim-loss-bar" class="h-full bg-tertiary transition-all duration-500" style="width: 0%"></div>
+      </div>
+      <input id="lim-max-loss" type="number" min="1" step="1" class="w-full"/>
+      <p class="text-[10px] text-ink-tertiary mt-1">Once today's losses reach this dollar amount, trading pauses for the rest of the day.</p>
+    </div>
+
+    <!-- Rule 3: Losing-streak cooldown -->
+    <div>
+      <div class="flex items-baseline justify-between mb-1.5">
+        <label class="text-xs font-semibold text-ink-primary dark:text-on-surface" for="lim-cooldown">Pause after losses in a row</label>
+        <span class="text-[10px] font-mono text-ink-secondary">
+          streak: <strong id="lim-streak-num" class="text-ink-primary dark:text-on-surface">0</strong>
+          <span class="text-ink-tertiary">/</span>
+          <strong id="lim-streak-cap" class="text-ink-primary dark:text-on-surface">2</strong>
+        </span>
+      </div>
+      <div class="h-1.5 bg-surface dark:bg-dk-bg rounded-full overflow-hidden mb-2">
+        <div id="lim-streak-bar" class="h-full bg-tertiary transition-all duration-500" style="width: 0%"></div>
+      </div>
+      <input id="lim-cooldown" type="number" min="0" max="20" step="1" class="w-full"/>
+      <p class="text-[10px] text-ink-tertiary mt-1">After this many losing trades in a row, skip the next day to cool off. Set to <strong>0</strong> to disable cooldowns entirely.</p>
+    </div>
+
+    <!-- Rule 4: Max position size (no live "today's usage" — it's a per-trade cap) -->
+    <div>
+      <div class="flex items-baseline justify-between mb-1.5">
+        <label class="text-xs font-semibold text-ink-primary dark:text-on-surface" for="lim-max-pos">Max trade size</label>
+        <span class="text-[10px] font-mono text-ink-secondary">% of portfolio</span>
+      </div>
+      <!-- Spacer to align with the bars in rules 1–3 -->
+      <div class="h-1.5 mb-2"></div>
+      <div class="relative">
+        <input id="lim-max-pos" type="number" min="1" max="100" step="1" class="w-full pr-8"/>
+        <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-tertiary font-mono pointer-events-none">%</span>
+      </div>
+      <p class="text-[10px] text-ink-tertiary mt-1">The largest a single trade can be, as a % of your portfolio. Smaller = safer.</p>
+    </div>
+
+  </div>
+
+
+  <div class="mt-4">
+    <button id="lim-save"
+            class="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg flex items-center gap-2">
+      <span class="material-symbols-outlined text-[16px]">save</span>Save daily limits
+    </button>
+  </div>
+
+  <!-- ── B) Emergency stop — hourly drawdown circuit breaker ───────────── -->
+  <div class="flex items-center gap-2 mt-8 mb-3 pb-2 border-b border-border-default dark:border-dk-border">
+    <span class="material-symbols-outlined text-error text-[18px]">emergency</span>
+    <h3 class="text-xs font-bold text-ink-primary dark:text-on-surface uppercase tracking-wide">Emergency stop</h3>
+    <span class="text-[10px] text-ink-tertiary">— hourly check on the whole portfolio</span>
+    <span id="risk-state" class="ml-auto inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary">checking...</span>
+  </div>
+  <p class="text-xs text-ink-secondary mb-4">
+    Every hour we check your portfolio. If it drops by the % you pick from your highest balance, we sell <strong>all your BTC</strong> and stop trading. Safety net for the daily limits above.
+  </p>
+
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">
+    <div class="p-3 bg-surface dark:bg-dk-bg rounded-lg">
+      <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Highest balance ever<span class="help-icon" data-tip="The most money you've had at any point. Used as the high-water mark for the safety net.">?</span></p>
+      <p class="text-base font-bold font-mono text-ink-primary dark:text-on-surface" id="risk-peak">--</p>
+    </div>
+    <div class="p-3 bg-surface dark:bg-dk-bg rounded-lg">
+      <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Right now</p>
+      <p class="text-base font-bold font-mono text-ink-primary dark:text-on-surface" id="risk-current">--</p>
+    </div>
+    <div class="p-3 bg-surface dark:bg-dk-bg rounded-lg">
+      <p class="text-[10px] text-ink-secondary uppercase tracking-wide">How far you've dropped<span class="help-icon" data-tip="How much your money has dropped from your highest balance.">?</span></p>
+      <p class="text-base font-bold font-mono" id="risk-drawdown">--</p>
+    </div>
+  </div>
+
+  <div class="space-y-4">
+    <label class="flex items-center gap-2 text-sm">
+      <input id="risk-enabled" type="checkbox" class="!w-4 !h-4 !p-0 accent-primary"/>
+      <span class="text-ink-primary dark:text-on-surface font-semibold">Turn on the emergency auto-sell</span>
+    </label>
+
+    <div>
+      <div class="flex justify-between text-xs mb-2">
+        <span class="text-ink-secondary font-semibold">Sell everything if my money drops by</span>
+        <span class="font-bold text-ink-primary dark:text-on-surface" id="risk-pct-display">10%</span>
+      </div>
+      <input id="risk-pct" type="range" min="1" max="50" step="1" value="10" class="w-full accent-error"/>
+      <div class="flex justify-between text-[10px] text-ink-tertiary mt-1">
+        <span>1%</span><span>10%</span><span>25%</span><span>50%</span>
+      </div>
+    </div>
+
+    <p class="text-[11px] text-ink-tertiary">
+      Last check: <span id="risk-last-check" class="font-mono">never</span>
+    </p>
+
+    <div class="flex flex-wrap gap-2 pt-1">
+      <button id="risk-save"
+              class="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg flex items-center gap-2">
+        <span class="material-symbols-outlined text-[16px]">save</span>Save
+      </button>
+      <button id="risk-reset-peak" type="button"
+              class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-primary flex items-center gap-2">
+        <span class="material-symbols-outlined text-[16px]">restart_alt</span>Reset peak to current
+      </button>
+      <button id="risk-unpause" type="button"
+              class="ml-auto px-4 py-2 bg-warn-bg dark:bg-[#1a170c] text-warn font-bold text-xs rounded-lg hover:bg-warn/20 flex items-center gap-2 hidden">
+        <span class="material-symbols-outlined text-[16px]">play_arrow</span>Resume monitoring
+      </button>
+    </div>
+  </div>
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+if (!requireAuth()) { /* redirect already triggered */ }
+
+const u = Auth.user();
+$('acc-email').textContent = u.email;
+$('acc-id').textContent    = '#' + u.id;
+$('acc-role').textContent  = u.is_admin ? 'Administrator' : 'User';
+$('acc-role').className    = 'text-xs font-bold uppercase ' + (u.is_admin ? 'text-admin' : 'text-ink-secondary');
+
+function setKeyState(state) {
+  const el = $('key-state');
+  const map = {
+    none:    ['No keys',     'bg-surface dark:bg-dk-bg text-ink-secondary'],
+    set:     ['Configured',  'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary'],
+    testnet: ['Testnet',     'bg-warn-bg dark:bg-[#1a170c] text-warn'],
+    error:   ['Error',       'bg-error-bg dark:bg-[#1a0c0c] text-error'],
+    check:   ['Checking...', 'bg-surface dark:bg-dk-bg text-ink-secondary'],
+  };
+  const [text, cls] = map[state] || map.check;
+  el.textContent = text;
+  el.className = 'ml-auto inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ' + cls;
+}
+
+async function loadKeyState() {
+  setKeyState('check');
+  try {
+    const r = await fetch('/api/settings/binance', { headers: Auth.headers() }).then(r => r.json());
+    if (r.error) { setKeyState('error'); return; }
+    if (!r.has_keys) { setKeyState('none'); $('use-testnet').checked = false; return; }
+    setKeyState(r.use_testnet ? 'testnet' : 'set');
+    $('use-testnet').checked = !!r.use_testnet;
+    if (r.api_key_preview) $('api-key').placeholder = r.api_key_preview + ' (already saved — paste a new one to replace)';
+  } catch (e) { setKeyState('error'); }
+}
+
+// Ask the user to type "LIVE" before we send a real-money switch to the
+// backend. Returns true if the user confirmed correctly, false otherwise.
+// The backend ALSO enforces the same check, so this is just a UX layer —
+// don't rely on it for safety on its own.
+async function askForLiveConfirmation() {
+  const typed = window.prompt(
+    "⚠️  WARNING — switching to LIVE TRADING\n\n" +
+    "This will route real Binance orders against real money. There is no undo.\n\n" +
+    "If you're sure, type LIVE in capital letters and press OK.",
+    ""
+  );
+  return typed === 'LIVE';
+}
+
+$('binance-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const apiKey     = $('api-key').value.trim();
+  const secret     = $('api-secret').value;
+  const useTestnet = $('use-testnet').checked;
+
+  if (!apiKey && !secret) {
+    Toast.show('Enter at least an API key', 'warn');
+    return;
+  }
+
+  // ── Typed-LIVE confirmation when leaving Practice mode ──────────────
+  let confirmLive = null;
+  if (!useTestnet) {
+    const ok = await askForLiveConfirmation();
+    if (!ok) {
+      Toast.show("Live mode cancelled — you stayed in Practice.", 'info');
+      $('use-testnet').checked = true;     // revert the toggle visually
+      return;
+    }
+    confirmLive = 'LIVE';
+  }
+
+  $('btn-save').disabled = true;
+  try {
+    const r = await fetch('/api/settings/binance', {
+      method:  'POST',
+      headers: { ...Auth.headers(), 'Content-Type': 'application/json' },
+      body:    JSON.stringify({
+        api_key:      apiKey,
+        api_secret:   secret,
+        use_testnet:  useTestnet,
+        confirm_live: confirmLive,
+      }),
+    }).then(r => r.json());
+
+    if (r.needs_live_confirmation) {
+      // Backend rejected — most likely the user reverted the toggle in
+      // another tab or the confirmation dialog was dismissed.
+      Toast.show("Live mode needs typed confirmation. Try again.", 'warn');
+      $('use-testnet').checked = true;
+      return;
+    }
+    if (r.error) { Toast.show(r.error, 'error'); return; }
+
+    Toast.show(useTestnet ? 'Saved — Practice mode.' : 'Saved — LIVE mode active.',
+               useTestnet ? 'success' : 'warn');
+    $('api-secret').value = '';
+    $('api-key').value    = '';
+    loadKeyState();
+  } catch (e) {
+    Toast.show('Save failed: ' + e.message, 'error');
+  } finally {
+    $('btn-save').disabled = false;
+  }
+});
+
+$('btn-test').addEventListener('click', async () => {
+  $('btn-test').disabled = true;
+  $('btn-test-icon').textContent = 'progress_activity';
+  $('btn-test-icon').classList.add('animate-spin');
+  $('btn-test-label').textContent = 'Testing...';
+  $('test-feedback').classList.add('hidden');
+
+  try {
+    const r = await fetch('/api/settings/binance/test', { headers: Auth.headers() }).then(r => r.json());
+    const fb = $('test-feedback');
+    fb.classList.remove('hidden');
+    if (r.ok) {
+      fb.innerHTML = `<span class="text-tertiary font-semibold">✓ Connected</span> <span class="text-ink-secondary">· ${r.account_type || 'spot'} · USDT: ${r.usdt_balance ?? '--'}</span>`;
+      Toast.show(`Connected. USDT: ${r.usdt_balance ?? '--'}`, 'success');
+    } else {
+      fb.innerHTML = `<span class="text-error font-semibold">✗ ${r.error || 'Connection failed'}</span>`;
+      Toast.show(r.error || 'Connection failed', 'error');
+    }
+  } catch (e) {
+    $('test-feedback').classList.remove('hidden');
+    $('test-feedback').innerHTML = `<span class="text-error font-semibold">✗ ${e.message}</span>`;
+    Toast.show('Test failed: ' + e.message, 'error');
+  } finally {
+    $('btn-test').disabled = false;
+    $('btn-test-icon').textContent = 'network_check';
+    $('btn-test-icon').classList.remove('animate-spin');
+    $('btn-test-label').textContent = 'Test connection';
+  }
+});
+
+// Show/hide secret toggle
+$('toggle-secret').addEventListener('click', () => {
+  const input = $('api-secret');
+  const isHidden = input.type === 'password';
+  input.type = isHidden ? 'text' : 'password';
+  $('toggle-secret-icon').textContent = isHidden ? 'visibility_off' : 'visibility';
+  $('toggle-secret').setAttribute('aria-label', isHidden ? 'Hide secret' : 'Show secret');
+});
+
+$('btn-delete').addEventListener('click', async () => {
+  if (!confirm('Remove your stored Binance keys? You will need to re-enter them to trade.')) return;
+  $('btn-delete').disabled = true;
+  try {
+    const r = await fetch('/api/settings/binance', { method: 'DELETE', headers: Auth.headers() }).then(r => r.json());
+    if (r.error) { Toast.show(r.error, 'error'); return; }
+    Toast.show('Keys removed.', 'success');
+    $('api-key').placeholder = 'paste your Binance API key';
+    loadKeyState();
+  } catch (e) {
+    Toast.show('Delete failed: ' + e.message, 'error');
+  } finally {
+    $('btn-delete').disabled = false;
+  }
+});
+
+$('btn-logout-page').addEventListener('click', () => Auth.logout());
+
+// ── Risk Management ─────────────────────────────────────────────────────
+function setRiskState(state) {
+  const el = $('risk-state');
+  const map = {
+    off:     ['Disabled',  'bg-surface dark:bg-dk-bg text-ink-secondary'],
+    armed:   ['Armed',     'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary'],
+    paused:  ['Paused (triggered)', 'bg-error-bg dark:bg-[#1a0c0c] text-error'],
+    check:   ['Checking...', 'bg-surface dark:bg-dk-bg text-ink-secondary'],
+  };
+  const [text, cls] = map[state] || map.check;
+  el.textContent = text;
+  el.className = 'ml-auto inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ' + cls;
+}
+
+$('risk-pct').addEventListener('input', (e) => {
+  $('risk-pct-display').textContent = e.target.value + '%';
+});
+
+async function loadRiskState() {
+  setRiskState('check');
+  try {
+    const r = await fetch('/api/settings/risk', { headers: Auth.headers() }).then(r => r.json());
+    if (r.error) { setRiskState('off'); return; }
+
+    $('risk-enabled').checked = !!r.enabled;
+    $('risk-pct').value       = Math.round((r.stop_loss_pct || 0.10) * 100);
+    $('risk-pct-display').textContent = $('risk-pct').value + '%';
+
+    $('risk-peak').textContent    = r.peak_portfolio != null ? '$' + fmt(r.peak_portfolio) : '--';
+    $('risk-current').textContent = r.current_portfolio != null ? '$' + fmt(r.current_portfolio) : '--';
+
+    if (r.drawdown_pct != null) {
+      const pct = (r.drawdown_pct * 100).toFixed(2) + '%';
+      const cls = r.drawdown_pct >= (r.stop_loss_pct || 0.10) ? 'text-error'
+                : r.drawdown_pct >= (r.stop_loss_pct || 0.10) * 0.5 ? 'text-warn'
+                : 'text-tertiary';
+      $('risk-drawdown').textContent = pct;
+      $('risk-drawdown').className   = 'text-base font-bold font-mono ' + cls;
+    } else {
+      $('risk-drawdown').textContent = '--';
+    }
+
+    $('risk-last-check').textContent = r.last_check
+      ? new Date(r.last_check).toLocaleString()
+      : 'never';
+
+    if (!r.enabled)       setRiskState('off');
+    else if (r.paused)    setRiskState('paused');
+    else                  setRiskState('armed');
+
+    $('risk-unpause').classList.toggle('hidden', !r.paused);
+  } catch (e) {
+    setRiskState('off');
+  }
+}
+
+async function saveRisk(extra = {}) {
+  try {
+    const body = {
+      enabled:       $('risk-enabled').checked,
+      stop_loss_pct: parseInt($('risk-pct').value, 10) / 100,
+      ...extra,
+    };
+    const r = await fetch('/api/settings/risk', {
+      method:  'POST',
+      headers: { ...Auth.headers(), 'Content-Type': 'application/json' },
+      body:    JSON.stringify(body),
+    }).then(r => r.json());
+    if (r.error) { Toast.show(r.error, 'error'); return; }
+    Toast.show('Risk settings updated.', 'success');
+    loadRiskState();
+  } catch (e) {
+    Toast.show('Save failed: ' + e.message, 'error');
+  }
+}
+
+$('risk-save').addEventListener('click', () => saveRisk());
+$('risk-reset-peak').addEventListener('click', () => {
+  if (!confirm('Reset the peak portfolio to the current value?')) return;
+  saveRisk({ reset_peak: true });
+});
+$('risk-unpause').addEventListener('click', () => {
+  if (!confirm('Resume monitoring? The peak will stay where it is.')) return;
+  saveRisk({ unpause: true });
+});
+
+// ── Trading Limits ────────────────────────────────────────────────────
+//
+// Each safety rule has three live elements:
+//   * a "today: X / cap" mini-counter
+//   * a coloured progress bar (green → warn → red as usage approaches cap)
+//   * the input that controls the cap itself
+//
+// Bar color rules: green < 50% of cap, warn 50–99%, red ≥ 100%.
+async function loadLimits() {
+  try {
+    const r = await fetch('/api/settings/limits', { headers: Auth.headers() }).then(r => r.json());
+    if (r.error) return;
+
+    // Inputs
+    $('lim-max-loss').value   = r.max_daily_loss_usdt;
+    $('lim-max-pos').value    = Math.round((r.max_position_pct || 0.10) * 100);
+    $('lim-max-trades').value = r.max_trades_per_day;
+    $('lim-cooldown').value   = r.cooldown_after_losses;
+
+    // Helper — paint a usage bar with a colour based on % of cap.
+    const paintBar = (barId, used, cap) => {
+      const el = $(barId);
+      if (!el) return;
+      const pct = cap > 0 ? Math.min(100, (used / cap) * 100) : 0;
+      const color = pct >= 100 ? 'bg-error'
+                  : pct >= 50  ? 'bg-warn'
+                  :              'bg-tertiary';
+      el.className = `h-full transition-all duration-500 ${color}`;
+      el.style.width = pct.toFixed(1) + '%';
+    };
+
+    // Rule 1 — Trades today / max per day
+    const tradesUsed = r.today_trades_count || 0;
+    const tradesCap  = r.max_trades_per_day || 0;
+    $('lim-today-trades-num').textContent = tradesUsed;
+    $('lim-today-trades-cap').textContent = tradesCap;
+    paintBar('lim-trades-bar', tradesUsed, tradesCap);
+
+    // Rule 2 — Loss today / daily loss cap (loss is a positive USDT magnitude here)
+    const lossUsed = Math.abs(r.today_loss_usdt || 0);
+    const lossCap  = Number(r.max_daily_loss_usdt) || 0;
+    $('lim-today-loss-num').textContent = '$' + lossUsed.toFixed(2);
+    $('lim-today-loss-cap').textContent = '$' + lossCap.toFixed(0);
+    paintBar('lim-loss-bar', lossUsed, lossCap);
+
+    // Rule 3 — Losing streak / cooldown threshold
+    const streakUsed = r.loss_streak || 0;
+    const streakCap  = r.cooldown_after_losses || 0;
+    $('lim-streak-num').textContent = streakUsed;
+    $('lim-streak-cap').textContent = streakCap || '∞';   // 0 = disabled
+    paintBar('lim-streak-bar', streakUsed, streakCap || 1);
+  } catch (e) {}
+}
+
+$('lim-save').addEventListener('click', async () => {
+  $('lim-save').disabled = true;
+  try {
+    const body = {
+      max_daily_loss_usdt:   parseFloat($('lim-max-loss').value),
+      max_position_pct:      parseInt($('lim-max-pos').value, 10) / 100,
+      max_trades_per_day:    parseInt($('lim-max-trades').value, 10),
+      cooldown_after_losses: parseInt($('lim-cooldown').value, 10),
+    };
+    const r = await fetch('/api/settings/limits', {
+      method:  'POST',
+      headers: { ...Auth.headers(), 'Content-Type': 'application/json' },
+      body:    JSON.stringify(body),
+    }).then(r => r.json());
+    if (r.error) Toast.show(r.error, 'error');
+    else        { Toast.show('Limits saved.', 'success'); loadLimits(); }
+  } catch (e) {
+    Toast.show('Save failed: ' + e.message, 'error');
+  } finally {
+    $('lim-save').disabled = false;
+  }
+});
+
+// ── Daily Auto-Trade (scheduler) ───────────────────────────────────────
+function setSchedState(state) {
+  const el = $('sched-state');
+  const map = {
+    on:    ['On',          'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary'],
+    off:   ['Off',         'bg-surface dark:bg-dk-bg text-ink-secondary'],
+    check: ['Checking...', 'bg-surface dark:bg-dk-bg text-ink-secondary'],
+  };
+  const [text, cls] = map[state] || map.check;
+  el.textContent = text;
+  el.className = 'ml-auto inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ' + cls;
+}
+
+async function loadSched() {
+  setSchedState('check');
+  try {
+    const d = await fetch('/api/scheduler/status').then(r => r.json());
+    if (d.active) {
+      setSchedState('on');
+      $('sched-detail').textContent = d.next_run
+        ? 'Runs daily at ' + d.time_et + ' ET. Next: ' + d.next_run
+        : 'Runs daily at ' + d.time_et + ' ET';
+      if (d.time_et) $('sched-input').value = d.time_et;
+    } else {
+      setSchedState('off');
+      $('sched-detail').textContent = 'Off — you trigger each run manually from the Trade page.';
+    }
+  } catch (e) {
+    setSchedState('off');
+    $('sched-detail').textContent = 'Status unavailable.';
+  }
+}
+
+$('sched-start').addEventListener('click', async () => {
+  const time = $('sched-input').value || '16:30';
+  try {
+    await fetch('/api/scheduler/start?time_et=' + encodeURIComponent(time), { method: 'POST' });
+    loadSched();
+    Toast.show('Auto-trading on at ' + time + ' ET', 'success');
+  } catch (e) { Toast.show('Failed to start scheduler', 'error'); }
+});
+
+$('sched-stop').addEventListener('click', async () => {
+  try {
+    await fetch('/api/scheduler/stop', { method: 'POST' });
+    loadSched();
+    Toast.show('Auto-trading off', 'info');
+  } catch (e) { Toast.show('Failed to stop scheduler', 'error'); }
+});
+
+loadKeyState();
+loadRiskState();
+loadLimits();
+loadSched();
+</script>
+{% endblock %}

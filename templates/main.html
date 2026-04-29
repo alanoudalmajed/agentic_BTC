@@ -1,0 +1,529 @@
+{% extends "base.html" %}
+{% block title %}Overview | MetaBTC{% endblock %}
+
+{% block content %}
+
+<!-- ─── 1) QUICK STATS ──────────────────────────────────────────────── -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Portfolio Value<span class="help-icon" data-tip="Your total balance right now (USDT cash + BTC value at current price).">?</span></p>
+    <p class="text-xl font-bold text-ink-primary dark:text-on-surface" id="stat-portfolio">
+      <span class="skeleton inline-block h-6 w-28"></span>
+    </p>
+    <p class="text-[10px] text-ink-tertiary mt-1" id="stat-portfolio-detail">USDT cash + BTC</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">BTC Holdings<span class="help-icon" data-tip="The USD value of the BTC you currently hold. Live BTC price is shown in the top-right header.">?</span></p>
+    <p class="text-xl font-bold text-ink-primary dark:text-on-surface" id="stat-btc-usd">
+      <span class="skeleton inline-block h-6 w-24"></span>
+    </p>
+    <p class="text-[10px] text-ink-tertiary mt-1" id="stat-btc-amount">-- BTC</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Total Profit<span class="help-icon" data-tip="Live portfolio − starting capital. Includes UNREALIZED gains/losses on BTC you currently hold.">?</span></p>
+    <p class="text-xl font-bold" id="stat-total-profit">
+      <span class="skeleton inline-block h-6 w-20"></span>
+    </p>
+    <p class="text-[10px] text-ink-tertiary mt-1" id="stat-roi">-- return</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Profitable Trades<span class="help-icon" data-tip="Share of executed trades currently profitable. Open BUY positions are measured at current BTC price (mark-to-market) — not realized until you SELL.">?</span></p>
+    <p class="text-xl font-bold text-tertiary" id="stat-winrate">
+      <span class="skeleton inline-block h-6 w-14"></span>
+    </p>
+    <p class="text-[10px] text-ink-tertiary mt-1" id="stat-trades">-- trades</p>
+  </div>
+</div>
+
+<!-- ─── 2) HOW WE DECIDED — 4 Agents → Manager Agent → Meta Agent (feedback) ────── -->
+<section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6 mb-4">
+  <div class="flex items-center justify-between mb-5">
+    <div>
+      <h3 class="text-sm font-bold flex items-center gap-2">
+        <span class="material-symbols-outlined text-primary text-[18px]">account_tree</span>
+        How we made today's suggestion
+      </h3>
+      <p class="text-[11px] text-ink-secondary mt-0.5">Four Agents read the market → the Manager Agent picks the action → the Meta Agent re-tunes trust weights every Friday.</p>
+    </div>
+    <span class="text-[10px] text-ink-tertiary uppercase tracking-wide" id="flow-asof">--</span>
+  </div>
+
+  <!-- Tier 1: 4 agent cards -->
+  <p class="text-[9px] font-bold text-ink-secondary uppercase tracking-widest text-center mb-2">① Four Agents read the market</p>
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="flow-agents"></div>
+
+  <!-- Down arrows: 4 agents → Manager -->
+  <svg width="100%" height="36" class="mt-2" viewBox="0 0 400 36" preserveAspectRatio="none">
+    <line x1="50"  y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <line x1="150" y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <line x1="250" y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <line x1="350" y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+  </svg>
+
+  <!-- Tier 2: Manager Agent (decision maker — comes before the Meta Agent so the
+       active output is visible immediately; the Meta Agent below it is the
+       feedback loop that adjusts trust weights for next time). -->
+  <p class="text-[9px] font-bold text-ink-secondary uppercase tracking-widest text-center mb-2">② The Manager Agent combines the votes into one suggestion</p>
+  <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-xl p-3 sm:p-4 max-w-xl mx-auto">
+    <div class="flex items-center justify-center gap-2 mb-2">
+      <span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings:'FILL' 1">gavel</span>
+      <p class="text-xs font-bold text-ink-primary dark:text-on-surface uppercase tracking-wide">Manager Agent</p>
+    </div>
+    <p class="text-[10px] text-ink-secondary text-center mb-3">Takes each Agent's vote, multiplies by the trust weight the Meta Agent set, then chooses BUY, SELL, or HOLD.</p>
+    <div class="grid grid-cols-3 gap-2 text-center">
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border">
+        <p class="text-[9px] text-ink-tertiary uppercase tracking-wide">Action</p>
+        <p class="text-base font-black" id="flow-action">--</p>
+      </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border">
+        <p class="text-[9px] text-ink-tertiary uppercase tracking-wide" id="flow-confidence-label">How sure</p>
+        <p class="text-base font-bold text-ink-primary dark:text-on-surface" id="flow-confidence">--</p>
+      </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border">
+        <p class="text-[9px] text-ink-tertiary uppercase tracking-wide" id="flow-size-label">How much</p>
+        <p class="text-base font-bold text-ink-primary dark:text-on-surface" id="flow-size">--</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Down arrow: Manager → Meta Agent (feedback loop, dashed) -->
+  <svg width="100%" height="36" class="mt-2" viewBox="0 0 400 36" preserveAspectRatio="none">
+    <line x1="200" y1="2" x2="200" y2="30" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <polygon points="195,28 200,36 205,28" fill="#F3BA2F"/>
+  </svg>
+
+  <!-- Tier 3: Meta Agent (sets per-agent trust weights from past performance). -->
+  <p class="text-[9px] font-bold text-ink-secondary uppercase tracking-widest text-center mb-2">③ The Meta Agent re-weights how much each Agent is trusted</p>
+  <div class="bg-primary-soft dark:bg-[#3a2c00]/30 border border-primary/30 rounded-xl p-4 sm:p-5 max-w-xl mx-auto">
+    <div class="flex items-center justify-center gap-2 mb-2">
+      <span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings:'FILL' 1">psychology</span>
+      <p class="text-xs font-bold text-on-primary dark:text-primary uppercase tracking-wide">Meta Agent</p>
+    </div>
+
+    <!-- Precise role description (replaces vague "Coach" wording) -->
+    <p class="text-[11px] text-ink-primary dark:text-on-surface text-center mb-3 leading-relaxed">
+      <span class="font-semibold">Role:</span> scores each of the 4 Agents on past accuracy and sets the trust weight the Manager will use next time.
+    </p>
+    <ul class="text-[10px] text-ink-secondary mb-3 space-y-1 max-w-md mx-auto">
+      <li class="flex gap-1.5"><span class="text-primary font-bold">1.</span><span>Reads the last <strong>30 days</strong> of executed trades.</span></li>
+      <li class="flex gap-1.5"><span class="text-primary font-bold">2.</span><span>Scores each Agent: <strong>+confidence</strong> if it called direction right & trade was profitable, <strong>−confidence</strong> if wrong.</span></li>
+      <li class="flex gap-1.5"><span class="text-primary font-bold">3.</span><span>Re-tunes weights every <strong>Friday</strong> (clamped 10%–60%, sums to 100%).</span></li>
+      <li class="flex gap-1.5"><span class="text-primary font-bold">4.</span><span><strong>Does NOT make trade decisions</strong> — only sets the trust weights below.</span></li>
+    </ul>
+
+    <p class="text-[9px] font-bold text-ink-secondary uppercase tracking-widest text-center mb-1.5">Current trust weights</p>
+    <div class="grid grid-cols-4 gap-2 text-center text-[10px]">
+      <div><p class="font-bold font-mono text-primary text-sm" id="flow-mw">--</p><p class="text-ink-secondary">Market</p></div>
+      <div><p class="font-bold font-mono text-primary text-sm" id="flow-nw">--</p><p class="text-ink-secondary">News</p></div>
+      <div><p class="font-bold font-mono text-primary text-sm" id="flow-ew">--</p><p class="text-ink-secondary">Economy</p></div>
+      <div><p class="font-bold font-mono text-primary text-sm" id="flow-ow">--</p><p class="text-ink-secondary">On-Chain</p></div>
+    </div>
+    <div class="mt-3 text-center">
+      <a href="/meta" class="text-[10px] text-primary font-semibold hover:underline">See full Meta Agent dashboard →</a>
+    </div>
+  </div>
+
+</section>
+
+<!-- ─── 3) WHAT EACH AI SAW ─────────────────────────────────────────── -->
+<section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6 mb-4">
+  <h3 class="text-sm font-bold mb-1 flex items-center gap-2">
+    <span class="material-symbols-outlined text-primary text-[18px]">insights</span>
+    What each AI saw today
+  </h3>
+  <p class="text-[11px] text-ink-secondary mb-4">Green = thinks BTC will go up. Red = thinks BTC will go down. Bar shows how strong its vote was.</p>
+  <div class="space-y-4" id="breakdown"></div>
+</section>
+
+<!-- ─── 4) FINAL SUGGESTION ─────────────────────────────────────────── -->
+<section class="relative overflow-hidden rounded-xl border border-border-default dark:border-dk-border mb-4"
+         id="hero-card">
+  <!-- Status strip -->
+  <div class="absolute top-0 left-0 right-0 h-1" id="hero-strip"></div>
+
+  <div class="bg-white dark:bg-dk-card p-6 sm:p-8">
+    <div class="flex flex-col lg:flex-row lg:items-center gap-6">
+
+      <!-- Left: action + confidence -->
+      <div class="flex-1 text-center lg:text-left">
+        <div class="flex items-center gap-2 justify-center lg:justify-start mb-2">
+          <span class="text-[10px] font-bold uppercase tracking-widest text-ink-secondary">Today's Suggestion</span>
+          <span id="hero-status" class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary">--</span>
+        </div>
+        <p id="hero-action" class="text-7xl font-black tracking-tight text-ink-tertiary leading-none mb-3">--</p>
+        <div class="flex items-center justify-center lg:justify-start gap-4 mb-3">
+          <div>
+            <p class="text-3xl font-bold" id="hero-confidence">--</p>
+            <p class="text-[10px] text-ink-secondary uppercase tracking-wide">How sure<span class="help-icon" data-tip="How confident we are in this suggestion. Higher means more agents agree.">?</span></p>
+          </div>
+          <div class="h-10 w-px bg-border-default dark:bg-dk-border"></div>
+          <div>
+            <p class="text-3xl font-bold text-ink-primary dark:text-on-surface" id="hero-position">--</p>
+            <p class="text-[10px] text-ink-secondary uppercase tracking-wide">How much<span class="help-icon" data-tip="What percent of your money would be used in this trade.">?</span></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: action button + meta -->
+      <div class="flex flex-col items-center lg:items-end gap-3">
+        <a href="/execute"
+           class="inline-flex items-center gap-2 px-5 py-3 bg-primary hover:bg-primary-hover text-on-primary font-bold text-sm rounded-lg shadow-sm whitespace-nowrap">
+          <span class="material-symbols-outlined text-[18px]">play_arrow</span>
+          Run Analysis
+        </a>
+        <p class="text-[11px] text-ink-secondary text-center lg:text-right" id="hero-meta">--</p>
+      </div>
+    </div>
+
+    <!-- Reasoning (always visible, short) -->
+    <div class="mt-5 pt-5 border-t border-border-default dark:border-dk-border">
+      <button id="reason-toggle" class="flex items-center justify-between w-full text-left group">
+        <span class="text-xs font-bold uppercase tracking-wide text-ink-secondary">Why we suggest this</span>
+        <span class="material-symbols-outlined text-ink-secondary text-[18px] transition-transform" id="reason-chev">expand_more</span>
+      </button>
+      <p id="hero-reason" class="text-sm text-ink-secondary leading-relaxed mt-2 line-clamp-2" data-collapsed="true">--</p>
+    </div>
+  </div>
+</section>
+
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+if (!requireAuth()) { /* redirect already triggered */ }
+
+const cap      = s => s ? (s[0].toUpperCase() + s.slice(1)) : '--';
+const sigColor = s => s === 'bullish' ? 'text-tertiary' : s === 'bearish' ? 'text-error' : 'text-warn';
+const sigArrow = s => s === 'bullish' ? '▲' : s === 'bearish' ? '▼' : '−';
+// Single vocabulary across the whole UI: bullish / bearish (no "up/down",
+// no "going up/going down"). Used everywhere we render an agent signal.
+const sigLabel = s => s === 'bullish' ? 'Bullish' : s === 'bearish' ? 'Bearish' : '--';
+
+const AGENTS = [
+  { id: 'market',   label: 'Market Agent',   icon: 'show_chart',      desc: 'Price charts'           },
+  { id: 'news',     label: 'News Agent',     icon: 'newspaper',       desc: 'Latest BTC news'        },
+  { id: 'economic', label: 'Economy Agent',  icon: 'account_balance', desc: 'Stocks & rates'         },
+  { id: 'onchain',  label: 'On-Chain Agent', icon: 'hub',             desc: 'Whale wallets & exchange flows' },
+];
+
+// Build the 4 agent cards (filled by loadHistory)
+$('flow-agents').innerHTML = AGENTS.map(a => `
+  <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-xl p-3 text-center">
+    <div class="flex items-center justify-center gap-1.5 mb-1">
+      <span class="material-symbols-outlined text-primary text-[16px]">${a.icon}</span>
+      <p class="text-xs font-bold">${a.label}</p>
+    </div>
+    <p class="text-[10px] text-ink-secondary">${a.desc}</p>
+    <div class="mt-2 pt-2 border-t border-border-default dark:border-dk-border">
+      <p class="text-base font-bold leading-none" id="flow-${a.id}-sig">--</p>
+      <p class="text-[10px] text-ink-secondary mt-0.5">how sure: <span class="font-mono" id="flow-${a.id}-conf">--</span></p>
+    </div>
+  </div>`).join('');
+
+// ── Hero status ─────────────────────────────────────────────────────────
+function setHeroStatus(status, action) {
+  const strip = $('hero-strip');
+  const tag   = $('hero-status');
+  const baseColor = action === 'BUY' ? 'tertiary' : action === 'SELL' ? 'error' : 'warn';
+  strip.className = 'absolute top-0 left-0 right-0 h-1 bg-' + baseColor;
+
+  let text  = status || 'unknown';
+  let cls   = 'bg-surface dark:bg-dk-bg text-ink-secondary';
+  if (status === 'executed')      { text = 'Done';        cls = 'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary'; }
+  else if (status === 'preview')  { text = 'Ready';       cls = 'bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary'; }
+  else if (status === 'skipped')  { text = 'On hold';     cls = 'bg-warn-bg dark:bg-[#1a170c] text-warn'; }
+  else if (status === 'error')    { text = 'Error';       cls = 'bg-error-bg dark:bg-[#1a0c0c] text-error'; }
+  tag.textContent = text.toUpperCase();
+  tag.className   = 'px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ' + cls;
+}
+
+// ── Reason expand/collapse ──────────────────────────────────────────────
+$('reason-toggle').addEventListener('click', () => {
+  const p = $('hero-reason');
+  const collapsed = p.dataset.collapsed === 'true';
+  p.dataset.collapsed = collapsed ? 'false' : 'true';
+  p.classList.toggle('line-clamp-2', !collapsed ? false : true);
+  // Toggle the actual class
+  if (collapsed) p.classList.remove('line-clamp-2');
+  else           p.classList.add('line-clamp-2');
+  $('reason-chev').style.transform = collapsed ? 'rotate(180deg)' : '';
+});
+
+// ── Wallet ──────────────────────────────────────────────────────────────
+function _showWalletError(msg) {
+  $('stat-portfolio').innerHTML       = '<span class="text-error text-base">⚠</span>';
+  $('stat-portfolio-detail').innerHTML =
+    `<span class="text-error">${msg}</span> · <a href="/settings" class="text-primary font-semibold hover:underline">Check keys →</a>`;
+  $('stat-btc-usd').innerHTML         = '<span class="text-error text-base">⚠</span>';
+  $('stat-btc-amount').textContent    = '—';
+}
+
+function _renderLiveProfit(portfolio) {
+  if (window._initialCapital == null || portfolio == null) return;
+  const profit = portfolio - window._initialCapital;
+  const roi    = window._initialCapital > 0 ? (profit / window._initialCapital) * 100 : 0;
+  $('stat-total-profit').textContent = (profit >= 0 ? '+$' : '-$') + fmt(Math.abs(profit));
+  $('stat-total-profit').className   = 'text-xl font-bold ' + (profit >= 0 ? 'text-tertiary' : 'text-error');
+  $('stat-roi').textContent          = (roi >= 0 ? '+' : '') + roi.toFixed(2) + '% ROI';
+}
+
+async function fetchWallet() {
+  try {
+    const d = await fetch('/api/wallet').then(r => r.json());
+    if (d.error) {
+      _showWalletError('Wallet unavailable: ' + d.error);
+      return;
+    }
+    // Single source of truth for BTC quantity & decimals across this card.
+    // We do NOT print the BTC price here — the live header chip is the single
+    // source of truth for "current BTC price"; printing it twice on one page
+    // (with two different fetch cadences) made the numbers look inconsistent.
+    const btcQty   = Number(d.btc || 0);
+    const btcPrice = Number(d.btc_price || 0);
+    const btcUsd   = btcQty * btcPrice;
+
+    $('stat-portfolio').textContent       = '$' + fmt(d.portfolio);
+    $('stat-portfolio-detail').textContent = '$' + fmt(d.usdt) + ' cash + ' + btcQty.toFixed(6) + ' BTC';
+
+    $('stat-btc-usd').textContent     = '$' + fmt(btcUsd);
+    $('stat-btc-amount').textContent  = btcQty.toFixed(6) + ' BTC';
+
+    window._livePortfolio = d.portfolio;
+    _renderLiveProfit(d.portfolio);
+    return d;
+  } catch (e) {
+    _showWalletError('Could not reach Binance');
+    return null;
+  }
+}
+
+// ── History → Hero + Flow + Breakdown + Stats ──────────────────────────
+async function fetchHistory() {
+  try {
+    const r = await fetch('/api/history', { headers: Auth.headers() });
+    if (!r.ok) {
+      throw new Error(`History endpoint returned ${r.status}`);
+    }
+    const d = await r.json();
+    if (d && d.error) {
+      throw new Error(d.error);
+    }
+    const rows = d.rows || [];
+
+    if (!rows.length) {
+      $('hero-action').textContent = 'NO DATA';
+      $('hero-action').className   = 'text-7xl font-black tracking-tight text-ink-tertiary leading-none mb-3';
+      $('hero-confidence').textContent = '--';
+      $('hero-position').textContent   = '--';
+      $('hero-meta').textContent       = 'Run your first analysis to populate this dashboard.';
+      $('hero-reason').textContent     = 'No trade history yet. Click "Run Analysis" to start.';
+      $('breakdown').innerHTML = '<p class="text-xs text-ink-secondary text-center py-4">No signals yet.</p>';
+      ['stat-total-profit','stat-winrate','stat-roi','stat-trades'].forEach(id => $(id).textContent = '--');
+      return;
+    }
+
+    const last      = rows[rows.length - 1];
+    const action    = (last.action || 'HOLD').toUpperCase();
+    const score     = parseFloat(last.combined_score || 0);
+    const confPct   = Math.round(Math.abs(score - 0.5) * 200);
+    const cumPnl    = parseFloat(last.cumulative_pnl_usdt || 0);
+
+    // Hero
+    $('hero-action').textContent = action;
+    $('hero-action').className   = 'text-7xl font-black tracking-tight leading-none mb-3 ' +
+      (action === 'BUY' ? 'text-tertiary' : action === 'SELL' ? 'text-error' : 'text-warn');
+    $('hero-confidence').textContent = confPct + '%';
+    $('hero-confidence').className   = 'text-3xl font-bold ' +
+      (action === 'BUY' ? 'text-tertiary' : action === 'SELL' ? 'text-error' : 'text-warn');
+
+    const posBuy  = last.position_buy_pct  ? Math.round(parseFloat(last.position_buy_pct)  * 100) + '%' : '--';
+    const posSell = last.position_sell_pct ? Math.round(parseFloat(last.position_sell_pct) * 100) + '%' : '--';
+    $('hero-position').textContent = action === 'BUY' ? posBuy : action === 'SELL' ? posSell : '--';
+
+    $('hero-meta').textContent = `${last.date} · BTC $${fmt(parseFloat(last.btc_price || 0))}`;
+    $('hero-reason').textContent = last.action_reason || '--';
+    setHeroStatus(last.execution_status, action);
+
+    // Flow diagram — agents
+    AGENTS.forEach(a => {
+      const sig   = last[a.id + '_signal'];
+      const conf  = parseFloat(last[a.id + '_confidence'] || 0);
+      const sigEl = $(`flow-${a.id}-sig`);
+      if (sigEl) {
+        sigEl.textContent = sigArrow(sig) + ' ' + sigLabel(sig);
+        sigEl.className   = 'text-base font-bold leading-none ' + sigColor(sig);
+      }
+      const confEl = $(`flow-${a.id}-conf`);
+      if (confEl) {
+        confEl.textContent = conf > 0 ? Math.round(conf * 100) + '%' : '--';
+      }
+    });
+
+    // Meta Agent — trust weights row.
+    // Pull from /api/meta (latest meta_run in DB) instead of last trade row,
+    // because the trade row's weights are frozen at decision time and the
+    // Meta Agent can re-tune between trades. fetchMetaWeights() (below) overrides
+    // these on success — we leave last-row values as a fallback for offline.
+    $('flow-mw').textContent = last.market_weight   || '--';
+    $('flow-nw').textContent = last.news_weight     || '--';
+    $('flow-ew').textContent = last.economic_weight || '--';
+    $('flow-ow').textContent = last.onchain_weight  || '--';
+
+    $('flow-asof').textContent = last.date;
+
+    // Decision Maker (Trading Manager) — final action + confidence + size
+    const dAction = (last.action || '--').toUpperCase();
+    $('flow-action').textContent = dAction;
+    $('flow-action').className   = 'text-base font-black ' + (
+      dAction === 'BUY'  ? 'text-tertiary' :
+      dAction === 'SELL' ? 'text-error' :
+      dAction === 'HOLD' ? 'text-warn'    : 'text-ink-tertiary'
+    );
+    // Confidence + size cards: meaning depends on the action.
+    //
+    // For BUY/SELL the directional confidence (|score − 0.5| × 200) tells you
+    // *how sure* the system is in that direction. For HOLD the same number
+    // means "weak signal" — printing it under "How sure" looked like "we're
+    // 38% sure to do nothing", which confuses users. Re-label both cards in
+    // the HOLD case so the numbers match the question being asked.
+    const cs        = parseFloat(last.combined_score || 0);
+    const dirConf   = cs > 0 ? Math.round(Math.abs(cs - 0.5) * 200) : null;
+    const buyPct    = parseFloat(last.position_buy_pct  || 0);
+    const sellPct   = parseFloat(last.position_sell_pct || 0);
+    const sizePct   = dAction === 'BUY' ? buyPct : dAction === 'SELL' ? sellPct : 0;
+
+    if (dAction === 'HOLD') {
+      $('flow-confidence-label').textContent = 'Why HOLD';
+      $('flow-confidence').textContent = dirConf != null
+        ? 'Direction weak (' + dirConf + '%)'
+        : 'Mixed signals';
+      $('flow-confidence').className = 'text-[11px] font-bold text-warn leading-tight';
+
+      $('flow-size-label').textContent = 'Trade';
+      $('flow-size').textContent = 'Nothing';
+      $('flow-size').className = 'text-base font-bold text-ink-tertiary';
+    } else {
+      $('flow-confidence-label').textContent = 'How sure';
+      $('flow-confidence').textContent = dirConf != null ? dirConf + '%' : '--';
+      $('flow-confidence').className = 'text-base font-bold text-ink-primary dark:text-on-surface';
+
+      $('flow-size-label').textContent = 'Trade size';
+      $('flow-size').textContent = sizePct > 0 ? Math.round(sizePct * 100) + '% of wallet' : '--';
+      $('flow-size').className = 'text-[11px] font-bold text-ink-primary dark:text-on-surface leading-tight';
+    }
+
+    // Signal breakdown — per agent contribution bar
+    $('breakdown').innerHTML = AGENTS.map(a => {
+      const sig    = last[a.id + '_signal'];
+      const conf   = parseFloat(last[a.id + '_confidence'] || 0);
+      const wRaw   = (last[a.id + '_weight'] || '').replace('%', '');
+      const w      = wRaw ? parseFloat(wRaw) / 100 : 0;
+      const dir    = sig === 'bullish' ? 1 : sig === 'bearish' ? -1 : 0;
+      const impact = dir * conf * w;
+      const sigCls = sig === 'bullish' ? 'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary'
+                  : sig === 'bearish'  ? 'bg-error-bg dark:bg-[#1a0c0c] text-error'
+                  : 'bg-surface dark:bg-dk-bg text-ink-secondary';
+      const barCls = impact > 0 ? 'bg-tertiary' : impact < 0 ? 'bg-error' : 'bg-ink-tertiary';
+      const valCls = impact > 0 ? 'text-tertiary' : impact < 0 ? 'text-error' : 'text-ink-secondary';
+
+      return `
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <div class="flex items-center gap-2">
+              <span class="material-symbols-outlined text-primary text-[16px]">${a.icon}</span>
+              <span class="font-semibold">${a.label}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${sigCls}">${sigLabel(sig)}</span>
+            </div>
+            <!-- Raw "impact" number is admin-only — confuses non-technical users -->
+            <span class="admin-only font-mono font-bold ${valCls}">${impact > 0 ? '+' : ''}${impact.toFixed(2)}</span>
+          </div>
+          <div class="flex items-center gap-2 text-[11px] text-ink-secondary mb-1">
+            <span>How sure: <strong class="font-mono text-ink-primary dark:text-on-surface">${Math.round(conf * 100)}%</strong></span>
+            <!-- Trust % is meaningful for admins; users see only the bar length -->
+            <span class="admin-only">·</span>
+            <span class="admin-only">Trust: <strong class="font-mono text-ink-primary dark:text-on-surface">${Math.round(w * 100)}%</strong></span>
+          </div>
+          <div class="h-1.5 bg-surface dark:bg-dk-bg rounded-full overflow-hidden">
+            <div class="h-full ${barCls} transition-all duration-700"
+                 style="width: ${Math.min(Math.abs(impact) * 200, 100)}%"></div>
+          </div>
+        </div>`;
+    }).join('');
+
+    // Quick stats — anchor profit/ROI to LIVE portfolio value, not last DB snapshot.
+    const first    = rows[0];
+    window._initialCapital = parseFloat(first.portfolio_before || first.portfolio_after || 0);
+    if (window._livePortfolio != null) {
+      _renderLiveProfit(window._livePortfolio);
+    } else {
+      // Fall back to DB cumulative until wallet loads
+      $('stat-total-profit').textContent = (cumPnl >= 0 ? '+$' : '-$') + fmt(Math.abs(cumPnl));
+      $('stat-total-profit').className   = 'text-xl font-bold ' + (cumPnl >= 0 ? 'text-tertiary' : 'text-error');
+      const roi = window._initialCapital > 0 ? (cumPnl / window._initialCapital) * 100 : 0;
+      $('stat-roi').textContent = (roi >= 0 ? '+' : '') + roi.toFixed(2) + '% ROI';
+    }
+
+    const executed = rows.filter(r => r.execution_status === 'executed' && (r.action === 'BUY' || r.action === 'SELL'));
+    const wins     = executed.filter(r => parseFloat(r.pnl_usdt || 0) > 0);
+    const wr       = executed.length ? Math.round(wins.length / executed.length * 100) : 0;
+    $('stat-winrate').textContent = wr + '%';
+    $('stat-winrate').className   = 'text-xl font-bold ' + (wr >= 50 ? 'text-tertiary' : 'text-error');
+    $('stat-trades').textContent  = `${executed.length} executed · ${rows.length} total`;
+
+    // System status — friendly status text
+    const statusFriendly = {
+      executed: 'Done',
+      skipped:  'On hold',
+      error:    'Error',
+      preview:  'Ready',
+    }[last.execution_status] || (last.execution_status || '--');
+    $('sys-lastrun').textContent = last.date;
+    $('sys-lastrun-detail').textContent = `${cap(action)} · ${statusFriendly}`;
+  } catch (e) {
+    console.error('fetchHistory failed:', e);
+    // Retry once after 1.5s before giving up — handles transient blips
+    // (server warm-up, brief network drop) without scaring the user.
+    if (!fetchHistory._retried) {
+      fetchHistory._retried = true;
+      setTimeout(() => { fetchHistory._retried = false; fetchHistory(); }, 1500);
+      return;
+    }
+    // Reset all hero fields so we don't leave stale numbers next to the error.
+    $('hero-action').textContent = 'Could not load';
+    $('hero-action').className   = 'text-5xl font-black tracking-tight text-error leading-none mb-3';
+    $('hero-status').textContent = 'Try again';
+    $('hero-status').className   = 'px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-error-bg dark:bg-[#1a0c0c] text-error';
+    $('hero-strip').className    = 'absolute top-0 left-0 right-0 h-1 bg-error';
+    $('hero-confidence').textContent = '--';
+    $('hero-confidence').className   = 'text-3xl font-bold text-ink-tertiary';
+    $('hero-position').textContent   = '--';
+    $('hero-meta').textContent       = '--';
+    $('hero-reason').textContent = "Couldn't reach the server. Check your internet, then refresh the page.";
+    Toast.show("Couldn't load your trades — try refreshing", 'error');
+  }
+}
+
+// Pull live agent weights from /api/meta — these are sourced from the
+// meta_runs DB table (the Meta Agent's own snapshot) rather than the most-recent
+// trade row, so they update immediately after a Friday re-tune even before
+// the next trade is recorded.
+async function fetchMetaWeights() {
+  try {
+    const d = await fetch('/api/meta', { headers: Auth.headers() }).then(r => r.json());
+    const w = d && d.weights;
+    if (!w) return;
+    const fmtPct = v => (v != null ? Math.round(v * 100) + '%' : '--');
+    if ($('flow-mw')) $('flow-mw').textContent = fmtPct(w.market);
+    if ($('flow-nw')) $('flow-nw').textContent = fmtPct(w.news);
+    if ($('flow-ew')) $('flow-ew').textContent = fmtPct(w.economic);
+    if ($('flow-ow')) $('flow-ow').textContent = fmtPct(w.onchain);
+  } catch (e) { /* keep last-trade fallback already painted by fetchHistory */ }
+}
+
+// Boot
+fetchWallet();      setInterval(fetchWallet, 60000);
+fetchHistory();
+fetchMetaWeights(); setInterval(fetchMetaWeights, 60000);
+</script>
+{% endblock %}

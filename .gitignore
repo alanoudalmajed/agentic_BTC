@@ -1,0 +1,56 @@
+# ── Python ─────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# ── Virtual environments ───────────────────────────────────────────────
+.venv/
+venv/
+env/
+ENV/
+
+# ── Environment + secrets ──────────────────────────────────────────────
+.env
+.env.local
+*.pem
+*.key
+
+# ── SQLite databases ───────────────────────────────────────────────────
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# ── OS junk ────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.fuse_hidden*
+*~
+.*.swp
+.*.swo
+
+# ── IDE ────────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.iml
+
+# ── Build / package ────────────────────────────────────────────────────
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# ── Test / coverage ────────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# ── Logs / runtime ─────────────────────────────────────────────────────
+*.log
+logs/
+backups/

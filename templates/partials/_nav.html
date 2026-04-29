@@ -1,0 +1,97 @@
+{# Shared top navigation. `active_page` is set by each page (e.g. "dashboard"). #}
+<nav class="fixed top-0 w-full h-14 z-50 bg-white dark:bg-dk-card border-b border-border-default dark:border-dk-border flex items-center justify-between px-4 sm:px-6">
+  <div class="flex items-center gap-2 sm:gap-8">
+    <!-- Mobile drawer button -->
+    <button id="btn-drawer" class="md:hidden p-1.5 -ml-1 rounded hover:bg-surface dark:hover:bg-dk-bg" aria-label="Open menu">
+      <span class="material-symbols-outlined text-ink-primary dark:text-on-surface text-[22px]">menu</span>
+    </button>
+
+    <!-- Logo -->
+    <a href="/" class="flex items-center">
+      <img src="/static/logo.png" alt="MetaBTC" class="h-11 w-auto"/>
+    </a>
+
+    <!-- Desktop nav links -->
+    <div class="hidden md:flex items-center gap-1">
+      {% set links = [
+        ('/',          'dashboard',    'Overview'),
+        ('/execute',   'analysis',     'Trade'),
+        ('/dashboard', 'history',      'Dashboard'),
+        ('/meta',      'meta',         'Insights'),
+        ('/settings',  'settings',     'Settings'),
+      ] %}
+      {% for href, key, label in links %}
+        {% if active_page == key %}
+          <a href="{{ href }}" class="px-3 py-1.5 text-sm font-semibold text-on-primary bg-primary-soft dark:bg-[#3a2c00] dark:text-primary rounded-md">{{ label }}</a>
+        {% else %}
+          <a href="{{ href }}" class="px-3 py-1.5 text-sm font-medium text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface hover:bg-surface dark:hover:bg-dk-bg rounded-md transition-colors">{{ label }}</a>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="flex items-center gap-2 sm:gap-3">
+    <!-- Trading mode badge (always visible) — bigger + icon, since the
+         Practice/Live distinction is the most safety-critical UI on the page -->
+    <span id="mode-badge" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider bg-warn-bg text-warn border border-warn/40 shadow-sm" title="Practice mode — no real money is at risk">
+      <span id="mode-badge-icon" class="material-symbols-outlined text-[16px]" style="font-variation-settings:'FILL' 1">science</span>
+      <span id="mode-badge-text">PRACTICE</span>
+    </span>
+
+    <!-- Clock (hidden on small screens) -->
+    <span class="hidden lg:inline text-[10px] text-ink-tertiary font-mono" id="hdr-clock"></span>
+
+    <!-- BTC price chip -->
+    <div class="flex items-center gap-2 bg-surface dark:bg-dk-bg px-2.5 sm:px-3 py-1.5 rounded-lg border border-border-default dark:border-dk-border">
+      <span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+      <span class="text-sm font-bold text-ink-primary dark:text-on-surface" id="hdr-price">$--</span>
+      <span class="text-xs font-semibold hidden sm:inline" id="hdr-change">--</span>
+    </div>
+
+    <!-- Theme toggle -->
+    <button id="theme-toggle" aria-label="Toggle theme"
+            class="p-2 rounded-lg bg-white dark:bg-dk-card border border-border-default dark:border-dk-border hover:border-primary transition-colors">
+      <span class="material-symbols-outlined text-ink-secondary dark:text-on-surface text-[18px]">dark_mode</span>
+    </button>
+
+    <!-- User chip -->
+    <div class="relative">
+      <button id="user-chip"
+              class="flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-lg hover:border-primary transition-colors text-sm">
+        <span class="material-symbols-outlined text-ink-secondary dark:text-on-surface text-[18px]">account_circle</span>
+        <span class="text-sm font-medium text-ink-primary dark:text-on-surface" id="user-label">Sign in</span>
+      </button>
+
+      <!-- Dropdown menu (only used when authenticated) -->
+      <div id="user-menu" class="hidden absolute right-0 top-full mt-2 w-64 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-lg shadow-lg z-50">
+        <div class="p-3 border-b border-border-default dark:border-dk-border">
+          <p class="text-xs text-ink-secondary truncate" id="menu-email">--</p>
+          <span id="menu-role" class="text-[10px] font-bold uppercase text-ink-secondary">--</span>
+        </div>
+
+        <!-- View-mode toggle: only renders for admins. Lets them flip between
+             the simple User experience and the deep Admin console. -->
+        <div id="menu-view-mode" class="hidden p-3 border-b border-border-default dark:border-dk-border">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-ink-secondary mb-2">View as</p>
+          <div class="flex gap-1 bg-surface dark:bg-dk-bg rounded-lg p-1 border border-border-default dark:border-dk-border">
+            <button id="btn-mode-user"  data-mode="user"
+                    class="flex-1 py-1 text-[11px] font-semibold rounded">User</button>
+            <button id="btn-mode-admin" data-mode="admin"
+                    class="flex-1 py-1 text-[11px] font-semibold rounded">Admin</button>
+          </div>
+          <p class="text-[10px] text-ink-tertiary mt-1.5">Admin mode shows raw agent outputs and system internals.</p>
+        </div>
+
+        <div class="p-1 text-sm">
+          <a href="/settings" class="block px-3 py-2 rounded hover:bg-surface dark:hover:bg-dk-bg text-ink-primary dark:text-on-surface">
+            <span class="material-symbols-outlined text-[16px] mr-2">settings</span>Settings
+          </a>
+          <button id="btn-logout"
+                  class="w-full text-left px-3 py-2 rounded hover:bg-error-bg dark:hover:bg-[#1a0c0c] text-error">
+            <span class="material-symbols-outlined text-[16px] mr-2">logout</span>Logout
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</nav>
