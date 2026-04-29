@@ -107,7 +107,7 @@ def summarize_window(df: pd.DataFrame) -> dict:
     }
 
 
-# ── Prompt builder (shared with backtest_v2) ──────────────────────────────────
+# ── Prompt builder ────────────────────────────────────────────────────────────
 
 def build_market_prompt(summary: dict) -> str:
     """

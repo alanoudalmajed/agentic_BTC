@@ -150,8 +150,10 @@
       </div>
     </div>
 
-    <!-- Execute Controls -->
-    <div class="lg:col-span-4 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5">
+    <!-- Execute Controls — admin-only on the client (matches the AdminUser
+         requirement on /api/confirm_trade). Non-admins see the analysis but
+         can't fire a trade; we render a small read-only notice instead. -->
+    <div class="admin-only lg:col-span-4 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5">
       <div id="exec-pre">
         <div class="flex items-center justify-between mb-3">
           <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">Place the trade</h3>
@@ -206,6 +208,18 @@
           <span id="result-status-tag" class="text-[10px] font-bold uppercase">--</span>
         </div>
         <div id="result-details" class="text-xs space-y-1.5"></div>
+      </div>
+    </div>
+
+    <!-- Non-admin fallback in the same column: keeps the layout balanced
+         and explains why no Confirm button is shown. -->
+    <div class="user-only lg:col-span-4 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5">
+      <div class="flex items-start gap-3">
+        <span class="material-symbols-outlined text-warn text-[20px] mt-0.5">lock</span>
+        <div class="text-xs leading-relaxed">
+          <p class="font-bold text-ink-primary dark:text-on-surface mb-1">Trading is admin-only</p>
+          <p class="text-ink-secondary">You can review the analysis above, but only an administrator can place trades on this account in the current setup.</p>
+        </div>
       </div>
     </div>
   </div>
@@ -284,7 +298,10 @@
 
 {% block scripts %}
 <script>
-if (!requireAuth()) { /* halts further code; redirect already triggered */ }
+// Trade page is admin-only — /api/confirm_trade requires AdminUser, and the
+// preview SSE burns LLM credits that non-admins can't act on. Bounce non-admins
+// to / instead of letting them hit a 401 mid-stream.
+if (!requireAuth({ admin: true })) { /* halts further code; redirect already triggered */ }
 
 const cap = s => s ? (s[0].toUpperCase() + s.slice(1)) : '--';
 

@@ -13,7 +13,7 @@ from pathlib import Path
 import httpx
 import schedule
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request, Body, HTTPException
+from fastapi import FastAPI, Request, Body
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates

@@ -3,28 +3,37 @@
 
 {% block content %}
 
-<!-- ─── 1) QUICK STATS — Portfolio + Profit only. The full breakdown
-     (Win Rate, BTC holdings, Best/Worst, etc.) lives on /dashboard so
-     Overview stays a quick "where you stand right now" snapshot. -->
-<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+<!-- ─── 1) QUICK STATS — 4 cards side-by-side on desktop. Restored after the
+     2-card version felt too thin; users wanted the BTC Holdings and
+     Profitable-Trades cards back at a glance. -->
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
   <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
-    <div class="flex items-baseline justify-between gap-2 mb-1">
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Portfolio Value<span class="help-icon" data-tip="Your total balance right now (USDT cash + BTC value at current price).">?</span></p>
-      <a href="/dashboard" class="text-[10px] text-primary font-semibold hover:underline">Full breakdown →</a>
-    </div>
-    <p class="text-2xl font-bold text-ink-primary dark:text-on-surface" id="stat-portfolio">
-      <span class="skeleton inline-block h-7 w-32"></span>
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Portfolio Value<span class="help-icon" data-tip="Your total balance right now (USDT cash + BTC value at current price).">?</span></p>
+    <p class="text-xl font-bold text-ink-primary dark:text-on-surface" id="stat-portfolio">
+      <span class="skeleton inline-block h-6 w-28"></span>
     </p>
     <p class="text-[10px] text-ink-tertiary mt-1" id="stat-portfolio-detail">USDT cash + BTC</p>
   </div>
   <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
-    <div class="flex items-baseline justify-between gap-2 mb-1">
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Total Profit<span class="help-icon" data-tip="Live portfolio − starting capital. Includes UNREALIZED gains/losses on BTC you currently hold.">?</span></p>
-      <span class="text-[10px] text-ink-tertiary" id="stat-roi">-- return</span>
-    </div>
-    <p class="text-2xl font-bold" id="stat-total-profit">
-      <span class="skeleton inline-block h-7 w-24"></span>
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">BTC Holdings<span class="help-icon" data-tip="The USD value of the BTC you currently hold. Live BTC price is in the top-right header.">?</span></p>
+    <p class="text-xl font-bold text-ink-primary dark:text-on-surface" id="stat-btc-usd">
+      <span class="skeleton inline-block h-6 w-24"></span>
     </p>
+    <p class="text-[10px] text-ink-tertiary mt-1" id="stat-btc-amount">-- BTC</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Total Profit<span class="help-icon" data-tip="Live portfolio − starting capital. Includes UNREALIZED gains/losses on BTC you currently hold.">?</span></p>
+    <p class="text-xl font-bold" id="stat-total-profit">
+      <span class="skeleton inline-block h-6 w-20"></span>
+    </p>
+    <p class="text-[10px] text-ink-tertiary mt-1" id="stat-roi">-- return</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Profitable Trades<span class="help-icon" data-tip="Share of executed trades currently profitable. For open BUY positions, profit is measured at the current BTC price (mark-to-market) — not realized until you SELL.">?</span></p>
+    <p class="text-xl font-bold text-tertiary" id="stat-winrate">
+      <span class="skeleton inline-block h-6 w-14"></span>
+    </p>
+    <p class="text-[10px] text-ink-tertiary mt-1" id="stat-trades">-- trades</p>
   </div>
 </div>
 
@@ -246,25 +255,27 @@ async function fetchWallet() {
       _showWalletError('Wallet unavailable: ' + d.error);
       return;
     }
-    // Single source of truth for BTC quantity & decimals across this card.
-    // We do NOT print the BTC price here — the live header chip is the single
-    // source of truth for "current BTC price"; printing it twice on one page
-    // (with two different fetch cadences) made the numbers look inconsistent.
-    const btcQty   = Number(d.btc || 0);
+    // Coerce all numeric fields to numbers up-front. The wallet endpoint can
+    // return undefined / null for any of these (no keys, partial response,
+    // network blip) and `fmt(undefined)` produces "$NaN" which leaked to the
+    // UI before this guard.
+    const usdt     = Number(d.usdt      || 0);
+    const btcQty   = Number(d.btc       || 0);
     const btcPrice = Number(d.btc_price || 0);
+    const portfolio = Number(d.portfolio || (usdt + btcQty * btcPrice));
     const btcUsd   = btcQty * btcPrice;
 
-    _setText('stat-portfolio', '$' + fmt(d.portfolio));
+    _setText('stat-portfolio', '$' + fmt(portfolio));
     _setText('stat-portfolio-detail',
-             '$' + fmt(d.usdt) + ' cash + ' + btcQty.toFixed(6) + ' BTC');
+             '$' + fmt(usdt) + ' cash + ' + btcQty.toFixed(6) + ' BTC');
 
     // BTC-only cards were removed from Overview; null-guarded writes keep
     // this function safe to call from /dashboard later.
     _setText('stat-btc-usd',    '$' + fmt(btcUsd));
     _setText('stat-btc-amount', btcQty.toFixed(6) + ' BTC');
 
-    window._livePortfolio = d.portfolio;
-    _renderLiveProfit(d.portfolio);
+    window._livePortfolio = portfolio;
+    _renderLiveProfit(portfolio);
     return d;
   } catch (e) {
     _showWalletError('Could not reach Binance');

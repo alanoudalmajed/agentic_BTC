@@ -323,10 +323,6 @@
       restInterval = setInterval(fetchRest, 30000);
     }
 
-    function stopRest() {
-      if (restInterval) { clearInterval(restInterval); restInterval = null; }
-    }
-
     function start() {
       // Always do an immediate REST fetch so the chip isn't blank
       fetchRest();

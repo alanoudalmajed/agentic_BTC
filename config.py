@@ -55,7 +55,7 @@ ACT_CONFIDENCE     = _env_float("ACT_CONFIDENCE",     0.70)
 CONFLICT_THRESHOLD = _env_float("CONFLICT_THRESHOLD", 0.70)
 MIN_ACTIVE_AGENTS  = _env_int("MIN_ACTIVE_AGENTS",    3)
 
-# Meta-Manager (used by graph/meta_manager_node.py + meta_scoring.py)
+# Meta-Manager (used by graph/meta_manager_node.py)
 META_LOOKBACK_DAYS             = _env_int("META_LOOKBACK_DAYS", 30)
 META_MIN_TRADES_FOR_ADJUSTMENT = _env_int("META_MIN_TRADES_FOR_ADJUSTMENT", 10)
 WEIGHT_MIN = _env_float("WEIGHT_MIN", 0.10)

@@ -1,11 +1,12 @@
 """
-Unit tests for graph.meta_scoring — pure-math weight derivation.
-Deliberately offline: no DB, no LLM.
+Unit tests for the scoring helpers in graph.meta_manager_node.
+Deliberately offline: no DB, no LLM. (These were previously in
+graph.meta_scoring before that file was merged into the node.)
 """
 
 import pytest
 
-from graph.meta_scoring import (
+from graph.meta_manager_node import (
     _score_agents, _scores_to_weights, _clamp_weights,
     _get_previous_weights, _weight_changes,
 )

@@ -110,14 +110,15 @@
   </section>
 </div>
 
-<!-- POC notice for non-admin viewers — explains why most of the page is greyed
-     out for them. Trading + risk rules act on the shared admin wallet, so we
-     hide the controls and show a one-line banner instead. -->
+<!-- POC notice for non-admin viewers — explains why the trading controls
+     below are hidden. After the per-user refactor each account has its own
+     Binance keys + trade history, but only the administrator can trigger
+     trades in this POC. -->
 <section class="user-only mt-4 p-4 bg-warn-bg/40 dark:bg-[#1a170c] border border-warn/30 rounded-xl flex items-start gap-3">
   <span class="material-symbols-outlined text-warn text-[20px] mt-0.5">info</span>
   <div class="text-xs leading-relaxed">
     <p class="font-bold text-warn mb-0.5">Trading is admin-only in this POC</p>
-    <p class="text-ink-secondary">Auto-trade scheduling, safety limits, and the emergency stop apply to the system's shared trading wallet — only the administrator can change them. Your account info is below.</p>
+    <p class="text-ink-secondary">Auto-trade scheduling, safety limits, and the emergency stop are reserved for administrators. Your account info is below — your stored Binance keys and trade history are tied to it.</p>
   </div>
 </section>
 
@@ -359,7 +360,11 @@
 
 {% block scripts %}
 <script>
-if (!requireAuth()) { /* redirect already triggered */ }
+// Settings page is admin-only — every actionable section (Binance keys,
+// scheduler, risk, limits) is .admin-only, and after the page-level fixes
+// above the only thing left for a non-admin is the read-only Account card.
+// They can still see their email + log out from the nav dropdown.
+if (!requireAuth({ admin: true })) { /* redirect already triggered */ }
 
 const u = Auth.user();
 $('acc-email').textContent = u.email;
@@ -765,7 +770,7 @@ function setSchedState(state) {
 async function loadSched() {
   setSchedState('check');
   try {
-    const d = await fetch('/api/scheduler/status').then(r => r.json());
+    const d = await fetch('/api/scheduler/status', { headers: Auth.headers() }).then(r => r.json());
     if (d.active) {
       setSchedState('on');
       $('sched-detail').textContent = d.next_run
@@ -785,7 +790,9 @@ async function loadSched() {
 $('sched-start').addEventListener('click', async () => {
   const time = $('sched-input').value || '16:30';
   try {
-    await fetch('/api/scheduler/start?time_et=' + encodeURIComponent(time), { method: 'POST' });
+    await fetch('/api/scheduler/start?time_et=' + encodeURIComponent(time), {
+      method: 'POST', headers: Auth.headers(),
+    });
     loadSched();
     Toast.show('Auto-trading on at ' + time + ' ET', 'success');
   } catch (e) { Toast.show('Failed to start scheduler', 'error'); }
@@ -793,7 +800,7 @@ $('sched-start').addEventListener('click', async () => {
 
 $('sched-stop').addEventListener('click', async () => {
   try {
-    await fetch('/api/scheduler/stop', { method: 'POST' });
+    await fetch('/api/scheduler/stop', { method: 'POST', headers: Auth.headers() });
     loadSched();
     Toast.show('Auto-trading off', 'info');
   } catch (e) { Toast.show('Failed to stop scheduler', 'error'); }
