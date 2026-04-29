@@ -425,23 +425,24 @@ def trading_manager_node(state: TradingState, user_id: int, override: dict | Non
         print(f"  Order ID : {order.get('orderId')} | Status: {order.get('status')}")
 
         # ── Place protective stop-loss on every BUY ──────────────────────
+        # If the SL fails we roll back the BUY (immediate market SELL of the
+        # filled qty) instead of leaving the user with a naked long position.
         stop_loss_info = None
         if action == "BUY":
-            try:
-                fills = order.get("fills") or []
-                qty_filled = sum(float(f.get("qty", 0)) for f in fills)
-                cost_total = sum(float(f.get("qty", 0)) * float(f.get("price", 0)) for f in fills)
-                avg_fill   = (cost_total / qty_filled) if qty_filled > 0 else 0.0
-                # When Binance pays the fee in BTC the wallet has slightly less
-                # than qty_filled — subtract it so the stop-loss never asks for
-                # more BTC than we actually own.
-                fee_btc    = sum(float(f.get("commission", 0))
-                                 for f in fills if f.get("commissionAsset") == "BTC")
-                qty_for_sl = max(0.0, qty_filled - fee_btc)
+            fills      = order.get("fills") or []
+            qty_filled = sum(float(f.get("qty", 0)) for f in fills)
+            cost_total = sum(float(f.get("qty", 0)) * float(f.get("price", 0)) for f in fills)
+            avg_fill   = (cost_total / qty_filled) if qty_filled > 0 else 0.0
+            # Binance pays the maker/taker fee in BTC by default — subtract it
+            # so the stop-loss never asks for more BTC than we actually own.
+            fee_btc    = sum(float(f.get("commission", 0))
+                             for f in fills if f.get("commissionAsset") == "BTC")
+            qty_for_sl = max(0.0, qty_filled - fee_btc)
 
-                if qty_for_sl > 0 and avg_fill > 0:
-                    stop_price = round(avg_fill * (1 - STOP_LOSS_PCT), 2)
-                    sl_order   = place_stop_loss_order(qty_for_sl, stop_price, user_id)
+            if qty_for_sl > 0 and avg_fill > 0:
+                stop_price = round(avg_fill * (1 - STOP_LOSS_PCT), 2)
+                try:
+                    sl_order = place_stop_loss_order(qty_for_sl, stop_price, user_id)
                     stop_loss_info = {
                         "order_id":   sl_order.get("orderId"),
                         "stop_price": stop_price,
@@ -452,9 +453,30 @@ def trading_manager_node(state: TradingState, user_id: int, override: dict | Non
                     }
                     print(f"  Stop-Loss : SELL @ ${stop_price:,.2f} ({STOP_LOSS_PCT:.0%} below avg fill ${avg_fill:,.2f})")
                     print(f"  SL Order  : {sl_order.get('orderId')}")
-            except Exception as sl_err:
-                print(f"  WARNING: stop-loss placement failed: {sl_err}")
-                stop_loss_info = {"error": str(sl_err)}
+                except Exception as sl_err:
+                    print(f"  ERROR: stop-loss failed ({sl_err}) — rolling back the BUY.")
+                    rollback_info: dict | None = None
+                    try:
+                        rollback_order = place_market_order(
+                            side="SELL", amount=qty_for_sl, user_id=user_id,
+                        )
+                        balances_after = get_balances(user_id)
+                        rollback_info = {
+                            "rolled_back": True,
+                            "rollback_order_id": rollback_order.get("orderId"),
+                        }
+                        action = "HOLD"
+                        reason = (f"Rolled back BUY — stop-loss failed ({sl_err}). "
+                                  f"Sold {qty_for_sl} BTC to restore flat position.")
+                    except Exception as rb_err:
+                        # Unrecoverable — surface loudly and STOP. The user has
+                        # an unprotected long; manual intervention required.
+                        print(f"  CRITICAL: rollback ALSO failed: {rb_err}")
+                        rollback_info = {"rolled_back": False, "rollback_error": str(rb_err)}
+                        reason = (f"BUY executed but stop-loss AND rollback failed. "
+                                  f"User holds unprotected position. "
+                                  f"sl_err={sl_err} rb_err={rb_err}")
+                    stop_loss_info = {"error": str(sl_err), **(rollback_info or {})}
 
         result = {
             **state,

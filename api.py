@@ -6,6 +6,7 @@ Open: http://localhost:8000
 """
 
 import json
+import os
 import threading
 from pathlib import Path
 
@@ -321,13 +322,23 @@ def _risk_check_once() -> None:
 
 
 def _risk_monitor_loop() -> None:
-    """Background loop — run an immediate check, then every hour."""
+    """Background loop — run an immediate check, then every hour. Wraps the
+    sweep in try/except + a small backoff so a single sweep error can't kill
+    the whole monitor (which used to require a process restart to recover)."""
     import time
+    backoff = 0
     while not _risk_monitor_state["stop"]:
         try:
             _risk_check_once()
+            backoff = 0
         except Exception as e:
-            print(f"[risk-monitor] sweep error: {e}")
+            backoff = min(backoff * 2 if backoff else 30, 600)
+            print(f"[risk-monitor] sweep error: {e} — backing off {backoff}s")
+            for _ in range(backoff // 5):
+                if _risk_monitor_state["stop"]:
+                    return
+                time.sleep(5)
+            continue
         # Sleep in 5s slices so shutdown is responsive.
         for _ in range(_RISK_CHECK_INTERVAL_SECONDS // 5):
             if _risk_monitor_state["stop"]:
@@ -335,9 +346,23 @@ def _risk_monitor_loop() -> None:
             time.sleep(5)
 
 
+def _is_thread_alive(state: dict) -> bool:
+    t = state.get("thread")
+    return bool(t and t.is_alive())
+
+
+# When the app is run with multiple uvicorn workers each process would start
+# its own background threads, multiplying scheduled trades. Setting this env
+# var to "0" lets the operator disable background tasks on all workers but one.
+_BG_TASKS_ENABLED = os.getenv("RUN_BACKGROUND_TASKS", "1") != "0"
+
+
 @app.on_event("startup")
 def _start_risk_monitor() -> None:
-    if _risk_monitor_state["thread"] is not None:
+    if not _BG_TASKS_ENABLED:
+        print("[risk-monitor] disabled via RUN_BACKGROUND_TASKS=0")
+        return
+    if _is_thread_alive(_risk_monitor_state):
         return
     _risk_monitor_state["stop"]   = False
     _risk_monitor_state["thread"] = threading.Thread(target=_risk_monitor_loop, daemon=True)
@@ -409,7 +434,10 @@ def _meta_retrain_loop() -> None:
 
 @app.on_event("startup")
 def _start_meta_retrain() -> None:
-    if _meta_retrain_state["thread"] is not None:
+    if not _BG_TASKS_ENABLED:
+        print("[meta-retrain] disabled via RUN_BACKGROUND_TASKS=0")
+        return
+    if _is_thread_alive(_meta_retrain_state):
         return
     _meta_retrain_state["stop"]   = False
     _meta_retrain_state["thread"] = threading.Thread(target=_meta_retrain_loop, daemon=True)
