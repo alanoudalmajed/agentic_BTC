@@ -53,6 +53,29 @@
       localStorage.removeItem('view_mode');
       location.href = '/login';
     },
+
+    /**
+     * Re-fetch the user from /auth/me. Stops the cached `is_admin` flag in
+     * localStorage from being trusted forever — if the server demoted the user
+     * we drop the admin view_mode immediately. The 401 wrapper below already
+     * handles the "token expired" path (auto logout).
+     */
+    async refreshMe() {
+      const token = this.token();
+      if (!token) return null;
+      try {
+        const r = await fetch('/auth/me', { headers: { Authorization: 'Bearer ' + token } });
+        if (!r.ok) return this.user();
+        const fresh = await r.json();
+        const prev = this.user() || {};
+        localStorage.setItem('user', JSON.stringify(fresh));
+        if (!fresh.is_admin && prev.is_admin) localStorage.removeItem('view_mode');
+        document.documentElement.dataset.viewMode = this.viewMode();
+        return fresh;
+      } catch (e) {
+        return this.user();
+      }
+    },
   };
   window.Auth = Auth;
 
@@ -79,6 +102,9 @@
   /**
    * Page-level auth guard. Call from a page that requires login.
    * Optionally pass { admin: true } to require admin.
+   *
+   * We also fire a non-blocking /auth/me check so a stale localStorage user
+   * (is_admin flipped server-side) is corrected within ~200ms of page load.
    */
   window.requireAuth = function (opts = {}) {
     if (!Auth.isAuthed()) { location.href = '/login'; return false; }
@@ -87,6 +113,13 @@
       setTimeout(() => location.href = '/', 800);
       return false;
     }
+    // Fire-and-forget refresh; the 401 wrapper will redirect on bad tokens.
+    Auth.refreshMe().then(fresh => {
+      if (opts.admin && fresh && !fresh.is_admin) {
+        Toast.show('Admin privileges revoked.', 'error');
+        setTimeout(() => location.href = '/', 800);
+      }
+    });
     return true;
   };
 
@@ -250,10 +283,11 @@
           if (Auth.viewMode() === next) return;
           Auth.setViewMode(next);
           paint();
-          // Quick visual confirmation, then reload so each page can re-render
-          // any conditional sections that aren't covered by the CSS toggle.
+          // CSS handles `.admin-only` / `.user-only` toggling instantly via
+          // `html[data-view-mode]` selectors — no full reload needed. Pages
+          // that need to re-render dynamic sections can listen for this event.
+          document.dispatchEvent(new CustomEvent('metabtc:viewmode', { detail: next }));
           if (window.Toast) Toast.show('Switched to ' + next + ' view', 'info');
-          setTimeout(() => location.reload(), 250);
         });
       });
     }

@@ -1010,9 +1010,23 @@ function handleEvent(d, es) {
       sigBadge(d.name + '-signal', d.signal);
       $(d.name + '-conf').textContent = confPct;
       $(d.name + '-conf').className   = 'text-sm font-bold ' + sigColor(d.signal);
-      $(d.name + '-reasons').innerHTML = (d.reasons || []).length
-        ? (d.reasons.map(r => '<div class="mb-1">• ' + r + '</div>').join(''))
-        : '<span class="text-ink-secondary italic">No reason given</span>';
+      // Render reasons via DOM ops so LLM-generated content (which we don't
+      // control) cannot inject HTML. Each reason becomes a textContent <div>.
+      const reasonsEl = $(d.name + '-reasons');
+      reasonsEl.innerHTML = '';
+      if ((d.reasons || []).length) {
+        d.reasons.forEach(r => {
+          const div = document.createElement('div');
+          div.className = 'mb-1';
+          div.textContent = '• ' + r;
+          reasonsEl.appendChild(div);
+        });
+      } else {
+        const span = document.createElement('span');
+        span.className = 'text-ink-secondary italic';
+        span.textContent = 'No reason given';
+        reasonsEl.appendChild(span);
+      }
       // Admin-only: paint the structured LLM output in the Output pane.
       const outEl = $(d.name + '-output');
       if (outEl) {
@@ -1107,12 +1121,28 @@ function handleEvent(d, es) {
       $('mgr-status-tag').className   = 'inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary mb-3';
       if (d.reason) {
         // User-mode sees only the friendly summary; admin-mode also sees the
-        // raw backend reason (technical scores, weights, gate IDs, etc.)
+        // raw backend reason. We build via DOM ops so neither `friendly` nor
+        // the backend `d.reason` (which can contain LLM-influenced text) can
+        // inject HTML.
         const friendly = humanizeReason(d.reason, previewAction);
-        $('mgr-reason').innerHTML = friendly
-          ? `<strong class="text-ink-primary dark:text-on-surface">${friendly}</strong>` +
-            `<br><span class="admin-only text-[11px] text-ink-tertiary">${d.reason}</span>`
-          : `<span class="text-ink-secondary">${d.reason}</span>`;
+        const el = $('mgr-reason');
+        el.innerHTML = '';
+        if (friendly) {
+          const strong = document.createElement('strong');
+          strong.className = 'text-ink-primary dark:text-on-surface';
+          strong.textContent = friendly;
+          el.appendChild(strong);
+          el.appendChild(document.createElement('br'));
+          const raw = document.createElement('span');
+          raw.className = 'admin-only text-[11px] text-ink-tertiary';
+          raw.textContent = d.reason;
+          el.appendChild(raw);
+        } else {
+          const span = document.createElement('span');
+          span.className = 'text-ink-secondary';
+          span.textContent = d.reason;
+          el.appendChild(span);
+        }
       }
 
       const sr = $('sys-recommend');

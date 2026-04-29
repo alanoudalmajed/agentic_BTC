@@ -2,12 +2,6 @@
 {% block title %}Sign in | MetaBTC Terminal{% endblock %}
 {% block main_class %}flex-1 flex items-center justify-center px-4 py-12 min-h-screen{% endblock %}
 
-{% block head_extra %}
-<style>
-  body.admin-mode input:focus { border-color:#7c3aed; box-shadow: 0 0 0 3px rgba(124,58,237,0.15); }
-</style>
-{% endblock %}
-
 {% block content %}
 <div class="w-full max-w-md space-y-4">
 
@@ -17,37 +11,17 @@
     <p class="text-xs text-ink-secondary">Smart BTC trading dashboard</p>
   </div>
 
-  <!-- Role toggle -->
-  <div class="flex gap-1 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-1 shadow-sm">
-    <button id="role-user"  onclick="switchRole('user')"
-            class="flex-1 py-2.5 text-sm font-semibold rounded-lg flex items-center justify-center gap-1.5 bg-primary text-on-primary shadow-sm">
-      <span class="material-symbols-outlined text-[18px]">person</span> User
-    </button>
-    <button id="role-admin" onclick="switchRole('admin')"
-            class="flex-1 py-2.5 text-sm font-semibold rounded-lg flex items-center justify-center gap-1.5 text-ink-secondary">
-      <span class="material-symbols-outlined text-[18px]">shield_person</span> Admin
-    </button>
-  </div>
-
   <!-- Card -->
   <section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-7 shadow-sm">
     <div class="text-center mb-5">
-      <h1 id="form-title" class="text-2xl font-bold tracking-tight">Welcome back</h1>
+      <h1 id="form-title" class="text-2xl font-bold tracking-tight">Welcome</h1>
       <p id="form-subtitle" class="text-sm text-ink-secondary mt-1">Sign in to your trading terminal</p>
     </div>
 
-    <!-- Login/Register tabs (user mode only) -->
+    <!-- Login/Register tabs -->
     <div id="action-tabs" class="flex gap-1 mb-5 bg-surface dark:bg-dk-bg rounded-lg p-1 border border-border-default dark:border-dk-border">
       <button id="tab-login"    onclick="switchAction('login')"    class="flex-1 py-2 text-sm font-semibold rounded-md bg-white dark:bg-dk-card shadow-sm">Sign in</button>
       <button id="tab-register" onclick="switchAction('register')" class="flex-1 py-2 text-sm font-semibold rounded-md text-ink-secondary">Create account</button>
-    </div>
-
-    <!-- Admin notice -->
-    <div id="admin-notice" class="mb-5 p-3 bg-admin-bg dark:bg-[#1f1730] border border-admin/20 rounded-lg flex items-start gap-2" style="display:none">
-      <span class="material-symbols-outlined text-admin text-[18px] mt-0.5">info</span>
-      <p class="text-xs text-admin leading-relaxed">
-        Admin sign-in only. New admin accounts can't be self-registered — contact your system administrator if you need access.
-      </p>
     </div>
 
     <form id="auth-form" onsubmit="submitForm(event)" class="space-y-4">
@@ -104,7 +78,9 @@
 
 {% block scripts %}
 <script>
-let role   = "user";
+// Role tabs were removed — admin status is decided by the server based on the
+// account, not a client-side toggle. Whoever signs in just gets whatever role
+// their account already has.
 let action = "login";
 
 // Restore session
@@ -112,39 +88,7 @@ const savedToken = Auth.token();
 const savedUser  = Auth.user();
 if (savedToken && savedUser) showAuthenticated(savedUser);
 
-function switchRole(newRole) {
-  role = newRole;
-  const isAdmin = role === "admin";
-  document.body.classList.toggle("admin-mode", isAdmin);
-
-  $("role-user").className  = "flex-1 py-2.5 text-sm font-semibold rounded-lg flex items-center justify-center gap-1.5 " +
-                              (isAdmin ? "text-ink-secondary" : "bg-primary text-on-primary shadow-sm");
-  $("role-admin").className = "flex-1 py-2.5 text-sm font-semibold rounded-lg flex items-center justify-center gap-1.5 " +
-                              (isAdmin ? "bg-admin text-white shadow-sm" : "text-ink-secondary");
-
-  $("action-tabs").style.display  = isAdmin ? "none" : "flex";
-  $("admin-notice").style.display = isAdmin ? "flex" : "none";
-  $("google-row").style.display   = isAdmin ? "none" : "block";
-
-  if (isAdmin) action = "login";
-  applyAction();
-
-  if (isAdmin) {
-    $("form-title").textContent    = "Admin sign-in";
-    $("form-subtitle").textContent = "Restricted to authorised administrators";
-    $("submit-btn").className =
-      "w-full py-3 bg-admin hover:bg-admin/90 text-white font-bold text-sm rounded-lg shadow-sm flex items-center justify-center gap-2";
-  } else {
-    $("form-title").textContent    = "Welcome back";
-    $("form-subtitle").textContent = "Sign in to your trading terminal";
-    $("submit-btn").className =
-      "w-full py-3 bg-primary hover:bg-primary-hover text-on-primary font-bold text-sm rounded-lg shadow-sm flex items-center justify-center gap-2";
-  }
-  $("msg").textContent = "";
-}
-
 function switchAction(newAction) {
-  if (role === "admin") return;
   action = newAction;
   applyAction();
 }
@@ -168,10 +112,10 @@ async function submitForm(ev) {
   $("msg").innerHTML = `<span class="text-ink-secondary">Working…</span>`;
 
   const body = { email: $("email").value.trim(), password: $("password").value };
-  if (role === "user" && action === "register" && $("name").value.trim()) {
+  if (action === "register" && $("name").value.trim()) {
     body.full_name = $("name").value.trim();
   }
-  const path = (role === "admin" || action === "login") ? "/auth/login" : "/auth/register";
+  const path = action === "login" ? "/auth/login" : "/auth/register";
 
   try {
     const resp = await fetch(path, {
@@ -180,10 +124,6 @@ async function submitForm(ev) {
     const data = await resp.json();
     if (!resp.ok) {
       $("msg").innerHTML = `<span class="text-error font-medium">${data.detail || "Request failed"}</span>`;
-      return;
-    }
-    if (role === "admin" && !data.user.is_admin) {
-      $("msg").innerHTML = `<span class="text-error font-medium">This account is not an administrator.</span>`;
       return;
     }
     localStorage.setItem("jwt", data.access_token);

@@ -32,7 +32,8 @@ _DB_PATH = Path(__file__).parent / "trading.db"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS trades (
-    date                TEXT PRIMARY KEY,
+    user_id             INTEGER NOT NULL DEFAULT 0,
+    date                TEXT NOT NULL,
 
     -- Market agent
     market_signal       TEXT,
@@ -93,13 +94,16 @@ CREATE TABLE IF NOT EXISTS trades (
     cumulative_pnl_usdt REAL,
 
     -- Operation tracking
-    operation_number    INTEGER
+    operation_number    INTEGER,
+
+    PRIMARY KEY (user_id, date)
 );
 """
 
 _META_RUNS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta_runs (
     id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id              INTEGER NOT NULL DEFAULT 0,
     run_at               TEXT DEFAULT (datetime('now')),
     triggered_by         TEXT,           -- 'trade' | 'forced' | 'weekly' | 'cold_start'
     market_weight        REAL,
@@ -123,6 +127,7 @@ CREATE TABLE IF NOT EXISTS meta_runs (
 _META_REVIEWS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta_reviews (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL DEFAULT 0,
     review_date     TEXT NOT NULL,
     from_op         INTEGER NOT NULL,
     to_op           INTEGER NOT NULL,
@@ -179,6 +184,7 @@ _USERS_NEW_COLUMNS: list[tuple[str, str]] = [
 ]
 
 _COLUMNS = [
+    "user_id",
     "date",
     "market_signal", "market_confidence", "market_reasons",
     "news_signal", "news_confidence", "news_reasons",
@@ -199,29 +205,55 @@ _COLUMNS = [
 
 # ── Database connection ──────────────────────────────────────────────────────
 
+_INITIALIZED = False
+
+
 def _get_conn() -> sqlite3.Connection:
-    """Open (or create) the SQLite database and ensure schema exists."""
+    """Open the SQLite database. Schema/migrations only run once via init_db()."""
+    global _INITIALIZED
     conn = sqlite3.connect(str(_DB_PATH))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA foreign_keys=ON;")
+    if not _INITIALIZED:
+        _initialize_schema(conn)
+        _INITIALIZED = True
+    return conn
+
+
+def _initialize_schema(conn: sqlite3.Connection) -> None:
+    """Idempotent schema + migrations. Called once at app startup."""
     conn.execute(_SCHEMA)
     conn.execute(_META_REVIEWS_SCHEMA)
     conn.execute(_META_RUNS_SCHEMA)
     conn.execute(_USERS_SCHEMA)
 
-    # Migrate users — older rows might miss the risk + trading-limit columns.
+    # ── users: add any newly-introduced columns
     existing_users = {row[1] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
     for col_name, col_type in _USERS_NEW_COLUMNS:
         if col_name not in existing_users:
             conn.execute(f"ALTER TABLE users ADD COLUMN {col_name} {col_type}")
 
-    # Trade <-> meta_run linkage
+    # ── trades: add any newly-introduced columns + backfill user_id
     existing_trades = {row[1] for row in conn.execute("PRAGMA table_info(trades)").fetchall()}
     if "meta_run_id" not in existing_trades:
         conn.execute("ALTER TABLE trades ADD COLUMN meta_run_id INTEGER")
+    if "user_id" not in existing_trades:
+        # Pre-multitenant rows: attribute them to the first admin user (or 0).
+        conn.execute("ALTER TABLE trades ADD COLUMN user_id INTEGER NOT NULL DEFAULT 0")
+        admin = conn.execute("SELECT id FROM users WHERE is_admin = 1 ORDER BY id LIMIT 1").fetchone()
+        if admin:
+            conn.execute("UPDATE trades SET user_id = ? WHERE user_id = 0", (admin["id"],))
 
-    # Meta-Manager risk calibration: action threshold + base position sizes,
-    # set weekly by the Meta Agent and reused on off-days.
+    # ── meta_reviews: add user_id
+    existing_reviews = {row[1] for row in conn.execute("PRAGMA table_info(meta_reviews)").fetchall()}
+    if "user_id" not in existing_reviews:
+        conn.execute("ALTER TABLE meta_reviews ADD COLUMN user_id INTEGER NOT NULL DEFAULT 0")
+        admin = conn.execute("SELECT id FROM users WHERE is_admin = 1 ORDER BY id LIMIT 1").fetchone()
+        if admin:
+            conn.execute("UPDATE meta_reviews SET user_id = ? WHERE user_id = 0", (admin["id"],))
+
+    # ── meta_runs: add calibration columns + user_id
     existing_meta = {row[1] for row in conn.execute("PRAGMA table_info(meta_runs)").fetchall()}
     for col, col_type in (
         ("action_threshold",  "REAL"),
@@ -230,18 +262,40 @@ def _get_conn() -> sqlite3.Connection:
     ):
         if col not in existing_meta:
             conn.execute(f"ALTER TABLE meta_runs ADD COLUMN {col} {col_type}")
+    if "user_id" not in existing_meta:
+        conn.execute("ALTER TABLE meta_runs ADD COLUMN user_id INTEGER NOT NULL DEFAULT 0")
+        admin = conn.execute("SELECT id FROM users WHERE is_admin = 1 ORDER BY id LIMIT 1").fetchone()
+        if admin:
+            conn.execute("UPDATE meta_runs SET user_id = ? WHERE user_id = 0", (admin["id"],))
+
+    # ── Indexes for the queries we actually run
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_trades_user_date "
+                 "ON trades(user_id, date)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_trades_user_status "
+                 "ON trades(user_id, execution_status, action)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_meta_runs_user_pending "
+                 "ON meta_runs(user_id, applied_to_trade)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_users_google_id "
+                 "ON users(google_id)")
 
     conn.commit()
-    return conn
+
+
+def init_db() -> None:
+    """Public entry-point: ensure the schema is in place at app startup."""
+    conn = _get_conn()
+    conn.close()
 
 
 # ── Public API ───────────────────────────────────────────────────────────────
 
-def save_trade(state: dict) -> None:
+def save_trade(state: dict, user_id: int) -> None:
     """
-    Save today's trading result to the database.
-    If today's date already exists, it is replaced.
+    Save today's trading result to the database (scoped to the given user).
+    If today's date already exists for this user, it is replaced.
     """
+    if not user_id:
+        raise ValueError("save_trade requires a user_id")
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     # ── Extract execution details
@@ -259,170 +313,181 @@ def save_trade(state: dict) -> None:
     portfolio_before = round(usdt_before + btc_before * btc_price, 2)
     portfolio_after  = round(usdt_after  + btc_after  * btc_price, 2)
 
-    # ── Anchor P&L to initial capital and previous day's portfolio value.
-    # Daily pnl_usdt = today's portfolio_after - previous day's portfolio_after
-    # (captures market moves on existing holdings, not just intra-trade slippage).
-    # Cumulative = portfolio_after - initial_capital (first ever portfolio_before).
-    conn = _get_conn()
-    try:
-        init_row = conn.execute(
-            "SELECT portfolio_before FROM trades WHERE date != ? "
-            "ORDER BY date ASC LIMIT 1",
-            (today,),
-        ).fetchone()
-        initial_capital = init_row["portfolio_before"] if init_row else portfolio_before
-
-        prev_row = conn.execute(
-            "SELECT portfolio_after FROM trades WHERE date < ? "
-            "ORDER BY date DESC LIMIT 1",
-            (today,),
-        ).fetchone()
-        prev_portfolio = prev_row["portfolio_after"] if prev_row else initial_capital
-    finally:
-        conn.close()
-
-    pnl_usdt  = round(portfolio_after - prev_portfolio, 2)
-    cumul_pnl = round(portfolio_after - initial_capital, 2)
-
-    # ── Dynamic weights from Meta-Manager (4 agents → equal default = 25%)
+    # ── Dynamic weights + position sizing collected before opening the txn
     weights      = state.get("agent_weights") or {
         "market": 0.25, "news": 0.25, "economic": 0.25, "onchain": 0.25,
     }
     meta_report  = state.get("meta_report")   or {}
     prev_weights = meta_report.get("previous_weights") or {}
     wt_changes   = meta_report.get("weight_changes")   or []
+    pos_size     = state.get("position_size") or {}
 
-    # ── Position sizing from Meta-Manager
-    pos_size = state.get("position_size") or {}
-
-    # ── Operation number (auto-increment)
-    conn_op = _get_conn()
-    try:
-        row_op = conn_op.execute(
-            "SELECT COALESCE(MAX(operation_number), 0) AS max_op FROM trades"
-        ).fetchone()
-        op_number = row_op["max_op"] + 1
-    finally:
-        conn_op.close()
-
-    record = {
-        "date": today,
-        "market_signal":        state.get("market_signal") or "",
-        "market_confidence":    state.get("market_confidence"),
-        "market_reasons":       json.dumps(state.get("market_reasons") or []),
-        "news_signal":          state.get("news_signal") or "",
-        "news_confidence":      state.get("news_confidence"),
-        "news_reasons":         json.dumps(state.get("news_reasons") or []),
-        "economic_signal":      state.get("economic_signal") or "",
-        "economic_confidence":  state.get("economic_confidence"),
-        "economic_reasons":     json.dumps(state.get("economic_reasons") or []),
-        "onchain_signal":       state.get("onchain_signal") or "",
-        "onchain_confidence":   state.get("onchain_confidence"),
-        "onchain_reasons":      json.dumps(state.get("onchain_reasons") or []),
-        "market_weight":        float(weights.get("market", 1/4)),
-        "news_weight":          float(weights.get("news", 1/4)),
-        "economic_weight":      float(weights.get("economic", 1/4)),
-        "onchain_weight":       float(weights.get("onchain", 1/4)),
-        "market_weight_prev":   float(prev_weights.get("market", 1/4))   if prev_weights else None,
-        "news_weight_prev":     float(prev_weights.get("news", 1/4))     if prev_weights else None,
-        "economic_weight_prev": float(prev_weights.get("economic", 1/4)) if prev_weights else None,
-        "onchain_weight_prev":  float(prev_weights.get("onchain", 1/4))  if prev_weights else None,
-        "weight_changes":       " | ".join(wt_changes),
-        "position_buy_pct":        pos_size.get("buy_pct"),
-        "position_sell_pct":       pos_size.get("sell_pct"),
-        "position_size_reasoning": state.get("position_size_reasoning") or "",
-        # Volatility now lives on the market state; mirror it here for analytics.
-        "volatility_regime":       state.get("market_volatility_regime") or "",
-        "combined_score":          round(float(state.get("combined_score") or 0), 4),
-        "action":                  state.get("action") or "",
-        "action_reason":           state.get("action_reason") or "",
-        "execution_status":        state.get("execution_status") or "",
-        "order_id":                str(details.get("order_id") or ""),
-        "amount":                  details.get("amount"),
-        "btc_price":               btc_price,
-        "usdt_before":             usdt_before,
-        "btc_before":              btc_before,
-        "usdt_after":              usdt_after,
-        "btc_after":               btc_after,
-        "portfolio_before":        portfolio_before,
-        "portfolio_after":         portfolio_after,
-        "pnl_usdt":                pnl_usdt,
-        "cumulative_pnl_usdt":     cumul_pnl,
-        "operation_number":        op_number,
-    }
-
-    # ── INSERT OR REPLACE (upsert by date)
-    placeholders = ", ".join(["?"] * len(_COLUMNS))
-    col_names    = ", ".join(_COLUMNS)
-    values       = [record.get(c) for c in _COLUMNS]
-
+    # ── Single transaction: read prior P&L anchors, compute op number,
+    #    upsert the row, and mark the latest meta_run as applied — atomically.
     conn = _get_conn()
     try:
+        conn.execute("BEGIN IMMEDIATE")
+
+        init_row = conn.execute(
+            "SELECT portfolio_before FROM trades "
+            "WHERE user_id = ? AND date != ? ORDER BY date ASC LIMIT 1",
+            (user_id, today),
+        ).fetchone()
+        initial_capital = init_row["portfolio_before"] if init_row else portfolio_before
+
+        prev_row = conn.execute(
+            "SELECT portfolio_after FROM trades "
+            "WHERE user_id = ? AND date < ? ORDER BY date DESC LIMIT 1",
+            (user_id, today),
+        ).fetchone()
+        prev_portfolio = prev_row["portfolio_after"] if prev_row else initial_capital
+
+        pnl_usdt  = round(portfolio_after - prev_portfolio, 2)
+        cumul_pnl = round(portfolio_after - initial_capital, 2)
+
+        row_op = conn.execute(
+            "SELECT COALESCE(MAX(operation_number), 0) AS max_op FROM trades WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        op_number = row_op["max_op"] + 1
+
+        record = {
+            "user_id":              user_id,
+            "date":                 today,
+            "market_signal":        state.get("market_signal") or "",
+            "market_confidence":    state.get("market_confidence"),
+            "market_reasons":       json.dumps(state.get("market_reasons") or []),
+            "news_signal":          state.get("news_signal") or "",
+            "news_confidence":      state.get("news_confidence"),
+            "news_reasons":         json.dumps(state.get("news_reasons") or []),
+            "economic_signal":      state.get("economic_signal") or "",
+            "economic_confidence":  state.get("economic_confidence"),
+            "economic_reasons":     json.dumps(state.get("economic_reasons") or []),
+            "onchain_signal":       state.get("onchain_signal") or "",
+            "onchain_confidence":   state.get("onchain_confidence"),
+            "onchain_reasons":      json.dumps(state.get("onchain_reasons") or []),
+            "market_weight":        float(weights.get("market", 1/4)),
+            "news_weight":          float(weights.get("news", 1/4)),
+            "economic_weight":      float(weights.get("economic", 1/4)),
+            "onchain_weight":       float(weights.get("onchain", 1/4)),
+            "market_weight_prev":   float(prev_weights.get("market", 1/4))   if prev_weights else None,
+            "news_weight_prev":     float(prev_weights.get("news", 1/4))     if prev_weights else None,
+            "economic_weight_prev": float(prev_weights.get("economic", 1/4)) if prev_weights else None,
+            "onchain_weight_prev":  float(prev_weights.get("onchain", 1/4))  if prev_weights else None,
+            "weight_changes":       " | ".join(wt_changes),
+            "position_buy_pct":        pos_size.get("buy_pct"),
+            "position_sell_pct":       pos_size.get("sell_pct"),
+            "position_size_reasoning": state.get("position_size_reasoning") or "",
+            "volatility_regime":       state.get("market_volatility_regime") or "",
+            "combined_score":          round(float(state.get("combined_score") or 0), 4),
+            "action":                  state.get("action") or "",
+            "action_reason":           state.get("action_reason") or "",
+            "execution_status":        state.get("execution_status") or "",
+            "order_id":                str(details.get("order_id") or ""),
+            "amount":                  details.get("amount"),
+            "btc_price":               btc_price,
+            "usdt_before":             usdt_before,
+            "btc_before":              btc_before,
+            "usdt_after":              usdt_after,
+            "btc_after":               btc_after,
+            "portfolio_before":        portfolio_before,
+            "portfolio_after":         portfolio_after,
+            "pnl_usdt":                pnl_usdt,
+            "cumulative_pnl_usdt":     cumul_pnl,
+            "operation_number":        op_number,
+        }
+
+        placeholders = ", ".join(["?"] * len(_COLUMNS))
+        col_names    = ", ".join(_COLUMNS)
+        values       = [record.get(c) for c in _COLUMNS]
         conn.execute(
             f"INSERT OR REPLACE INTO trades ({col_names}) VALUES ({placeholders})",
             values,
         )
+
+        # Mark the user's latest pending meta_run as picked up by this trade
+        # — same connection so it can't end up half-applied.
+        meta_row = conn.execute(
+            "SELECT id FROM meta_runs WHERE user_id = ? AND applied_to_trade IS NULL "
+            "ORDER BY id DESC LIMIT 1",
+            (user_id,),
+        ).fetchone()
+        if meta_row:
+            conn.execute(
+                "UPDATE meta_runs SET applied_to_trade = ? WHERE id = ?",
+                (today, meta_row["id"]),
+            )
+            conn.execute(
+                "UPDATE trades SET meta_run_id = ? WHERE user_id = ? AND date = ?",
+                (meta_row["id"], user_id, today),
+            )
+
         conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
 
-    print(f"\n=== MEMORY: Trade saved to DB ({today}) — Operation #{op_number} ===")
-    print(f"  Action          : {record['action']} | Status: {record['execution_status']}")
-    print(f"  Portfolio before: ${portfolio_before:,.2f} USDT")
-    print(f"  Portfolio after : ${portfolio_after:,.2f} USDT")
-    print(f"  P&L today       : {'+' if pnl_usdt >= 0 else ''}{pnl_usdt:,.2f} USDT")
-    print(f"  Cumulative P&L  : {'+' if cumul_pnl >= 0 else ''}{cumul_pnl:,.2f} USDT")
+    print(f"\n=== MEMORY: Trade saved (user {user_id}, {today}) — Operation #{op_number} ===")
+    print(f"  Action: {record['action']} | Status: {record['execution_status']} | "
+          f"P&L: {pnl_usdt:+,.2f} | Cumul: {cumul_pnl:+,.2f}")
 
-    # ── Mark the latest pending meta_run as picked up by this trade
-    try:
-        mark_latest_meta_applied(today)
-    except Exception as e:
-        print(f"  WARN: could not mark meta_runs as applied: {e}")
-
-    # ── Trigger weekly meta review on Fridays (matches the Meta-Manager schedule).
-    # We only fire it once per Friday: if a review row already exists with
-    # today's date, we skip.
-    is_friday = datetime.now(timezone.utc).weekday() == 4   # Mon=0, Fri=4
-    if is_friday and op_number > 0:
-        try:
-            conn_chk = _get_conn()
-            try:
-                already = conn_chk.execute(
-                    "SELECT 1 FROM meta_reviews WHERE substr(review_date, 1, 10) = ? LIMIT 1",
-                    (today,),
-                ).fetchone()
-            finally:
-                conn_chk.close()
-        except Exception:
-            already = None
-        if not already:
-            print(f"\n=== MEMORY: Triggering weekly meta review (Friday, up to op #{op_number}) ===")
-            _trigger_meta_review(op_number)
+    # Friday review is triggered out-of-band by the API layer (see
+    # api.py _meta_review_async) — we used to call _trigger_meta_review here
+    # synchronously, which blocked the trade response on a slow LLM call.
 
 
-def load_history() -> list[dict]:
-    """Return all rows from the trades table, ordered by date."""
+def load_history(user_id: int) -> list[dict]:
+    """Return all trade rows for the given user, ordered by date."""
+    if not user_id:
+        raise ValueError("load_history requires a user_id")
     conn = _get_conn()
     try:
-        rows = conn.execute("SELECT * FROM trades ORDER BY date ASC").fetchall()
+        rows = conn.execute(
+            "SELECT * FROM trades WHERE user_id = ? ORDER BY date ASC",
+            (user_id,),
+        ).fetchall()
         return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def needs_meta_review(user_id: int) -> bool:
+    """True on Fridays when this user has at least one trade and we haven't
+    already saved a meta review row for today. Used by the API layer to decide
+    whether to fire `_trigger_meta_review` in the background."""
+    if datetime.now(timezone.utc).weekday() != 4:
+        return False
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    conn = _get_conn()
+    try:
+        op_row = conn.execute(
+            "SELECT COALESCE(MAX(operation_number), 0) AS n FROM trades WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        if not op_row or not op_row["n"]:
+            return False
+        already = conn.execute(
+            "SELECT 1 FROM meta_reviews WHERE user_id = ? "
+            "AND substr(review_date, 1, 10) = ? LIMIT 1",
+            (user_id, today),
+        ).fetchone()
+        return not already
     finally:
         conn.close()
 
 
 # ── Meta Runs (separate from trades — pending changes for next trade) ───────
 
-def save_meta_run(meta_result: dict, triggered_by: str = "trade") -> int:
+def save_meta_run(meta_result: dict, user_id: int, triggered_by: str = "trade") -> int:
     """
-    Persist a Meta-Manager run as its own row in meta_runs.
-
-    Meta only owns weights now (position sizing moved to trading_manager,
-    volatility moved to market_node, lessons + prompts removed entirely).
-    The position/lesson/prompt columns stay in the schema for back-compat
-    with old rows but are no longer populated.
-
+    Persist a Meta-Manager run as its own row in meta_runs (scoped to user_id).
     Returns the new meta_runs id.
     """
+    if not user_id:
+        raise ValueError("save_meta_run requires a user_id")
+
     weights = meta_result.get("agent_weights") or {}
     report  = meta_result.get("meta_report")   or {}
     prev_w  = report.get("previous_weights")   or {}
@@ -442,15 +507,15 @@ def save_meta_run(meta_result: dict, triggered_by: str = "trade") -> int:
     try:
         cur = conn.execute(
             """INSERT INTO meta_runs (
-                triggered_by,
+                user_id, triggered_by,
                 market_weight, news_weight, economic_weight, onchain_weight,
                 market_weight_prev, news_weight_prev, economic_weight_prev, onchain_weight_prev,
                 market_score, news_score, economic_score, onchain_score,
                 weight_changes, reasoning,
                 action_threshold, position_buy_pct, position_sell_pct
-            ) VALUES (?, ?,?,?,?, ?,?,?,?, ?,?,?,?, ?,?, ?,?,?)""",
+            ) VALUES (?,?, ?,?,?,?, ?,?,?,?, ?,?,?,?, ?,?, ?,?,?)""",
             (
-                triggered_by,
+                user_id, triggered_by,
                 weights.get("market"), weights.get("news"),
                 weights.get("economic"), weights.get("onchain"),
                 prev_w.get("market"), prev_w.get("news"),
@@ -468,83 +533,68 @@ def save_meta_run(meta_result: dict, triggered_by: str = "trade") -> int:
         conn.close()
 
 
-def load_latest_meta_run() -> dict | None:
-    """Return the most recent meta_runs row, or None if no runs yet."""
+def load_latest_meta_run(user_id: int) -> dict | None:
+    """Return the user's most recent meta_runs row, or None."""
+    if not user_id:
+        return None
     conn = _get_conn()
     try:
         row = conn.execute(
-            "SELECT * FROM meta_runs ORDER BY id DESC LIMIT 1"
+            "SELECT * FROM meta_runs WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+            (user_id,),
         ).fetchone()
         return dict(row) if row else None
     finally:
         conn.close()
 
 
-def mark_latest_meta_applied(trade_date: str) -> int | None:
-    """
-    Mark the latest unapplied meta_runs row as picked up by `trade_date`,
-    and link it back to the trade via meta_run_id. Returns the meta_run id
-    that was applied (or None if there was nothing pending).
-    """
+def get_operation_count(user_id: int) -> int:
+    """Return the user's current total number of operations."""
+    if not user_id:
+        return 0
     conn = _get_conn()
     try:
         row = conn.execute(
-            "SELECT id FROM meta_runs WHERE applied_to_trade IS NULL "
-            "ORDER BY id DESC LIMIT 1"
-        ).fetchone()
-        if not row:
-            return None
-        run_id = row["id"]
-
-        conn.execute(
-            "UPDATE meta_runs SET applied_to_trade = ? WHERE id = ?",
-            (trade_date, run_id),
-        )
-        conn.execute(
-            "UPDATE trades SET meta_run_id = ? WHERE date = ?",
-            (run_id, trade_date),
-        )
-        conn.commit()
-        return run_id
-    finally:
-        conn.close()
-
-
-def get_operation_count() -> int:
-    """Return the current total number of operations."""
-    conn = _get_conn()
-    try:
-        row = conn.execute(
-            "SELECT COALESCE(MAX(operation_number), 0) AS cnt FROM trades"
+            "SELECT COALESCE(MAX(operation_number), 0) AS cnt FROM trades WHERE user_id = ?",
+            (user_id,),
         ).fetchone()
         return row["cnt"]
     finally:
         conn.close()
 
 
-def load_meta_reviews() -> list[dict]:
-    """Return all meta reviews ordered by id."""
+def load_meta_reviews(user_id: int) -> list[dict]:
+    """Return the user's meta reviews ordered by id."""
+    if not user_id:
+        return []
     conn = _get_conn()
     try:
-        rows = conn.execute("SELECT * FROM meta_reviews ORDER BY id ASC").fetchall()
+        rows = conn.execute(
+            "SELECT * FROM meta_reviews WHERE user_id = ? ORDER BY id ASC",
+            (user_id,),
+        ).fetchall()
         return [dict(r) for r in rows]
     finally:
         conn.close()
 
 
-def _trigger_meta_review(current_op: int) -> None:
+def trigger_meta_review(user_id: int, current_op: int) -> None:
     """
-    Run a comprehensive LLM review of the last 10 operations.
-    Saves the review to the meta_reviews table.
+    Run a comprehensive LLM review of the user's last 10 operations.
+    Saves the review to the meta_reviews table. Public so the API layer can
+    schedule it as a background task instead of blocking save_trade().
     """
+    if not user_id:
+        return
     from_op = current_op - 9
     to_op = current_op
 
     conn = _get_conn()
     try:
         rows = conn.execute(
-            "SELECT * FROM trades WHERE operation_number BETWEEN ? AND ? ORDER BY operation_number ASC",
-            (from_op, to_op),
+            "SELECT * FROM trades WHERE user_id = ? AND operation_number BETWEEN ? AND ? "
+            "ORDER BY operation_number ASC",
+            (user_id, from_op, to_op),
         ).fetchall()
         trades = [dict(r) for r in rows]
     finally:
@@ -634,10 +684,10 @@ Write a clear, actionable review (200-400 words).
     try:
         conn.execute(
             """INSERT INTO meta_reviews
-               (review_date, from_op, to_op, total_trades, wins, losses,
+               (user_id, review_date, from_op, to_op, total_trades, wins, losses,
                 win_rate, total_pnl, avg_pnl, best_trade_pnl, worst_trade_pnl, review_text)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (review_date, from_op, to_op, len(executed), wins,
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (user_id, review_date, from_op, to_op, len(executed), wins,
              len(pnls) - wins, round(win_rate, 4),
              round(total_pnl, 2), round(avg_pnl, 2),
              round(best_pnl, 2), round(worst_pnl, 2), review_text),

@@ -38,6 +38,14 @@
       <span id="mode-badge-text">PRACTICE</span>
     </span>
 
+    <!-- Admin view-mode badge — only visible when the admin has switched to
+         the admin-view (CSS toggle on <html data-view-mode="admin">). Keeps
+         it obvious that internal/raw data is being shown. -->
+    <span data-admin-badge class="hidden items-center gap-1 px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider bg-admin-bg text-admin border border-admin/40" title="Admin view — raw system internals are visible">
+      <span class="material-symbols-outlined text-[14px]">shield_person</span>
+      <span>ADMIN</span>
+    </span>
+
     <!-- Clock (hidden on small screens) -->
     <span class="hidden lg:inline text-[10px] text-ink-tertiary font-mono" id="hdr-clock"></span>
 

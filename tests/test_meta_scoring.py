@@ -12,28 +12,37 @@ from graph.meta_scoring import (
 
 
 # ── _score_agents ────────────────────────────────────────────────────────────
+#
+# Scoring no longer depends on the executed action or P&L — it compares each
+# agent's signal against where BTC actually went a few days later, looked up
+# from the next available trade row's `btc_price`. The tests therefore need
+# at least two rows (the row to grade + a future row to grade against), and
+# they parameterise the future BTC price directly.
 
-def _trade(action, pnl, **signals):
-    """Helper: build a single executed trade row with arbitrary signals."""
+def _row(date, btc_price, **signals):
+    """Build a history row with the date / price / per-agent signals we care about."""
     row = {
-        "execution_status": "executed",
-        "action": action,
-        "pnl_usdt": pnl,
+        "date": date,
+        "btc_price": btc_price,
+        "execution_status": "executed",   # kept for back-compat readers
+        "action": signals.pop("action", "BUY"),
     }
     row.update(signals)
     return row
 
 
-def test_score_agents_rewards_correct_profitable():
+def test_score_agents_rewards_correct_consensus():
+    # BTC moves UP from 70k→72k between t and t+3d. All 4 agents called
+    # bullish → all get +confidence × 1.0 (consensus → no divergence bonus).
     rows = [
-        _trade("BUY", 50,
-               market_signal="bullish",   market_confidence=0.8,
-               news_signal="bullish",     news_confidence=0.6,
-               economic_signal="bullish", economic_confidence=0.7,
-               onchain_signal="bullish",  onchain_confidence=0.5),
+        _row("2026-04-01", 70000,
+             market_signal="bullish",   market_confidence=0.8,
+             news_signal="bullish",     news_confidence=0.6,
+             economic_signal="bullish", economic_confidence=0.7,
+             onchain_signal="bullish",  onchain_confidence=0.5),
+        _row("2026-04-04", 72000),       # +3 days, future price
     ]
     scores = _score_agents(rows)
-    # All four agents called bullish and trade was profitable BUY → +confidence
     assert scores["market"]["score"]   == pytest.approx(0.8)
     assert scores["news"]["score"]     == pytest.approx(0.6)
     assert scores["economic"]["score"] == pytest.approx(0.7)
@@ -42,24 +51,51 @@ def test_score_agents_rewards_correct_profitable():
 
 
 def test_score_agents_punishes_wrong_direction():
+    # BTC went UP; market said bearish (wrong) → -0.9; news said bullish (right)
+    # but is the only correct agent → solo bonus 2.5x.
     rows = [
-        _trade("BUY", 100,
-               market_signal="bearish",  market_confidence=0.9,  # wrong: bearish before BUY
-               news_signal="bullish",    news_confidence=0.7),    # right
+        _row("2026-04-01", 70000,
+             market_signal="bearish",  market_confidence=0.9,
+             news_signal="bullish",    news_confidence=0.7),
+        _row("2026-04-04", 75000),
     ]
     scores = _score_agents(rows)
     assert scores["market"]["score"] == pytest.approx(-0.9)
-    assert scores["news"]["score"]   == pytest.approx(0.7)
+    assert scores["news"]["score"]   == pytest.approx(0.7 * 2.5)   # solo bonus
+    assert scores["news"]["wins"]    == 1
+    assert scores["market"]["losses"] == 1
 
 
-def test_score_agents_correct_but_unprofitable_half_penalty():
+def test_score_agents_solo_dissenter_gets_25x_bonus():
+    # 3 agents bullish, 1 bearish. BTC goes DOWN. The lone bearish agent is
+    # the only one right → solo divergence multiplier (2.5x).
     rows = [
-        _trade("BUY", -10,
-               market_signal="bullish", market_confidence=0.6),   # right direction, lost money
+        _row("2026-04-01", 70000,
+             market_signal="bullish",  market_confidence=0.8,
+             news_signal="bullish",    news_confidence=0.7,
+             economic_signal="bullish", economic_confidence=0.6,
+             onchain_signal="bearish",  onchain_confidence=0.9),
+        _row("2026-04-04", 65000),     # BTC dropped
     ]
     scores = _score_agents(rows)
-    assert scores["market"]["score"] == pytest.approx(-0.30)   # -0.6 * 0.5
-    assert scores["market"]["losses"] == 1
+    # The 3 wrong agents: full -conf each
+    assert scores["market"]["score"]   == pytest.approx(-0.8)
+    assert scores["news"]["score"]     == pytest.approx(-0.7)
+    assert scores["economic"]["score"] == pytest.approx(-0.6)
+    # On-chain was solo right → +0.9 * 2.5 = 2.25
+    assert scores["onchain"]["score"]  == pytest.approx(0.9 * 2.5)
+    assert scores["onchain"]["wins"]   == 1
+
+
+def test_score_agents_skips_rows_without_future_price():
+    # Single row → no future to grade against → all skipped, score=0.
+    rows = [
+        _row("2026-04-01", 70000,
+             market_signal="bullish", market_confidence=0.6),
+    ]
+    scores = _score_agents(rows)
+    assert all(d["trades"] == 0 for d in scores.values())
+    assert scores["market"]["score"] == 0.0
 
 
 # ── _scores_to_weights ──────────────────────────────────────────────────────

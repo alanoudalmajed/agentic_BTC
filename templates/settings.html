@@ -110,8 +110,19 @@
   </section>
 </div>
 
-<!-- Daily Auto-Trade -->
-<section class="mt-4 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
+<!-- POC notice for non-admin viewers — explains why most of the page is greyed
+     out for them. Trading + risk rules act on the shared admin wallet, so we
+     hide the controls and show a one-line banner instead. -->
+<section class="user-only mt-4 p-4 bg-warn-bg/40 dark:bg-[#1a170c] border border-warn/30 rounded-xl flex items-start gap-3">
+  <span class="material-symbols-outlined text-warn text-[20px] mt-0.5">info</span>
+  <div class="text-xs leading-relaxed">
+    <p class="font-bold text-warn mb-0.5">Trading is admin-only in this POC</p>
+    <p class="text-ink-secondary">Auto-trade scheduling, safety limits, and the emergency stop apply to the system's shared trading wallet — only the administrator can change them. Your account info is below.</p>
+  </div>
+</section>
+
+<!-- Daily Auto-Trade (admin-only — controls the shared trading schedule) -->
+<section class="admin-only mt-4 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
   <div class="flex items-start gap-3 mb-5">
     <div class="w-10 h-10 rounded-lg bg-primary-soft dark:bg-[#3a2c00] flex items-center justify-center text-on-primary dark:text-primary">
       <span class="material-symbols-outlined text-[22px]">schedule</span>
@@ -140,8 +151,8 @@
   </div>
 </section>
 
-<!-- ─── Safety Rules (merged: pre-trade limits + portfolio circuit breaker) ─── -->
-<section class="mt-4 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
+<!-- ─── Safety Rules (admin-only — apply to the shared trading wallet) ─── -->
+<section class="admin-only mt-4 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
   <div class="flex items-start gap-3 mb-5">
     <div class="w-10 h-10 rounded-lg bg-warn-bg dark:bg-[#1a170c] flex items-center justify-center text-warn">
       <span class="material-symbols-outlined text-[22px]">shield</span>

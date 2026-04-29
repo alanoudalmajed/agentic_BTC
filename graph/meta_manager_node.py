@@ -58,56 +58,50 @@ _DEFAULT_SELL_PCT_BASE     = 0.90
 _SELL_PCT_BASE_BOUNDS      = (0.50, 1.00)
 
 
-def _calibrate_risk(agent_scores: dict, executed_trades: list[dict],
+def _calibrate_risk(executed_trades: list[dict],
                     prev_threshold: float, prev_buy: float, prev_sell: float
                     ) -> tuple[float, float, float, str]:
     """
-    Adjust the action threshold and base position sizes based on recent
-    performance. Loosens when agents are right + portfolio is winning,
-    tightens when they're wrong. Step size is capped per week so changes
-    stay gradual.
+    Adjust action threshold + base position sizes from recent performance.
+
+    One driver — win rate — feeds a single proportional step toward a target.
+    A target of 0.60 win rate means: at WR ≥ 0.60 we move toward more
+    aggressive (lower threshold, larger sizes); at WR ≤ 0.40 we move toward
+    more conservative (higher threshold, smaller sizes). The step size is
+    capped at α=0.20 per week so weekly jumps stay gradual.
 
     Returns: (action_threshold, buy_pct, sell_pct, reasoning)
     """
-    # Average agent score (range roughly [-1, +1] from meta_scoring)
-    valid_scores = [s.get("score") for s in (agent_scores or {}).values()
-                    if isinstance(s, dict) and s.get("score") is not None]
-    avg_score = sum(valid_scores) / len(valid_scores) if valid_scores else 0.0
-
-    # Win rate over the executed window
     wins = sum(1 for r in executed_trades if (r.get("pnl_usdt") or 0) and float(r["pnl_usdt"]) > 0)
-    win_rate = wins / len(executed_trades) if executed_trades else 0.0
+    win_rate = wins / len(executed_trades) if executed_trades else 0.5
+    alpha    = 0.20
 
-    # Step caps per week so we never jump more than these in one tune
-    threshold = prev_threshold
-    buy_pct   = prev_buy
-    sell_pct  = prev_sell
-    factors   = [f"avg agent score {avg_score:+.2f}, win rate {win_rate:.0%}"]
-
-    # Strong: agents calling well AND portfolio winning → be bolder
-    if avg_score > 0.30 and win_rate >= 0.60:
-        threshold -= 0.05
-        buy_pct   *= 1.10
-        sell_pct  *= 1.05
-        factors.append("strong → lowered threshold, +10% buy / +5% sell")
-    # Weak: agents wrong OR portfolio losing → be cautious
-    elif avg_score < -0.30 or win_rate < 0.40:
-        threshold += 0.05
-        buy_pct   *= 0.85
-        sell_pct  *= 0.90
-        factors.append("weak → raised threshold, -15% buy / -10% sell")
-    else:
-        factors.append("neutral → no calibration change")
-
-    # Clamp to bounds
+    # Per-direction bound midpoints used as targets.
     lo_t, hi_t = _ACTION_THRESHOLD_BOUNDS
     lo_b, hi_b = _BUY_PCT_BASE_BOUNDS
     lo_s, hi_s = _SELL_PCT_BASE_BOUNDS
+
+    # weight ∈ [-1, +1]: positive ⇒ loosen, negative ⇒ tighten, ≈0 ⇒ stay.
+    weight = max(-1.0, min(1.0, (win_rate - 0.50) / 0.10))
+
+    # Threshold target slides between hi (cautious) and lo (bold) as weight goes -1..+1.
+    target_threshold = hi_t - (hi_t - lo_t) * (weight + 1) / 2
+    # Position-size targets slide between lo (cautious) and hi (bold).
+    target_buy       = lo_b + (hi_b - lo_b) * (weight + 1) / 2
+    target_sell      = lo_s + (hi_s - lo_s) * (weight + 1) / 2
+
+    threshold = prev_threshold + alpha * (target_threshold - prev_threshold)
+    buy_pct   = prev_buy       + alpha * (target_buy       - prev_buy)
+    sell_pct  = prev_sell      + alpha * (target_sell      - prev_sell)
+
     threshold = round(max(lo_t, min(hi_t, threshold)), 3)
     buy_pct   = round(max(lo_b, min(hi_b, buy_pct)),   3)
     sell_pct  = round(max(lo_s, min(hi_s, sell_pct)),  3)
 
-    return threshold, buy_pct, sell_pct, " | ".join(factors)
+    reason = (f"win rate {win_rate:.0%} → weight {weight:+.2f}, "
+              f"step α={alpha}; threshold {prev_threshold:.0%}→{threshold:.0%}, "
+              f"buy {prev_buy:.0%}→{buy_pct:.0%}, sell {prev_sell:.0%}→{sell_pct:.0%}")
+    return threshold, buy_pct, sell_pct, reason
 
 
 def _lookback_rows(rows: list[dict]) -> list[dict]:
@@ -121,13 +115,13 @@ def _is_meta_run_day() -> bool:
 
 # ── Off-day skip path ─────────────────────────────────────────────────────────
 
-def _reuse_last_weights(all_rows: list[dict], weekday: str) -> TradingState | None:
+def _reuse_last_weights(all_rows: list[dict], weekday: str, user_id: int) -> TradingState | None:
     """
-    Non-Friday: reuse the latest meta_runs row (preferred — picks up forced
-    runs) or the most recent trade row's weights. Returns None if nothing
-    usable is on record yet.
+    Non-Friday: reuse the user's latest meta_runs row (preferred — picks up
+    forced runs) or their most recent trade row's weights. Returns None if
+    nothing usable is on record yet.
     """
-    pending = load_latest_meta_run()
+    pending = load_latest_meta_run(user_id)
     if pending and pending.get("market_weight") is not None:
         weights = {
             "market":   float(pending["market_weight"]),
@@ -199,16 +193,16 @@ def _cold_start_result(prev_weights, executed_in_window: int):
 
 # ── LangGraph node ────────────────────────────────────────────────────────────
 
-def meta_manager_node(state: TradingState) -> TradingState:
+def meta_manager_node(state: TradingState, user_id: int) -> TradingState:
     today_dt   = datetime.now(timezone.utc)
     is_run_day = _is_meta_run_day()
     weekday    = today_dt.strftime("%A")
 
-    all_rows = load_history()
+    all_rows = load_history(user_id)
 
     # Off-day → reuse cached weights
     if not is_run_day:
-        cached = _reuse_last_weights(all_rows, weekday)
+        cached = _reuse_last_weights(all_rows, weekday, user_id)
         if cached:
             return cached
         # Nothing on record yet — fall through to cold start.
@@ -261,7 +255,7 @@ def meta_manager_node(state: TradingState) -> TradingState:
 
     # Risk calibration: tune action threshold + base position sizes from the
     # last meta run as starting point. Cold-start uses defaults.
-    last_run = load_latest_meta_run()
+    last_run = load_latest_meta_run(user_id)
     prev_threshold = (float(last_run["action_threshold"])
                       if last_run and last_run.get("action_threshold") is not None
                       else _DEFAULT_ACTION_THRESHOLD)
@@ -274,7 +268,7 @@ def meta_manager_node(state: TradingState) -> TradingState:
 
     if executed_in_window >= _MIN_TRADES_FOR_ADJUSTMENT:
         threshold, buy_base, sell_base, calib_reason = _calibrate_risk(
-            agent_scores, executed_trades, prev_threshold, prev_buy, prev_sell,
+            executed_trades, prev_threshold, prev_buy, prev_sell,
         )
     else:
         threshold, buy_base, sell_base = prev_threshold, prev_buy, prev_sell
@@ -309,7 +303,7 @@ def meta_manager_node(state: TradingState) -> TradingState:
 
     # Log this run as PENDING so the next trade picks it up.
     try:
-        run_id = save_meta_run(result, triggered_by="weekly" if is_run_day else "cold_start")
+        run_id = save_meta_run(result, user_id, triggered_by="weekly" if is_run_day else "cold_start")
         print(f"  Logged meta_runs row #{run_id} (pending until next trade).")
     except Exception as e:
         print(f"  WARN: could not log meta_runs row: {e}")

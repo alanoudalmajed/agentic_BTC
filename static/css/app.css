@@ -34,9 +34,36 @@ html.dark ::-webkit-scrollbar-thumb { background: #2a2f3a; }
 /* ── View-mode visibility ───────────────────────────────────────────────
    Set on <html data-view-mode="user|admin"> by static/js/app.js. Anything
    tagged `.admin-only` is hidden from non-admin viewers; `.user-only` is
-   the inverse for admin-only sections that have a user-friendly fallback. */
+   the inverse for admin-only sections that have a user-friendly fallback.
+
+   POC NOTE: this is *visual* gating, not a security boundary. The HTML and
+   any template-rendered data still ship to the client. Sensitive actions
+   are gated server-side via the AdminUser dependency in auth/dependencies.py.
+   For a hard render-time boundary we'd need to migrate auth to cookies and
+   pass `user` into every Jinja template — not POC-scope. */
 html[data-view-mode="user"] .admin-only { display: none !important; }
 html[data-view-mode="admin"] .user-only { display: none !important; }
+
+/* Admin-mode visual indicators — purple accent so the admin always knows
+   they're in the privileged view (and won't accidentally treat it as the
+   user-facing UI when reviewing screenshots / sharing screens). */
+html[data-view-mode="admin"] [data-admin-badge] { display: inline-flex !important; }
+html[data-view-mode="user"]  [data-admin-badge] { display: none !important; }
+
+/* Subtle 2px purple frame around the page; pointer-events:none so it never
+   blocks clicks. Hidden in user view. */
+html[data-view-mode="admin"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  box-shadow: inset 0 0 0 2px rgba(124, 58, 237, 0.45);
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* Help icons clutter the admin view — admins know what each label means and
+   the "?" bubbles distract from the dense data. Hide them in admin mode. */
+html[data-view-mode="admin"] .help-icon { display: none !important; }
 
 /* Hover tooltips */
 [data-tip] { position: relative; cursor: help; }

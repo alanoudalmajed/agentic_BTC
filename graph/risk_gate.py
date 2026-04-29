@@ -14,7 +14,7 @@ All limits live here so they are easy to tune in one place.
 """
 
 from datetime import datetime, timezone
-from memory.trading_memory import load_history
+from memory.trading_memory import load_history, get_trading_limits
 from config import (
     DRAWDOWN_LIMIT_USDT,
     DAILY_LOSS_LIMIT_USDT,
@@ -87,17 +87,22 @@ def _consecutive_losses(rows: list[dict]) -> int:
 
 # ── Public API ───────────────────────────────────────────────────────────────
 
-def check_risk_gates() -> tuple[bool, str, dict]:
+def check_risk_gates(user_id: int) -> tuple[bool, str, dict]:
     """
-    Run every risk gate against the current trade history.
+    Run every risk gate against the user's trade history. Pulls per-user
+    limits (max trades/day, max daily loss, cooldown) from `users` and
+    falls back to the global config defaults if not set.
 
     Returns:
         (passed, blocking_reason, summary)
-        - passed: True if all gates pass, False if ANY fails
-        - blocking_reason: empty string if passed, else describes the failure
-        - summary: dict with current values (for logging / UI)
     """
-    rows = load_history()
+    rows = load_history(user_id)
+    limits = get_trading_limits(user_id)
+
+    # Per-user where set; fall back to global defaults from config.
+    daily_loss_limit = -float(limits.get("max_daily_loss_usdt") or abs(DAILY_LOSS_LIMIT_USDT))
+    max_trades_day   = int(limits.get("max_trades_per_day") or MAX_TRADES_PER_DAY)
+    cooldown_n       = int(limits.get("cooldown_after_losses") or LOSS_COOLDOWN_TRADES)
 
     cumul_pnl     = _cumulative_pnl(rows)
     today_pnl     = _today_pnl(rows)
@@ -111,38 +116,34 @@ def check_risk_gates() -> tuple[bool, str, dict]:
         "consecutive_losses": loss_streak,
         "limits": {
             "drawdown":       DRAWDOWN_LIMIT_USDT,
-            "daily_loss":     DAILY_LOSS_LIMIT_USDT,
-            "max_trades_day": MAX_TRADES_PER_DAY,
-            "cooldown_after": LOSS_COOLDOWN_TRADES,
+            "daily_loss":     daily_loss_limit,
+            "max_trades_day": max_trades_day,
+            "cooldown_after": cooldown_n,
         },
     }
 
-    # ── 1. Cumulative drawdown
     if cumul_pnl <= DRAWDOWN_LIMIT_USDT:
         return False, (
             f"Cumulative drawdown ${cumul_pnl:,.2f} <= limit ${DRAWDOWN_LIMIT_USDT:,.2f}. "
             f"All trading paused indefinitely."
         ), summary
 
-    # ── 2. Daily loss cap
-    if today_pnl <= DAILY_LOSS_LIMIT_USDT:
+    if today_pnl <= daily_loss_limit:
         return False, (
-            f"Daily loss ${today_pnl:,.2f} <= limit ${DAILY_LOSS_LIMIT_USDT:,.2f}. "
+            f"Daily loss ${today_pnl:,.2f} <= limit ${daily_loss_limit:,.2f}. "
             f"Trading paused for the rest of today."
         ), summary
 
-    # ── 3. Max trades per day
-    if today_count >= MAX_TRADES_PER_DAY:
+    if today_count >= max_trades_day:
         return False, (
-            f"Daily trade cap reached ({today_count}/{MAX_TRADES_PER_DAY}). "
+            f"Daily trade cap reached ({today_count}/{max_trades_day}). "
             f"No more trades until tomorrow."
         ), summary
 
-    # ── 4. Loss cooldown
-    if loss_streak >= LOSS_COOLDOWN_TRADES:
+    if cooldown_n > 0 and loss_streak >= cooldown_n:
         return False, (
             f"Cooldown active — {loss_streak} consecutive losses "
-            f"(threshold: {LOSS_COOLDOWN_TRADES}). Skipping this trade."
+            f"(threshold: {cooldown_n}). Skipping this trade."
         ), summary
 
     return True, "", summary

@@ -150,21 +150,18 @@ def _compute_position_size(state: TradingState, history: list[dict]) -> tuple[di
 
 # ── Shared helper for HOLD/skip rows ─────────────────────────────────────────
 
-def _save_hold_safely(result: dict) -> dict:
-    """
-    Persist a HOLD/skip row WITHOUT corrupting today's executed trade
-    or the cumulative P&L:
+def _save_hold_safely(result: dict, user_id: int) -> dict:
+    """Persist a HOLD/skip row without corrupting today's executed trade.
 
-      1. If today already has an executed BUY/SELL on record, do NOT save
-         (would otherwise overwrite the trade row via INSERT OR REPLACE).
-      2. Otherwise, fetch current wallet balances so the saved snapshot
-         reflects the real portfolio (zero-balances would falsely show
-         a -100% loss when P&L is computed against initial capital).
+    If today already has an executed BUY/SELL on record for this user we skip
+    the save (would otherwise overwrite via INSERT OR REPLACE). Otherwise we
+    snapshot the current wallet so cumulative P&L stays anchored to a real
+    portfolio value rather than zero balances.
     """
     from datetime import datetime, timezone
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
-    rows = load_history()
+    rows = load_history(user_id)
     today_executed = any(
         r.get("date") == today
         and r.get("execution_status") == "executed"
@@ -179,14 +176,14 @@ def _save_hold_safely(result: dict) -> dict:
     details = dict(result.get("execution_details") or {})
     if "balance_before" not in details or "balance_after" not in details:
         try:
-            current = get_balances()
+            current = get_balances(user_id)
             details.setdefault("balance_before", current)
             details.setdefault("balance_after",  current)
         except Exception as bal_err:
             print(f"  WARNING: balance fetch failed ({bal_err}) — saving without snapshot.")
         result = {**result, "execution_details": details}
 
-    save_trade(result)
+    save_trade(result, user_id)
     return result
 
 
@@ -265,6 +262,12 @@ def compute_combined_score(state: TradingState) -> tuple[float, str]:
     if not active:
         return 0.5, "No active agents"
 
+    # Need a minimum quorum before we trust the score, otherwise a single
+    # surviving agent (e.g. only News parsed correctly) could carry the whole
+    # decision after we renormalise weights — return neutral instead.
+    if len(active) < MIN_ACTIVE_AGENTS:
+        return 0.5, f"Only {len(active)}/{len(name_map)} agents active (need ≥ {MIN_ACTIVE_AGENTS}) — neutral"
+
     weighted_sum  = sum((1 if sig == "bullish" else -1) * conf * w for _, sig, conf, w in active)
     active_weight = sum(w for _, _, _, w in active)
     raw_score     = weighted_sum / active_weight          # [-1, +1]
@@ -278,16 +281,17 @@ def compute_combined_score(state: TradingState) -> tuple[float, str]:
 
 # ── LangGraph Node ────────────────────────────────────────────────────────────
 
-def trading_manager_node(state: TradingState, override: dict | None = None) -> TradingState:
+def trading_manager_node(state: TradingState, user_id: int, override: dict | None = None) -> TradingState:
     """
     Args:
         state:    TradingState from agents
+        user_id:  the user this trade belongs to (scopes risk gate / wallet / DB)
         override: optional user override, e.g.
                   {"action": "BUY", "position_pct": 0.15}
     """
 
     # ── Step 1: Risk gates (drawdown / daily loss / trade cap / cooldown) ──
-    passed, gate_reason, gate_summary = check_risk_gates()
+    passed, gate_reason, gate_summary = check_risk_gates(user_id)
     if not passed:
         reason = f"HOLD — Risk gate triggered. {gate_reason}"
         print(f"\n=== MANAGER: RISK GATE TRIGGERED ===")
@@ -306,7 +310,7 @@ def trading_manager_node(state: TradingState, override: dict | None = None) -> T
             "execution_status":  "skipped",
             "execution_details": {"reason": reason, "risk_gate": gate_summary},
         }
-        return _save_hold_safely(result)
+        return _save_hold_safely(result, user_id)
 
     # ── Step 2: Conflict detection ────────────────────────────────
     conflict, conflict_desc = _detect_conflict(state)
@@ -373,11 +377,11 @@ def trading_manager_node(state: TradingState, override: dict | None = None) -> T
             "execution_status":  "skipped",
             "execution_details": {"reason": reason},
         }
-        return _save_hold_safely(result)
+        return _save_hold_safely(result, user_id)
 
     balances_before: dict | None = None
     try:
-        balances_before = get_balances()
+        balances_before = get_balances(user_id)
         print(f"\n=== WALLET: Balance before ===")
         print(f"  USDT : {balances_before['USDT']:,.2f}")
         print(f"  BTC  : {balances_before['BTC']:.6f}")
@@ -392,7 +396,7 @@ def trading_manager_node(state: TradingState, override: dict | None = None) -> T
                 print(f"  Position size  : {position_pct:.0%} of {balances_before['BTC']:.6f} BTC = {amount:.6f} BTC (manual)")
         else:
             # Position sizing computed here, using win-rate + volatility + today's agreement.
-            pos, size_reasoning = _compute_position_size(state, load_history())
+            pos, size_reasoning = _compute_position_size(state, load_history(user_id))
             print(f"  Position factors: {size_reasoning}")
             if action == "BUY":
                 pct = pos["buy_pct"]
@@ -407,14 +411,14 @@ def trading_manager_node(state: TradingState, override: dict | None = None) -> T
 
         # Cancel any leftover stop-losses from previous BUYs before opening
         # a new position or exiting the current one.
-        cancelled = cancel_open_stop_orders()
+        cancelled = cancel_open_stop_orders(user_id)
         if cancelled:
             print(f"  Cancelled {len(cancelled)} stale stop-loss order(s): {cancelled}")
 
-        print(f"\n=== WALLET: Placing {action} on Binance testnet ===")
-        order = place_market_order(side=action, amount=amount)
+        print(f"\n=== WALLET: Placing {action} on Binance ===")
+        order = place_market_order(side=action, amount=amount, user_id=user_id)
 
-        balances_after = get_balances()
+        balances_after = get_balances(user_id)
         print(f"\n=== WALLET: Balance after ===")
         print(f"  USDT : {balances_after['USDT']:,.2f}")
         print(f"  BTC  : {balances_after['BTC']:.6f}")
@@ -437,7 +441,7 @@ def trading_manager_node(state: TradingState, override: dict | None = None) -> T
 
                 if qty_for_sl > 0 and avg_fill > 0:
                     stop_price = round(avg_fill * (1 - STOP_LOSS_PCT), 2)
-                    sl_order   = place_stop_loss_order(qty_for_sl, stop_price)
+                    sl_order   = place_stop_loss_order(qty_for_sl, stop_price, user_id)
                     stop_loss_info = {
                         "order_id":   sl_order.get("orderId"),
                         "stop_price": stop_price,
@@ -472,7 +476,7 @@ def trading_manager_node(state: TradingState, override: dict | None = None) -> T
                 "risk_gate":      gate_summary,
             },
         }
-        save_trade(result)
+        save_trade(result, user_id)
         send_trade_notification(result)
         return result
 
@@ -493,6 +497,6 @@ def trading_manager_node(state: TradingState, override: dict | None = None) -> T
             "execution_status":  "error",
             "execution_details": err_details,
         }
-        save_trade(result)
+        save_trade(result, user_id)
         send_trade_notification(result)
         return result
