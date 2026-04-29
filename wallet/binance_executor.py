@@ -7,7 +7,7 @@ from functools import lru_cache
 import requests
 from dotenv import load_dotenv
 
-from config import TRADING_SYMBOL
+from config import TRADING_SYMBOL, MIN_NOTIONAL_USDT
 
 load_dotenv()
 
@@ -15,7 +15,7 @@ LIVE_BASE    = "https://api.binance.com"
 TESTNET_BASE = "https://testnet.binance.vision"
 SYMBOL       = TRADING_SYMBOL
 
-_MIN_NOTIONAL_USDT = 10.0   # Binance minimum order size
+_MIN_NOTIONAL_USDT = MIN_NOTIONAL_USDT   # Binance minimum order size
 
 # Cache lifetime for the credentials lookup (seconds). Short enough that a key
 # update via Settings → Binance API Keys is picked up quickly, long enough to
@@ -93,7 +93,7 @@ def get_balances() -> dict:
     """Fetch USDT and BTC balances from the configured Binance environment."""
     api_key, secret_key, base = _get_credentials()
 
-    params = {"timestamp": int(time.time() * 1000)}
+    params = {"timestamp": int(time.time() * 1000), "recvWindow": 5000}
     params["signature"] = _sign(params, secret_key)
 
     response = requests.get(
@@ -122,8 +122,9 @@ def list_open_orders() -> list[dict]:
     """Return all open orders for the configured symbol."""
     api_key, secret_key, base = _get_credentials()
     params = {
-        "symbol":    SYMBOL,
-        "timestamp": int(time.time() * 1000),
+        "symbol":     SYMBOL,
+        "timestamp":  int(time.time() * 1000),
+        "recvWindow": 5000,
     }
     params["signature"] = _sign(params, secret_key)
     response = requests.get(
@@ -140,9 +141,10 @@ def cancel_order(order_id: int) -> dict:
     """Cancel a specific open order by ID."""
     api_key, secret_key, base = _get_credentials()
     params = {
-        "symbol":    SYMBOL,
-        "orderId":   order_id,
-        "timestamp": int(time.time() * 1000),
+        "symbol":     SYMBOL,
+        "orderId":    order_id,
+        "timestamp":  int(time.time() * 1000),
+        "recvWindow": 5000,
     }
     params["signature"] = _sign(params, secret_key)
     response = requests.delete(
@@ -201,6 +203,7 @@ def place_stop_loss_order(btc_qty: float, stop_price: float) -> dict:
         "stopPrice":    round(stop_price, 2),
         "price":        limit_price,
         "timestamp":    int(time.time() * 1000),
+        "recvWindow":   5000,
     }
     params["signature"] = _sign(params, secret_key)
 
@@ -232,10 +235,11 @@ def place_market_order(side: str, amount: float) -> dict:
     api_key, secret_key, base = _get_credentials()
 
     params = {
-        "symbol":    SYMBOL,
-        "side":      side,
-        "type":      "MARKET",
-        "timestamp": int(time.time() * 1000),
+        "symbol":     SYMBOL,
+        "side":       side,
+        "type":       "MARKET",
+        "timestamp":  int(time.time() * 1000),
+        "recvWindow": 5000,
     }
 
     if side == "BUY":

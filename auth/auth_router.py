@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, EmailStr, Field
 
 from auth.security import (
-    hash_password, verify_password,
+    hash_password, verify_password, PasswordTooLong,
     create_access_token, ACCESS_TOKEN_EXPIRE_DAYS,
 )
 from auth.dependencies import CurrentUser
@@ -78,6 +78,8 @@ def register(req: RegisterRequest):
             hashed_password = hash_password(req.password),
             full_name       = req.full_name,
         )
+    except PasswordTooLong as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except sqlite3.IntegrityError:
         # Race condition: another request inserted between our check and insert.
         raise HTTPException(

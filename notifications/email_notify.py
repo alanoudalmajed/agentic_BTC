@@ -21,17 +21,18 @@ from datetime import datetime, timezone
 
 
 def _get_smtp_config() -> dict | None:
-    """Load SMTP config from env. Returns None if not configured."""
+    """Load SMTP config from env. Returns None if not fully configured."""
     user = os.getenv("SMTP_USER")
     password = os.getenv("SMTP_PASSWORD")
-    if not user or not password:
+    notify_to = os.getenv("NOTIFY_EMAIL")
+    if not user or not password or not notify_to:
         return None
     return {
         "host":     os.getenv("SMTP_HOST", "smtp.gmail.com"),
         "port":     int(os.getenv("SMTP_PORT", "587")),
         "user":     user,
         "password": password,
-        "to":       os.getenv("NOTIFY_EMAIL", "alanoud7m@gmail.com"),
+        "to":       notify_to,
     }
 
 

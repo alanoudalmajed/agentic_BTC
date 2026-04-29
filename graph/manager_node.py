@@ -21,24 +21,12 @@ from wallet.binance_executor import (
 from notifications.email_notify import send_trade_notification
 
 # ── Decision thresholds — single, symmetric "directional confidence" bar ─────
-#
-# The combined score is in [0, 1]: 0 = max bearish, 0.5 = neutral, 1 = max bullish.
-# Users reason about ONE intuitive number: "how confident is the system in the
-# chosen direction?" That maps to:
-#
-#     directional_confidence = |score − 0.5| × 2   ∈ [0, 1]
-#     → 70% confident bullish ⇔ score = 0.85
-#     → 70% confident bearish ⇔ score = 0.15
-#
-# So the legacy 0.70 / 0.30 cutoffs (which silently triggered at only 40%
-# directional confidence) become 0.85 / 0.15 — the same 70% bar applied
-# symmetrically. The UI shows one number ("Bullish 78% confident → BUY").
-# Default action threshold — Meta Agent calibrates this weekly and writes
-# `action_threshold` into state. Manager reads from state with this fallback.
-ACT_CONFIDENCE      = 0.70
-BUY_THRESHOLD       = 0.5 + ACT_CONFIDENCE / 2   # 0.85
-SELL_THRESHOLD      = 0.5 - ACT_CONFIDENCE / 2   # 0.15
-CONFLICT_THRESHOLD  = 0.70   # any agent bullish ≥ this AND another bearish ≥ this → HOLD
+# Configurable via env (see config.py). ACT_CONFIDENCE is the default action
+# threshold; the Meta Agent can override it per state via `action_threshold`.
+from config import ACT_CONFIDENCE, CONFLICT_THRESHOLD, MIN_ACTIVE_AGENTS
+
+BUY_THRESHOLD  = 0.5 + ACT_CONFIDENCE / 2   # e.g. 0.85
+SELL_THRESHOLD = 0.5 - ACT_CONFIDENCE / 2   # e.g. 0.15
 
 
 def _thresholds_from_state(state: TradingState) -> tuple[float, float, float]:
@@ -440,15 +428,21 @@ def trading_manager_node(state: TradingState, override: dict | None = None) -> T
                 qty_filled = sum(float(f.get("qty", 0)) for f in fills)
                 cost_total = sum(float(f.get("qty", 0)) * float(f.get("price", 0)) for f in fills)
                 avg_fill   = (cost_total / qty_filled) if qty_filled > 0 else 0.0
+                # When Binance pays the fee in BTC the wallet has slightly less
+                # than qty_filled — subtract it so the stop-loss never asks for
+                # more BTC than we actually own.
+                fee_btc    = sum(float(f.get("commission", 0))
+                                 for f in fills if f.get("commissionAsset") == "BTC")
+                qty_for_sl = max(0.0, qty_filled - fee_btc)
 
-                if qty_filled > 0 and avg_fill > 0:
+                if qty_for_sl > 0 and avg_fill > 0:
                     stop_price = round(avg_fill * (1 - STOP_LOSS_PCT), 2)
-                    sl_order   = place_stop_loss_order(qty_filled, stop_price)
+                    sl_order   = place_stop_loss_order(qty_for_sl, stop_price)
                     stop_loss_info = {
                         "order_id":   sl_order.get("orderId"),
                         "stop_price": stop_price,
                         "limit_price": round(stop_price * 0.998, 2),
-                        "qty":        qty_filled,
+                        "qty":        qty_for_sl,
                         "avg_fill":   round(avg_fill, 2),
                         "stop_pct":   STOP_LOSS_PCT,
                     }

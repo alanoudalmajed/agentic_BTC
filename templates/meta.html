@@ -282,35 +282,9 @@
     </div>
   </details>
 
-  <!-- Recent Decisions — admin-only, collapsed by default -->
-  <details class="admin-only bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border overflow-hidden group">
-    <summary class="px-5 py-3 flex items-center justify-between cursor-pointer hover:bg-surface dark:hover:bg-dk-bg select-none">
-      <div class="flex items-center gap-2">
-        <span class="material-symbols-outlined text-primary text-[18px]">history</span>
-        <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">Recent Decisions</h3>
-        <span class="text-xs text-ink-secondary" id="log-count">--</span>
-      </div>
-      <span class="material-symbols-outlined text-ink-secondary text-[18px] transition-transform group-open:rotate-180">expand_more</span>
-    </summary>
-    <div class="overflow-x-auto border-t border-border-default dark:border-dk-border">
-      <table class="w-full text-left">
-        <thead>
-          <tr class="text-[10px] font-bold text-ink-secondary uppercase tracking-wide bg-surface dark:bg-dk-bg">
-            <th class="px-4 py-3">Date</th>
-            <th class="px-4 py-3">Action</th>
-            <th class="px-4 py-3">Score</th>
-            <th class="px-4 py-3">Trust (M/N/E/O)</th>
-            <th class="px-4 py-3">P&amp;L</th>
-            <th class="px-4 py-3">Result</th>
-            <th class="px-4 py-3">Why</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-border-default dark:divide-dk-border text-xs" id="log-body">
-          <tr><td class="px-4 py-5 text-ink-tertiary" colspan="7">Loading...</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </details>
+  <!-- Recent Decisions table was removed — its admin columns (Score, per-agent
+       Trust, technical reason) are already shown inside the Past Trades modal
+       on /dashboard, so this was a duplicate. -->
 
 </div>
 
@@ -390,12 +364,12 @@ function renderWeights(weights, prevWeights, scores) {
           <span class="material-symbols-outlined text-[18px]">${a.icon}</span>
         </div>
 
-        <!-- Label + record + bar -->
+        <!-- Label + record + bar.  The agent's job description (a.desc) used
+             to sit beside the name and looked disconnected; it's now a small
+             subtitle directly under it for tighter visual grouping. -->
         <div class="min-w-0">
-          <div class="flex items-baseline justify-between gap-3 mb-1">
-            <p class="text-sm font-bold text-ink-primary dark:text-on-surface truncate">${a.label}</p>
-            <p class="text-[10px] text-ink-tertiary truncate hidden sm:block">${a.desc}</p>
-          </div>
+          <p class="text-sm font-bold text-ink-primary dark:text-on-surface truncate leading-tight">${a.label}</p>
+          <p class="text-[10px] text-ink-tertiary mb-1 truncate">${a.desc}</p>
           <p class="text-[11px] ${recordCls} font-semibold mb-1.5 truncate">${recordTxt}</p>
 
           <!-- Bar with equal-trust marker at 25% (30% of visible bar width) -->
@@ -443,38 +417,8 @@ function shortReason(reason, action) {
   return reason;   // fall back to the original technical text
 }
 
-function renderLogs(logs, total) {
-  $('log-count').textContent = total ? `${total} decision${total === 1 ? '' : 's'}` : 'No decisions yet';
-  const body = $('log-body');
-  if (!logs || !logs.length) {
-    body.innerHTML = `<tr><td class="px-4 py-10" colspan="7">
-      <div class="flex flex-col items-center text-center">
-        <span class="material-symbols-outlined text-3xl text-ink-tertiary mb-2">history</span>
-        <p class="text-sm font-bold text-ink-primary dark:text-on-surface mb-1">No decisions yet</p>
-        <p class="text-xs text-ink-secondary">Run your first analysis to start filling this in.</p>
-      </div>
-    </td></tr>`;
-    return;
-  }
-  body.innerHTML = logs.map(r => {
-    const pnl = parseFloat(r.pnl || 0);
-    const pc  = pnl > 0 ? 'text-tertiary' : pnl < 0 ? 'text-error' : 'text-ink-secondary';
-    const ac  = r.action === 'BUY' ? 'text-tertiary' : r.action === 'SELL' ? 'text-error' : 'text-warn';
-    const sc  = r.status === 'executed' ? 'text-tertiary' : 'text-ink-secondary';
-    const oW  = r.onchain_w || '--';
-    const friendlyStatus = STATUS_LABELS[r.status] || (r.status || '--');
-    const why = shortReason(r.reason, r.action);
-    return `<tr class="hover:bg-surface dark:hover:bg-dk-bg transition-colors">
-      <td class="px-4 py-3 text-ink-secondary font-mono">${r.date}</td>
-      <td class="px-4 py-3 font-bold ${ac}">${r.action || '--'}</td>
-      <td class="px-4 py-3 font-mono">${r.score ? Number(r.score * 100).toFixed(0) + '%' : '--'}</td>
-      <td class="px-4 py-3 font-mono text-ink-secondary">${r.market_w} / ${r.news_w} / ${r.economic_w} / ${oW}</td>
-      <td class="px-4 py-3 font-bold font-mono ${pc}">${pnl >= 0 ? '+' : ''}${fmt(pnl)}</td>
-      <td class="px-4 py-3 font-bold text-[11px] ${sc}">${friendlyStatus}</td>
-      <td class="px-4 py-3 text-ink-secondary max-w-xs truncate" title="${(r.reason || '').replace(/"/g, '&quot;')}">${why}</td>
-    </tr>`;
-  }).join('');
-}
+// renderLogs() removed — the Recent Decisions table it populated is gone
+// (the same data is shown in Past Trades modal on /dashboard).
 
 // Synced from /api/meta on load (default 1 — matches backend _MIN_TRADES_FOR_ADJUSTMENT).
 let MIN_TRADES_FOR_TUNING = 1;
@@ -679,10 +623,18 @@ function renderPositionSize(logs) {
 function renderEvolution(logs) {
   const rows = (logs || []).slice().reverse();   // chronological
   const dates = rows.map(r => r.date || '');
+  // API returns the weight columns as `<id>_w` (e.g. `market_w`), not
+  // `<id>_weight` — older code looked up the wrong key and silently produced
+  // an empty chart. Map the agent id to the correct field here.
+  const KEY_MAP = { market: 'market_w', news: 'news_w', economic: 'economic_w', onchain: 'onchain_w' };
   const series = AGENTS.map(a => {
+    const key = KEY_MAP[a.id] || (a.id + '_w');
     return rows.map(r => {
-      const w = (r[a.id + '_weight'] || '').toString().replace('%', '');
-      return w ? parseFloat(w) : null;
+      const raw = r[key];
+      if (raw == null || raw === '') return null;
+      const w = String(raw).replace('%', '').trim();
+      const n = parseFloat(w);
+      return isFinite(n) ? n : null;
     });
   });
 
@@ -858,7 +810,29 @@ async function loadMeta() {
       $('weight-reason').textContent =
         `Still gathering data — ${d.executed_trades} of ${MIN_TRADES_FOR_TUNING} trades so far. All AIs trusted equally until we have enough.`;
     } else {
-      $('weight-reason').textContent = d.changes ? d.changes.join(' · ') : 'No recent change.';
+      // Friendly one-liner instead of the raw "market: 25% → 35% +10% · …" dump
+      // that already duplicated the per-row deltas above.
+      const ups   = [];
+      const downs = [];
+      const labelOf = id => (AGENTS.find(a => a.id === id) || {}).label || id;
+      AGENTS.forEach(a => {
+        const cur = (d.weights || {})[a.id] || 0;
+        const old = (d.previous_weights || {})[a.id] || 0;
+        const diff = cur - old;
+        if (diff >  0.005) ups.push(labelOf(a.id));
+        if (diff < -0.005) downs.push(labelOf(a.id));
+      });
+      let line;
+      if (!ups.length && !downs.length) {
+        line = 'No trust changes since the last weekly tune.';
+      } else if (ups.length && downs.length) {
+        line = `Trust shifted toward ${ups.join(' & ')}, away from ${downs.join(' & ')}.`;
+      } else if (ups.length) {
+        line = `Trust shifted toward ${ups.join(' & ')}.`;
+      } else {
+        line = `Trust shifted away from ${downs.join(' & ')}.`;
+      }
+      $('weight-reason').textContent = line;
     }
   } catch (e) {
     $('meta-loading').style.display = 'none';

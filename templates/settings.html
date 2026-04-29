@@ -293,6 +293,10 @@
               class="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg flex items-center gap-2">
         <span class="material-symbols-outlined text-[16px]">save</span>Save
       </button>
+      <button id="risk-check-now" type="button"
+              class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-primary flex items-center gap-2">
+        <span class="material-symbols-outlined text-[16px]">bolt</span>Run safety check now
+      </button>
       <button id="risk-reset-peak" type="button"
               class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-primary flex items-center gap-2">
         <span class="material-symbols-outlined text-[16px]">restart_alt</span>Reset peak to current
@@ -304,6 +308,41 @@
     </div>
   </div>
 </section>
+
+<!-- Live-mode confirmation modal — replaces window.prompt() so the warning
+     can be styled, RTL-friendly, and the typed-LIVE gate is keyboard-accessible.
+     Promise-based: askForLiveConfirmation() resolves true only when the user
+     types LIVE (uppercase) and clicks Confirm. -->
+<div id="live-confirm-modal" class="hidden fixed inset-0 z-[80] flex items-center justify-center p-4 modal-backdrop">
+  <div class="bg-white dark:bg-dk-card rounded-xl border-2 border-error/60 max-w-md w-full shadow-2xl">
+    <div class="h-1.5 bg-error rounded-t-[10px]"></div>
+    <div class="px-5 py-4 border-b border-border-default dark:border-dk-border flex items-start gap-3">
+      <span class="material-symbols-outlined text-error text-[28px]">warning</span>
+      <div>
+        <h2 class="text-base font-bold text-ink-primary dark:text-on-surface">Switch to LIVE trading?</h2>
+        <p class="text-xs text-ink-secondary mt-0.5">This routes real Binance orders against real money. There is no undo.</p>
+      </div>
+    </div>
+    <div class="p-5 space-y-3 text-sm">
+      <div class="p-3 rounded-lg bg-error-bg dark:bg-[#1a0c0c] border border-error/40">
+        <p class="text-xs font-bold text-error mb-1">⚠ Real money will move</p>
+        <p class="text-[11px] text-ink-secondary mb-2">Type <strong class="font-mono">LIVE</strong> (uppercase) below to enable the Confirm button.</p>
+        <input id="live-confirm-input" type="text" placeholder="Type LIVE" autocomplete="off"
+               class="w-full font-mono text-sm tracking-widest"/>
+      </div>
+    </div>
+    <div class="px-5 py-4 border-t border-border-default dark:border-dk-border flex gap-2 justify-end">
+      <button id="live-confirm-cancel"
+              class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg">
+        Cancel
+      </button>
+      <button id="live-confirm-go" disabled
+              class="px-4 py-2 bg-error/40 text-white/70 font-bold text-xs rounded-lg cursor-not-allowed flex items-center gap-2">
+        <span class="material-symbols-outlined text-[16px]">check</span>Switch to Live
+      </button>
+    </div>
+  </div>
+</div>
 
 {% endblock %}
 
@@ -347,14 +386,51 @@ async function loadKeyState() {
 // backend. Returns true if the user confirmed correctly, false otherwise.
 // The backend ALSO enforces the same check, so this is just a UX layer —
 // don't rely on it for safety on its own.
-async function askForLiveConfirmation() {
-  const typed = window.prompt(
-    "⚠️  WARNING — switching to LIVE TRADING\n\n" +
-    "This will route real Binance orders against real money. There is no undo.\n\n" +
-    "If you're sure, type LIVE in capital letters and press OK.",
-    ""
-  );
-  return typed === 'LIVE';
+//
+// Now uses a styled modal (matches the Trade-page confirm dialog) instead of
+// the bare window.prompt(), which couldn't be styled, didn't render Arabic
+// well, and looked broken on macOS.
+function askForLiveConfirmation() {
+  return new Promise((resolve) => {
+    const modal  = $('live-confirm-modal');
+    const input  = $('live-confirm-input');
+    const goBtn  = $('live-confirm-go');
+    const cnclBtn = $('live-confirm-cancel');
+
+    function close(result) {
+      modal.classList.add('hidden');
+      input.value = '';
+      goBtn.disabled = true;
+      goBtn.className = 'px-4 py-2 bg-error/40 text-white/70 font-bold text-xs rounded-lg cursor-not-allowed flex items-center gap-2';
+      input.removeEventListener('input', onInput);
+      goBtn.removeEventListener('click', onGo);
+      cnclBtn.removeEventListener('click', onCancel);
+      modal.removeEventListener('click', onBackdrop);
+      document.removeEventListener('keydown', onKey);
+      resolve(result);
+    }
+    function onInput() {
+      const ok = input.value === 'LIVE';
+      goBtn.disabled = !ok;
+      goBtn.className = (ok
+        ? 'px-4 py-2 bg-error hover:opacity-90 text-white font-bold text-xs rounded-lg'
+        : 'px-4 py-2 bg-error/40 text-white/70 font-bold text-xs rounded-lg cursor-not-allowed'
+      ) + ' flex items-center gap-2';
+    }
+    function onGo()      { if (!goBtn.disabled) close(true); }
+    function onCancel()  { close(false); }
+    function onBackdrop(e) { if (e.target === modal) close(false); }
+    function onKey(e)    { if (e.key === 'Escape') close(false); }
+
+    input.addEventListener('input', onInput);
+    goBtn.addEventListener('click', onGo);
+    cnclBtn.addEventListener('click', onCancel);
+    modal.addEventListener('click', onBackdrop);
+    document.addEventListener('keydown', onKey);
+
+    modal.classList.remove('hidden');
+    setTimeout(() => input.focus(), 50);
+  });
 }
 
 $('binance-form').addEventListener('submit', async (e) => {
@@ -555,6 +631,34 @@ $('risk-reset-peak').addEventListener('click', () => {
 $('risk-unpause').addEventListener('click', () => {
   if (!confirm('Resume monitoring? The peak will stay where it is.')) return;
   saveRisk({ unpause: true });
+});
+
+// Manual safety check — runs `_risk_check_once()` now instead of waiting for
+// the hourly background sweep. Useful for verifying the Emergency Stop
+// actually fires when configured. The button is disabled while in flight to
+// prevent double-clicks slamming the BTC price endpoint.
+$('risk-check-now').addEventListener('click', async () => {
+  const btn = $('risk-check-now');
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="material-symbols-outlined text-[16px] animate-spin">progress_activity</span>Checking…';
+  try {
+    const r = await fetch('/api/settings/risk/check_now', {
+      method:  'POST',
+      headers: Auth.headers(),
+    }).then(r => r.json());
+    if (!r.ok) {
+      Toast.show(r.error || 'Safety check failed', 'warn');
+    } else {
+      Toast.show('Safety check ran. State refreshed below.', 'success');
+    }
+    loadRiskState();
+  } catch (e) {
+    Toast.show('Safety check failed: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = original;
+  }
 });
 
 // ── Trading Limits ────────────────────────────────────────────────────

@@ -692,6 +692,25 @@ async def settings_save_risk(payload: dict, user: CurrentUser):
     return {"ok": True}
 
 
+@app.post("/api/settings/risk/check_now")
+async def settings_risk_check_now(user: CurrentUser):
+    """Trigger an immediate stop-loss / drawdown check for the current user.
+    Lets users verify the safety net works without waiting for the hourly
+    background sweep. Errors propagate as a 200 with `error` so the UI can
+    show a useful message."""
+    from memory.trading_memory import get_risk_settings
+    s = get_risk_settings(user["id"])
+    if not s.get("enabled"):
+        return {"ok": False, "error": "Emergency stop is off — turn it on first."}
+    try:
+        _risk_check_once()
+        # Return the post-check state so the UI can refresh inline.
+        s2 = get_risk_settings(user["id"])
+        return {"ok": True, "state": s2}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
 # ── REST endpoints ────────────────────────────────────────────────────────────
 
 @app.get("/api/ticker")
@@ -1142,7 +1161,17 @@ async def meta():
                          else _DEFAULT_SELL_PCT_BASE),
         }
 
-        # Build log entries from history
+        # Build log entries from history. Weight columns moved from "25.0%"
+        # strings to floats; format here so the UI keeps showing percentages.
+        def _fmt_w(v):
+            if v in (None, ""):
+                return ""
+            try:
+                f = float(v)
+                return f"{(f if f <= 1 else f/100):.1%}"
+            except (TypeError, ValueError):
+                return str(v)
+
         logs = []
         for r in reversed(all_rows[-50:]):
             logs.append({
@@ -1150,10 +1179,10 @@ async def meta():
                 "action":     r.get("action", ""),
                 "status":     r.get("execution_status", ""),
                 "score":      r.get("combined_score", ""),
-                "market_w":   r.get("market_weight", ""),
-                "news_w":     r.get("news_weight", ""),
-                "economic_w": r.get("economic_weight", ""),
-                "onchain_w":  r.get("onchain_weight", ""),
+                "market_w":   _fmt_w(r.get("market_weight")),
+                "news_w":     _fmt_w(r.get("news_weight")),
+                "economic_w": _fmt_w(r.get("economic_weight")),
+                "onchain_w":  _fmt_w(r.get("onchain_weight")),
                 "reason":     r.get("action_reason", ""),
                 "pnl":        r.get("pnl_usdt", "0"),
                 "position_buy_pct":  r.get("position_buy_pct"),

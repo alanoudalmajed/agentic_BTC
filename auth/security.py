@@ -22,8 +22,8 @@ from jose import JWTError, jwt
 JWT_ALGORITHM            = "HS256"
 ACCESS_TOKEN_EXPIRE_DAYS = 7
 
-# bcrypt has a hard 72-byte input limit; passwords longer than this are truncated
-# silently before hashing (matches what most libraries do).
+# bcrypt has a hard 72-byte input limit; reject anything longer instead of
+# silently truncating, so two near-identical long passwords can't collide.
 _BCRYPT_MAX_BYTES = 72
 
 
@@ -51,23 +51,39 @@ def _fernet() -> Fernet:
     return Fernet(key.encode() if isinstance(key, str) else key)
 
 
+def validate_secrets_at_startup() -> None:
+    """Force secrets to be loaded once at boot so a missing key fails fast,
+    rather than at the first auth-protected request."""
+    _jwt_secret()
+    _fernet()
+
+
 # ── Password hashing ─────────────────────────────────────────────────────────
 
-def _truncate(password: str) -> bytes:
-    """bcrypt truncates input >72 bytes; do it explicitly to avoid surprises."""
-    return password.encode("utf-8")[:_BCRYPT_MAX_BYTES]
+class PasswordTooLong(ValueError):
+    """Raised when a password would exceed bcrypt's 72-byte limit."""
+
+
+def _to_bytes(password: str) -> bytes:
+    """Encode + length-check; reject (don't truncate) anything bcrypt can't fit."""
+    pw = password.encode("utf-8")
+    if len(pw) > _BCRYPT_MAX_BYTES:
+        raise PasswordTooLong(
+            f"Password is too long ({len(pw)} bytes); max {_BCRYPT_MAX_BYTES} bytes."
+        )
+    return pw
 
 
 def hash_password(plain_password: str) -> str:
     """Hash a plain-text password with bcrypt."""
     salt = bcrypt.gensalt()
-    return bcrypt.hashpw(_truncate(plain_password), salt).decode()
+    return bcrypt.hashpw(_to_bytes(plain_password), salt).decode()
 
 
 def verify_password(plain_password: str, hashed: str) -> bool:
     """Constant-time bcrypt verification."""
     try:
-        return bcrypt.checkpw(_truncate(plain_password), hashed.encode())
+        return bcrypt.checkpw(_to_bytes(plain_password), hashed.encode())
     except Exception:
         return False
 

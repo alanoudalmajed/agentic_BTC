@@ -16,34 +16,43 @@ import json
 from config import call_claude
 from graph.utils import parse_json_safely
 
+from config import WEIGHT_MIN as _WEIGHT_MIN, WEIGHT_MAX as _WEIGHT_MAX
+
 _AGENT_NAMES = ("market", "news", "economic", "onchain")
-_WEIGHT_MIN  = 0.10
-_WEIGHT_MAX  = 0.60   # 4 agents → no agent dominates above 60%
 _EQUAL       = 1 / 4
 
 
+def _parse_weight(v) -> float:
+    """Accept either the new REAL form (0.25) or the legacy "25.0%" string."""
+    if v is None or v == "":
+        return 0.0
+    if isinstance(v, (int, float)):
+        return float(v)
+    try:
+        s = str(v).strip().replace("%", "")
+        n = float(s)
+        # Legacy strings stored values like 25 (meaning 25%), not 0.25.
+        return n / 100 if n > 1.0 else n
+    except (ValueError, TypeError):
+        return 0.0
+
+
 def _get_previous_weights(rows: list[dict]) -> dict | None:
-    """
-    Load weights from the most recent row. Stored as `"25.0%"` strings —
-    parse and normalize. Older rows may have only 3 agents (onchain == 0);
-    we renormalize so legacy data still produces sane weights.
-    """
+    """Load weights from the most recent row. Renormalises so legacy 3-agent
+    rows (where onchain == 0) still produce sane weights."""
     for row in reversed(rows):
-        try:
-            mw = float((row.get("market_weight")   or "0").replace("%", "")) / 100
-            nw = float((row.get("news_weight")     or "0").replace("%", "")) / 100
-            ew = float((row.get("economic_weight") or "0").replace("%", "")) / 100
-            ow = float((row.get("onchain_weight")  or "0").replace("%", "")) / 100
-            total = mw + nw + ew + ow
-            if total > 0:
-                return {
-                    "market":   mw / total,
-                    "news":     nw / total,
-                    "economic": ew / total,
-                    "onchain":  ow / total,
-                }
-        except (ValueError, TypeError):
-            continue
+        mw = _parse_weight(row.get("market_weight"))
+        nw = _parse_weight(row.get("news_weight"))
+        ew = _parse_weight(row.get("economic_weight"))
+        ow = _parse_weight(row.get("onchain_weight"))
+        total = mw + nw + ew + ow
+        if total > 0:
+            return {
+                "market":   mw / total,
+                "news":     nw / total,
+                "economic": ew / total,
+                "onchain":  ow / total,
+            }
     return None
 
 

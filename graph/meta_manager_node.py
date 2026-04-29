@@ -37,8 +37,10 @@ __all__ = [
 
 # ── Constants ────────────────────────────────────────────────────────────────
 
-_LOOKBACK_DAYS             = 30
-_MIN_TRADES_FOR_ADJUSTMENT = 1
+from config import META_LOOKBACK_DAYS, META_MIN_TRADES_FOR_ADJUSTMENT
+
+_LOOKBACK_DAYS             = META_LOOKBACK_DAYS
+_MIN_TRADES_FOR_ADJUSTMENT = META_MIN_TRADES_FOR_ADJUSTMENT
 _EQUAL_WEIGHT              = 1 / 4
 _AGENT_NAMES               = ("market", "news", "economic", "onchain")
 _META_RUN_WEEKDAY          = 4   # Friday (Mon=0 ... Sun=6)

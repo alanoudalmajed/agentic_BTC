@@ -15,19 +15,17 @@ All limits live here so they are easy to tune in one place.
 
 from datetime import datetime, timezone
 from memory.trading_memory import load_history
+from config import (
+    DRAWDOWN_LIMIT_USDT,
+    DAILY_LOSS_LIMIT_USDT,
+    MAX_TRADES_PER_DAY,
+    LOSS_COOLDOWN_TRADES,
+    STOP_LOSS_PCT,
+)
 
-# ── Limits ────────────────────────────────────────────────────────────────────
-
-DRAWDOWN_LIMIT_USDT   = -300.0   # cumulative P&L floor — pause forever if breached
-DAILY_LOSS_LIMIT_USDT = -100.0   # max loss in a single UTC day
-MAX_TRADES_PER_DAY    = 1        # one executed BUY/SELL per day
-# NOTE: raising this above 1 also requires changing the DB schema —
-#       `trades.date` is a PRIMARY KEY, so multiple rows per day are
-#       not possible without making the key (date, operation_number).
-LOSS_COOLDOWN_TRADES  = 2        # consecutive losses needed to trigger cooldown
-COOLDOWN_BARS         = 1        # number of full days to skip after a cooldown trigger
-
-STOP_LOSS_PCT = 0.03   # exit a long position if price drops 3% below avg fill
+# Number of full days to skip after a cooldown trigger (kept here — not yet wired
+# to env config because it isn't actually used outside this module).
+COOLDOWN_BARS = 1
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────

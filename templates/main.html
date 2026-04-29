@@ -35,107 +35,8 @@
   </div>
 </div>
 
-<!-- ─── 2) HOW WE DECIDED — 4 Agents → Manager Agent → Meta Agent (feedback) ────── -->
-<section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6 mb-4">
-  <div class="flex items-center justify-between mb-5">
-    <div>
-      <h3 class="text-sm font-bold flex items-center gap-2">
-        <span class="material-symbols-outlined text-primary text-[18px]">account_tree</span>
-        How we made today's suggestion
-      </h3>
-      <p class="text-[11px] text-ink-secondary mt-0.5">Four Agents read the market → the Manager Agent picks the action → the Meta Agent re-tunes trust weights every Friday.</p>
-    </div>
-    <span class="text-[10px] text-ink-tertiary uppercase tracking-wide" id="flow-asof">--</span>
-  </div>
-
-  <!-- Tier 1: 4 agent cards -->
-  <p class="text-[9px] font-bold text-ink-secondary uppercase tracking-widest text-center mb-2">① Four Agents read the market</p>
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="flow-agents"></div>
-
-  <!-- Down arrows: 4 agents → Manager -->
-  <svg width="100%" height="36" class="mt-2" viewBox="0 0 400 36" preserveAspectRatio="none">
-    <line x1="50"  y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
-    <line x1="150" y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
-    <line x1="250" y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
-    <line x1="350" y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
-  </svg>
-
-  <!-- Tier 2: Manager Agent (decision maker — comes before the Meta Agent so the
-       active output is visible immediately; the Meta Agent below it is the
-       feedback loop that adjusts trust weights for next time). -->
-  <p class="text-[9px] font-bold text-ink-secondary uppercase tracking-widest text-center mb-2">② The Manager Agent combines the votes into one suggestion</p>
-  <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-xl p-3 sm:p-4 max-w-xl mx-auto">
-    <div class="flex items-center justify-center gap-2 mb-2">
-      <span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings:'FILL' 1">gavel</span>
-      <p class="text-xs font-bold text-ink-primary dark:text-on-surface uppercase tracking-wide">Manager Agent</p>
-    </div>
-    <p class="text-[10px] text-ink-secondary text-center mb-3">Takes each Agent's vote, multiplies by the trust weight the Meta Agent set, then chooses BUY, SELL, or HOLD.</p>
-    <div class="grid grid-cols-3 gap-2 text-center">
-      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border">
-        <p class="text-[9px] text-ink-tertiary uppercase tracking-wide">Action</p>
-        <p class="text-base font-black" id="flow-action">--</p>
-      </div>
-      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border">
-        <p class="text-[9px] text-ink-tertiary uppercase tracking-wide" id="flow-confidence-label">How sure</p>
-        <p class="text-base font-bold text-ink-primary dark:text-on-surface" id="flow-confidence">--</p>
-      </div>
-      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border">
-        <p class="text-[9px] text-ink-tertiary uppercase tracking-wide" id="flow-size-label">How much</p>
-        <p class="text-base font-bold text-ink-primary dark:text-on-surface" id="flow-size">--</p>
-      </div>
-    </div>
-  </div>
-
-  <!-- Down arrow: Manager → Meta Agent (feedback loop, dashed) -->
-  <svg width="100%" height="36" class="mt-2" viewBox="0 0 400 36" preserveAspectRatio="none">
-    <line x1="200" y1="2" x2="200" y2="30" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
-    <polygon points="195,28 200,36 205,28" fill="#F3BA2F"/>
-  </svg>
-
-  <!-- Tier 3: Meta Agent (sets per-agent trust weights from past performance). -->
-  <p class="text-[9px] font-bold text-ink-secondary uppercase tracking-widest text-center mb-2">③ The Meta Agent re-weights how much each Agent is trusted</p>
-  <div class="bg-primary-soft dark:bg-[#3a2c00]/30 border border-primary/30 rounded-xl p-4 sm:p-5 max-w-xl mx-auto">
-    <div class="flex items-center justify-center gap-2 mb-2">
-      <span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings:'FILL' 1">psychology</span>
-      <p class="text-xs font-bold text-on-primary dark:text-primary uppercase tracking-wide">Meta Agent</p>
-    </div>
-
-    <!-- Precise role description (replaces vague "Coach" wording) -->
-    <p class="text-[11px] text-ink-primary dark:text-on-surface text-center mb-3 leading-relaxed">
-      <span class="font-semibold">Role:</span> scores each of the 4 Agents on past accuracy and sets the trust weight the Manager will use next time.
-    </p>
-    <ul class="text-[10px] text-ink-secondary mb-3 space-y-1 max-w-md mx-auto">
-      <li class="flex gap-1.5"><span class="text-primary font-bold">1.</span><span>Reads the last <strong>30 days</strong> of executed trades.</span></li>
-      <li class="flex gap-1.5"><span class="text-primary font-bold">2.</span><span>Scores each Agent: <strong>+confidence</strong> if it called direction right & trade was profitable, <strong>−confidence</strong> if wrong.</span></li>
-      <li class="flex gap-1.5"><span class="text-primary font-bold">3.</span><span>Re-tunes weights every <strong>Friday</strong> (clamped 10%–60%, sums to 100%).</span></li>
-      <li class="flex gap-1.5"><span class="text-primary font-bold">4.</span><span><strong>Does NOT make trade decisions</strong> — only sets the trust weights below.</span></li>
-    </ul>
-
-    <p class="text-[9px] font-bold text-ink-secondary uppercase tracking-widest text-center mb-1.5">Current trust weights</p>
-    <div class="grid grid-cols-4 gap-2 text-center text-[10px]">
-      <div><p class="font-bold font-mono text-primary text-sm" id="flow-mw">--</p><p class="text-ink-secondary">Market</p></div>
-      <div><p class="font-bold font-mono text-primary text-sm" id="flow-nw">--</p><p class="text-ink-secondary">News</p></div>
-      <div><p class="font-bold font-mono text-primary text-sm" id="flow-ew">--</p><p class="text-ink-secondary">Economy</p></div>
-      <div><p class="font-bold font-mono text-primary text-sm" id="flow-ow">--</p><p class="text-ink-secondary">On-Chain</p></div>
-    </div>
-    <div class="mt-3 text-center">
-      <a href="/meta" class="text-[10px] text-primary font-semibold hover:underline">See full Meta Agent dashboard →</a>
-    </div>
-  </div>
-
-</section>
-
-<!-- ─── 3) WHAT EACH AI SAW ─────────────────────────────────────────── -->
-<section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6 mb-4">
-  <h3 class="text-sm font-bold mb-1 flex items-center gap-2">
-    <span class="material-symbols-outlined text-primary text-[18px]">insights</span>
-    What each AI saw today
-  </h3>
-  <p class="text-[11px] text-ink-secondary mb-4">Green = thinks BTC will go up. Red = thinks BTC will go down. Bar shows how strong its vote was.</p>
-  <div class="space-y-4" id="breakdown"></div>
-</section>
-
-<!-- ─── 4) FINAL SUGGESTION ─────────────────────────────────────────── -->
+<!-- ─── 2) TODAY'S SUGGESTION (hero — moved to the top so users see the
+     conclusion first; the supporting evidence and structure follow below). -->
 <section class="relative overflow-hidden rounded-xl border border-border-default dark:border-dk-border mb-4"
          id="hero-card">
   <!-- Status strip -->
@@ -184,6 +85,75 @@
       <p id="hero-reason" class="text-sm text-ink-secondary leading-relaxed mt-2 line-clamp-2" data-collapsed="true">--</p>
     </div>
   </div>
+</section>
+
+<!-- ─── 3) WHAT EACH AI SAW — supporting evidence right below the call. -->
+<section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6 mb-4">
+  <h3 class="text-sm font-bold mb-1 flex items-center gap-2">
+    <span class="material-symbols-outlined text-primary text-[18px]">insights</span>
+    What each AI saw today
+  </h3>
+  <p class="text-[11px] text-ink-secondary mb-4">Green = thinks BTC will go up. Red = thinks BTC will go down. Bar shows how strong its vote was.</p>
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" id="breakdown"></div>
+</section>
+
+<!-- ─── 4) HOW WE DECIDED — pipeline structure last; readers who want the
+     "how it works" diagram find it after seeing the call + evidence. -->
+<section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6 mb-4">
+  <div class="flex items-center justify-between mb-5">
+    <div>
+      <h3 class="text-sm font-bold flex items-center gap-2">
+        <span class="material-symbols-outlined text-primary text-[18px]">account_tree</span>
+        How we made today's suggestion
+      </h3>
+      <p class="text-[11px] text-ink-secondary mt-0.5">Four Agents read the market → the Manager Agent picks the action → the Meta Agent re-tunes trust weights every Friday.</p>
+    </div>
+    <span class="text-[10px] text-ink-tertiary uppercase tracking-wide" id="flow-asof">--</span>
+  </div>
+
+  <!-- Tier 1: 4 agent cards -->
+  <p class="text-[9px] font-bold text-ink-secondary uppercase tracking-widest text-center mb-2">① Four Agents read the market</p>
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="flow-agents"></div>
+
+  <!-- Down arrows: 4 agents → Manager -->
+  <svg width="100%" height="36" class="mt-2" viewBox="0 0 400 36" preserveAspectRatio="none">
+    <line x1="50"  y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <line x1="150" y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <line x1="250" y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <line x1="350" y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+  </svg>
+
+  <!-- Tier 2: Manager Agent -->
+  <p class="text-[9px] font-bold text-ink-secondary uppercase tracking-widest text-center mb-2">② The Manager Agent combines the votes into one suggestion</p>
+  <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-xl p-3 sm:p-4 max-w-xl mx-auto">
+    <div class="flex items-center justify-center gap-2 mb-2">
+      <span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings:'FILL' 1">gavel</span>
+      <p class="text-xs font-bold text-ink-primary dark:text-on-surface uppercase tracking-wide">Manager Agent</p>
+    </div>
+    <p class="text-[10px] text-ink-secondary text-center mb-3">Takes each Agent's vote, multiplies by the trust weight the Meta Agent set, then chooses BUY, SELL, or HOLD.</p>
+    <div class="grid grid-cols-3 gap-2 text-center">
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border">
+        <p class="text-[9px] text-ink-tertiary uppercase tracking-wide">Action</p>
+        <p class="text-base font-black" id="flow-action">--</p>
+      </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border">
+        <p class="text-[9px] text-ink-tertiary uppercase tracking-wide" id="flow-confidence-label">How sure</p>
+        <p class="text-base font-bold text-ink-primary dark:text-on-surface" id="flow-confidence">--</p>
+      </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border">
+        <p class="text-[9px] text-ink-tertiary uppercase tracking-wide" id="flow-size-label">How much</p>
+        <p class="text-base font-bold text-ink-primary dark:text-on-surface" id="flow-size">--</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tier 3 (Meta Agent breakdown + current trust weights) lives on /meta now.
+       Overview keeps a one-line teaser instead of duplicating the panel. -->
+  <p class="text-[10px] text-ink-secondary text-center mt-4">
+    Trust weights are re-tuned every Friday by the Meta Agent.
+    <a href="/meta" class="text-primary font-semibold hover:underline">See current trust weights and history →</a>
+  </p>
+
 </section>
 
 
@@ -312,6 +282,18 @@ async function fetchHistory() {
     const rows = d.rows || [];
 
     if (!rows.length) {
+      // First visit with no history — auto-bounce to /execute (which auto-runs
+      // the analysis pipeline) so the dashboard never lands on a dead "NO DATA"
+      // screen. Gated by sessionStorage so we don't loop the user if they
+      // come back after an analysis run.
+      if (!sessionStorage.getItem('mb_main_autorun_done')) {
+        sessionStorage.setItem('mb_main_autorun_done', '1');
+        $('hero-action').textContent = 'STARTING…';
+        $('hero-action').className   = 'text-5xl font-black tracking-tight text-primary leading-none mb-3';
+        $('hero-reason').textContent = 'No trades yet — running your first analysis…';
+        setTimeout(() => { window.location.href = '/execute'; }, 600);
+        return;
+      }
       $('hero-action').textContent = 'NO DATA';
       $('hero-action').className   = 'text-7xl font-black tracking-tight text-ink-tertiary leading-none mb-3';
       $('hero-confidence').textContent = '--';
@@ -360,15 +342,12 @@ async function fetchHistory() {
       }
     });
 
-    // Meta Agent — trust weights row.
-    // Pull from /api/meta (latest meta_run in DB) instead of last trade row,
-    // because the trade row's weights are frozen at decision time and the
-    // Meta Agent can re-tune between trades. fetchMetaWeights() (below) overrides
-    // these on success — we leave last-row values as a fallback for offline.
-    $('flow-mw').textContent = last.market_weight   || '--';
-    $('flow-nw').textContent = last.news_weight     || '--';
-    $('flow-ew').textContent = last.economic_weight || '--';
-    $('flow-ow').textContent = last.onchain_weight  || '--';
+    // Meta Agent — trust-weights teaser was moved to /meta. We keep the
+    // null-guarded write below in case the IDs are restored later.
+    if ($('flow-mw')) $('flow-mw').textContent = last.market_weight   || '--';
+    if ($('flow-nw')) $('flow-nw').textContent = last.news_weight     || '--';
+    if ($('flow-ew')) $('flow-ew').textContent = last.economic_weight || '--';
+    if ($('flow-ow')) $('flow-ow').textContent = last.onchain_weight  || '--';
 
     $('flow-asof').textContent = last.date;
 
@@ -428,23 +407,20 @@ async function fetchHistory() {
       const valCls = impact > 0 ? 'text-tertiary' : impact < 0 ? 'text-error' : 'text-ink-secondary';
 
       return `
-        <div>
-          <div class="flex items-center justify-between text-xs mb-1.5">
-            <div class="flex items-center gap-2">
-              <span class="material-symbols-outlined text-primary text-[16px]">${a.icon}</span>
-              <span class="font-semibold">${a.label}</span>
-              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${sigCls}">${sigLabel(sig)}</span>
-            </div>
-            <!-- Raw "impact" number is admin-only — confuses non-technical users -->
-            <span class="admin-only font-mono font-bold ${valCls}">${impact > 0 ? '+' : ''}${impact.toFixed(2)}</span>
+        <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-lg p-3">
+          <div class="flex items-center gap-2 mb-2">
+            <span class="material-symbols-outlined text-primary text-[16px]">${a.icon}</span>
+            <span class="font-semibold text-xs truncate">${a.label}</span>
           </div>
-          <div class="flex items-center gap-2 text-[11px] text-ink-secondary mb-1">
-            <span>How sure: <strong class="font-mono text-ink-primary dark:text-on-surface">${Math.round(conf * 100)}%</strong></span>
-            <!-- Trust % is meaningful for admins; users see only the bar length -->
-            <span class="admin-only">·</span>
-            <span class="admin-only">Trust: <strong class="font-mono text-ink-primary dark:text-on-surface">${Math.round(w * 100)}%</strong></span>
+          <div class="flex items-center justify-between mb-2">
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${sigCls}">${sigLabel(sig)}</span>
+            <span class="admin-only font-mono font-bold text-[11px] ${valCls}">${impact > 0 ? '+' : ''}${impact.toFixed(2)}</span>
           </div>
-          <div class="h-1.5 bg-surface dark:bg-dk-bg rounded-full overflow-hidden">
+          <div class="text-[11px] text-ink-secondary mb-1.5">
+            How sure: <strong class="font-mono text-ink-primary dark:text-on-surface">${Math.round(conf * 100)}%</strong>
+            <span class="admin-only"> · Trust: <strong class="font-mono text-ink-primary dark:text-on-surface">${Math.round(w * 100)}%</strong></span>
+          </div>
+          <div class="h-1.5 bg-white dark:bg-dk-card rounded-full overflow-hidden border border-border-default dark:border-dk-border">
             <div class="h-full ${barCls} transition-all duration-700"
                  style="width: ${Math.min(Math.abs(impact) * 200, 100)}%"></div>
           </div>
