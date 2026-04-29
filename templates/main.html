@@ -3,35 +3,28 @@
 
 {% block content %}
 
-<!-- ─── 1) QUICK STATS ──────────────────────────────────────────────── -->
-<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+<!-- ─── 1) QUICK STATS — Portfolio + Profit only. The full breakdown
+     (Win Rate, BTC holdings, Best/Worst, etc.) lives on /dashboard so
+     Overview stays a quick "where you stand right now" snapshot. -->
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
   <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
-    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Portfolio Value<span class="help-icon" data-tip="Your total balance right now (USDT cash + BTC value at current price).">?</span></p>
-    <p class="text-xl font-bold text-ink-primary dark:text-on-surface" id="stat-portfolio">
-      <span class="skeleton inline-block h-6 w-28"></span>
+    <div class="flex items-baseline justify-between gap-2 mb-1">
+      <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Portfolio Value<span class="help-icon" data-tip="Your total balance right now (USDT cash + BTC value at current price).">?</span></p>
+      <a href="/dashboard" class="text-[10px] text-primary font-semibold hover:underline">Full breakdown →</a>
+    </div>
+    <p class="text-2xl font-bold text-ink-primary dark:text-on-surface" id="stat-portfolio">
+      <span class="skeleton inline-block h-7 w-32"></span>
     </p>
     <p class="text-[10px] text-ink-tertiary mt-1" id="stat-portfolio-detail">USDT cash + BTC</p>
   </div>
   <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
-    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">BTC Holdings<span class="help-icon" data-tip="The USD value of the BTC you currently hold. Live BTC price is shown in the top-right header.">?</span></p>
-    <p class="text-xl font-bold text-ink-primary dark:text-on-surface" id="stat-btc-usd">
-      <span class="skeleton inline-block h-6 w-24"></span>
+    <div class="flex items-baseline justify-between gap-2 mb-1">
+      <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Total Profit<span class="help-icon" data-tip="Live portfolio − starting capital. Includes UNREALIZED gains/losses on BTC you currently hold.">?</span></p>
+      <span class="text-[10px] text-ink-tertiary" id="stat-roi">-- return</span>
+    </div>
+    <p class="text-2xl font-bold" id="stat-total-profit">
+      <span class="skeleton inline-block h-7 w-24"></span>
     </p>
-    <p class="text-[10px] text-ink-tertiary mt-1" id="stat-btc-amount">-- BTC</p>
-  </div>
-  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
-    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Total Profit<span class="help-icon" data-tip="Live portfolio − starting capital. Includes UNREALIZED gains/losses on BTC you currently hold.">?</span></p>
-    <p class="text-xl font-bold" id="stat-total-profit">
-      <span class="skeleton inline-block h-6 w-20"></span>
-    </p>
-    <p class="text-[10px] text-ink-tertiary mt-1" id="stat-roi">-- return</p>
-  </div>
-  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
-    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Profitable Trades<span class="help-icon" data-tip="Share of executed trades currently profitable. Open BUY positions are measured at current BTC price (mark-to-market) — not realized until you SELL.">?</span></p>
-    <p class="text-xl font-bold text-tertiary" id="stat-winrate">
-      <span class="skeleton inline-block h-6 w-14"></span>
-    </p>
-    <p class="text-[10px] text-ink-tertiary mt-1" id="stat-trades">-- trades</p>
   </div>
 </div>
 
@@ -221,21 +214,29 @@ $('reason-toggle').addEventListener('click', () => {
 });
 
 // ── Wallet ──────────────────────────────────────────────────────────────
+// Helper: only set text/innerHTML if the element exists. Overview now ships
+// just 2 stat cards (Portfolio + Profit); BTC Holdings & Win Rate moved to
+// /dashboard. Guarding lets us share this code with other pages later.
+function _setText(id, txt) { const el = $(id); if (el) el.textContent = txt; }
+function _setHTML(id, html) { const el = $(id); if (el) el.innerHTML  = html; }
+
 function _showWalletError(msg) {
-  $('stat-portfolio').innerHTML       = '<span class="text-error text-base">⚠</span>';
-  $('stat-portfolio-detail').innerHTML =
-    `<span class="text-error">${msg}</span> · <a href="/settings" class="text-primary font-semibold hover:underline">Check keys →</a>`;
-  $('stat-btc-usd').innerHTML         = '<span class="text-error text-base">⚠</span>';
-  $('stat-btc-amount').textContent    = '—';
+  _setHTML('stat-portfolio',
+    '<span class="text-error text-base">⚠</span>');
+  _setHTML('stat-portfolio-detail',
+    `<span class="text-error">${msg}</span> · <a href="/settings" class="text-primary font-semibold hover:underline">Check keys →</a>`);
+  _setHTML('stat-btc-usd', '<span class="text-error text-base">⚠</span>');
+  _setText('stat-btc-amount', '—');
 }
 
 function _renderLiveProfit(portfolio) {
   if (window._initialCapital == null || portfolio == null) return;
   const profit = portfolio - window._initialCapital;
   const roi    = window._initialCapital > 0 ? (profit / window._initialCapital) * 100 : 0;
-  $('stat-total-profit').textContent = (profit >= 0 ? '+$' : '-$') + fmt(Math.abs(profit));
-  $('stat-total-profit').className   = 'text-xl font-bold ' + (profit >= 0 ? 'text-tertiary' : 'text-error');
-  $('stat-roi').textContent          = (roi >= 0 ? '+' : '') + roi.toFixed(2) + '% ROI';
+  _setText('stat-total-profit', (profit >= 0 ? '+$' : '-$') + fmt(Math.abs(profit)));
+  const tp = $('stat-total-profit');
+  if (tp) tp.className = 'text-2xl font-bold ' + (profit >= 0 ? 'text-tertiary' : 'text-error');
+  _setText('stat-roi', (roi >= 0 ? '+' : '') + roi.toFixed(2) + '% ROI');
 }
 
 async function fetchWallet() {
@@ -253,11 +254,14 @@ async function fetchWallet() {
     const btcPrice = Number(d.btc_price || 0);
     const btcUsd   = btcQty * btcPrice;
 
-    $('stat-portfolio').textContent       = '$' + fmt(d.portfolio);
-    $('stat-portfolio-detail').textContent = '$' + fmt(d.usdt) + ' cash + ' + btcQty.toFixed(6) + ' BTC';
+    _setText('stat-portfolio', '$' + fmt(d.portfolio));
+    _setText('stat-portfolio-detail',
+             '$' + fmt(d.usdt) + ' cash + ' + btcQty.toFixed(6) + ' BTC');
 
-    $('stat-btc-usd').textContent     = '$' + fmt(btcUsd);
-    $('stat-btc-amount').textContent  = btcQty.toFixed(6) + ' BTC';
+    // BTC-only cards were removed from Overview; null-guarded writes keep
+    // this function safe to call from /dashboard later.
+    _setText('stat-btc-usd',    '$' + fmt(btcUsd));
+    _setText('stat-btc-amount', btcQty.toFixed(6) + ' BTC');
 
     window._livePortfolio = d.portfolio;
     _renderLiveProfit(d.portfolio);
@@ -301,7 +305,7 @@ async function fetchHistory() {
       $('hero-meta').textContent       = 'Run your first analysis to populate this dashboard.';
       $('hero-reason').textContent     = 'No trade history yet. Click "Run Analysis" to start.';
       $('breakdown').innerHTML = '<p class="text-xs text-ink-secondary text-center py-4">No signals yet.</p>';
-      ['stat-total-profit','stat-winrate','stat-roi','stat-trades'].forEach(id => $(id).textContent = '--');
+      ['stat-total-profit','stat-winrate','stat-roi','stat-trades'].forEach(id => { const el = $(id); if (el) el.textContent = '--'; });
       return;
     }
 
@@ -440,12 +444,16 @@ async function fetchHistory() {
       $('stat-roi').textContent = (roi >= 0 ? '+' : '') + roi.toFixed(2) + '% ROI';
     }
 
+    // Win-rate cards were moved to /dashboard. Compute the values defensively
+    // so other stats that depend on `executed` keep working, and use the
+    // null-guard helpers in case the IDs come back later.
     const executed = rows.filter(r => r.execution_status === 'executed' && (r.action === 'BUY' || r.action === 'SELL'));
     const wins     = executed.filter(r => parseFloat(r.pnl_usdt || 0) > 0);
     const wr       = executed.length ? Math.round(wins.length / executed.length * 100) : 0;
-    $('stat-winrate').textContent = wr + '%';
-    $('stat-winrate').className   = 'text-xl font-bold ' + (wr >= 50 ? 'text-tertiary' : 'text-error');
-    $('stat-trades').textContent  = `${executed.length} executed · ${rows.length} total`;
+    _setText('stat-winrate', wr + '%');
+    const wrEl = $('stat-winrate');
+    if (wrEl) wrEl.className = 'text-xl font-bold ' + (wr >= 50 ? 'text-tertiary' : 'text-error');
+    _setText('stat-trades', `${executed.length} executed · ${rows.length} total`);
 
     // System status — friendly status text
     const statusFriendly = {

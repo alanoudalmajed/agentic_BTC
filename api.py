@@ -12,10 +12,11 @@ from pathlib import Path
 import httpx
 import schedule
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Body, HTTPException
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, Field
 
 load_dotenv()
 
@@ -23,8 +24,16 @@ app = FastAPI(title="BTC Trading Terminal")
 
 # Mount auth endpoints (/auth/register, /auth/login, /auth/me, /auth/logout)
 from auth.auth_router import router as auth_router
-from auth.dependencies import CurrentUser
+from auth.dependencies import CurrentUser, AdminUser
+from auth.security import validate_secrets_at_startup
 app.include_router(auth_router)
+
+
+@app.on_event("startup")
+def _validate_secrets() -> None:
+    """Fail fast at boot if JWT_SECRET / ENCRYPTION_KEY are missing or invalid,
+    rather than at the first auth-protected request."""
+    validate_secrets_at_startup()
 
 _BASE      = Path(__file__).parent
 _STATIC    = _BASE / "static"
@@ -104,6 +113,41 @@ def _evict_stale_analyses() -> None:
 
 _RATE_LIMIT_RUNS            = 5     # max analyses per window
 _RATE_LIMIT_WINDOW_SECONDS  = 60    # rolling window length
+
+# ── SSE one-time tickets ────────────────────────────────────────────────────
+# EventSource cannot send custom headers, so /api/run used to accept the JWT in
+# `?token=...` — which leaks it into access logs and browser history. Instead,
+# the frontend POSTs to /api/sse_ticket with its bearer token to mint a short-
+# lived (<= 60s) random ticket, then opens /api/run?ticket=<ticket>. Tickets are
+# single-use and bound to one user_id.
+_SSE_TICKET_TTL_SECONDS = 60
+_sse_tickets: dict[str, dict] = {}     # {ticket: {"user_id": int, "exp": float}}
+_sse_tickets_lock = threading.Lock()
+
+
+def _mint_sse_ticket(user_id: int) -> str:
+    import secrets, time
+    ticket = secrets.token_urlsafe(32)
+    with _sse_tickets_lock:
+        _sse_tickets[ticket] = {"user_id": user_id, "exp": time.time() + _SSE_TICKET_TTL_SECONDS}
+        # Opportunistically prune expired tickets so this dict can't grow forever.
+        now = time.time()
+        for t in [k for k, v in _sse_tickets.items() if v["exp"] < now]:
+            _sse_tickets.pop(t, None)
+    return ticket
+
+
+def _redeem_sse_ticket(ticket: str) -> int | None:
+    """Return the user_id the ticket was minted for, or None if invalid/expired.
+    Tickets are single-use — successful redemption removes them."""
+    import time
+    if not ticket:
+        return None
+    with _sse_tickets_lock:
+        entry = _sse_tickets.pop(ticket, None)
+    if not entry or entry["exp"] < time.time():
+        return None
+    return entry["user_id"]
 
 # {user_id: [timestamp_float, ...]} — append-only within the window, pruned on read
 _run_history: dict[int, list[float]] = {}
@@ -535,7 +579,7 @@ async def settings_delete_binance(user: CurrentUser):
 
 
 @app.get("/api/system/mode")
-async def system_mode():
+async def system_mode(user: CurrentUser):
     """
     Tell the frontend whether trading is currently routed to Binance TESTNET or LIVE,
     plus whether keys come from the DB (saved by the user) or from .env fallback.
@@ -714,7 +758,7 @@ async def settings_risk_check_now(user: CurrentUser):
 # ── REST endpoints ────────────────────────────────────────────────────────────
 
 @app.get("/api/ticker")
-async def ticker():
+async def ticker(user: CurrentUser):
     try:
         async with httpx.AsyncClient() as client:
             r = await client.get("https://api.binance.com/api/v3/ticker/24hr",
@@ -733,7 +777,7 @@ async def ticker():
 
 
 @app.get("/api/wallet")
-async def wallet():
+async def wallet(user: CurrentUser):
     try:
         from wallet.binance_executor import get_balances
         bal = get_balances()
@@ -753,7 +797,7 @@ async def wallet():
 
 
 @app.get("/api/history")
-async def history():
+async def history(user: CurrentUser):
     try:
         from memory.trading_memory import load_history
         return {"rows": load_history()}
@@ -762,7 +806,7 @@ async def history():
 
 
 @app.get("/api/snapshot")
-async def snapshot():
+async def snapshot(user: CurrentUser):
     """Single-shot dashboard snapshot.
 
     Aggregates wallet + last trade row + active meta-run weights + scheduler
@@ -872,7 +916,7 @@ async def snapshot():
 
 
 @app.get("/api/btc_chart")
-async def btc_chart():
+async def btc_chart(user: CurrentUser):
     """
     Return last 90 days of BTC OHLCV + indicators from the same Binance source
     used by the market agent. Also returns trade history dates for BUY/SELL markers.
@@ -904,7 +948,7 @@ async def btc_chart():
 
 
 @app.get("/api/backtest")
-async def backtest(days: int = 90):
+async def backtest(user: CurrentUser, days: int = 90):
     """Run backtest on last N days using market indicators only."""
     try:
         from backtest import run_backtest
@@ -916,7 +960,7 @@ async def backtest(days: int = 90):
 # ── Data preview endpoints (real agent inputs) ──────────────────────────────
 
 @app.get("/api/preview/market")
-def preview_market():
+def preview_market(user: CurrentUser):
     """Return the exact market summary the Market Agent receives."""
     try:
         from data.market import fetch_market_window
@@ -928,7 +972,7 @@ def preview_market():
 
 
 @app.get("/api/preview/news")
-def preview_news():
+def preview_news(user: CurrentUser):
     """Return the news articles the News Agent will analyze."""
     try:
         from data.news import fetch_btc_news
@@ -939,7 +983,7 @@ def preview_news():
 
 
 @app.get("/api/preview/economic")
-def preview_economic():
+def preview_economic(user: CurrentUser):
     """Return the macro indicators the Economic Agent receives."""
     try:
         from data.economic import fetch_macro_indicators
@@ -949,7 +993,7 @@ def preview_economic():
 
 
 @app.get("/api/preview/onchain")
-def preview_onchain():
+def preview_onchain(user: CurrentUser):
     """Return the on-chain + derivatives indicators the OnChain Agent receives."""
     try:
         from data.onchain import fetch_onchain_indicators
@@ -998,19 +1042,40 @@ def _check_trading_limits(user: dict) -> str | None:
     return None
 
 
+class ConfirmTradeIn(BaseModel):
+    """Body schema for /api/confirm_trade."""
+    action_override: str | None         = Field(default=None, pattern=r"^(BUY|SELL)$")
+    position_pct:    float | None       = Field(default=None, ge=1.0, le=100.0)
+    confirm_live:    str | None         = Field(default=None, max_length=8)
+    model_config = {"extra": "forbid"}
+
+
 @app.post("/api/confirm_trade")
-def confirm_trade(
-    user: CurrentUser,
-    action_override: str | None = None,
-    position_pct: float | None = None,
-):
+def confirm_trade(user: CurrentUser, body: ConfirmTradeIn = Body(default_factory=ConfirmTradeIn)):
     """
     Execute a trade using the latest analysis state.
 
-    Optional overrides (for manual control):
-      action_override  – "BUY" or "SELL" (ignore the system recommendation)
+    Body fields (all optional):
+      action_override  – "BUY" or "SELL" (override the system recommendation)
       position_pct     – 1-100, percentage of available balance to use
+      confirm_live     – must equal "LIVE" (uppercase) when Binance is in live mode
     """
+    action_override = body.action_override
+    position_pct    = body.position_pct
+    confirm_live    = body.confirm_live or ""
+
+    # Server-side live-mode gate: refuse the trade unless the caller typed LIVE.
+    try:
+        from wallet.binance_executor import _get_credentials, LIVE_BASE
+        _, _, base = _get_credentials()
+        is_live = (base == LIVE_BASE)
+    except Exception:
+        is_live = False
+    if is_live and confirm_live != "LIVE":
+        return {
+            "error": "Live trading requires confirm_live: \"LIVE\" in the request body.",
+            "needs_live_confirmation": True,
+        }
     # Pop THIS user's stashed analysis. If it's missing or expired, the user
     # has to run /api/run again — this prevents replaying or confirming
     # someone else's analysis.
@@ -1028,10 +1093,11 @@ def confirm_trade(
         from graph.manager_node import trading_manager_node
 
         override = None
-        if action_override and action_override in ("BUY", "SELL"):
+        if action_override:
+            # position_pct comes in as 1..100; manager wants 0..1.
             override = {
-                "action": action_override,
-                "position_pct": max(1, min(100, position_pct or 10)) / 100,
+                "action":       action_override,
+                "position_pct": (position_pct or 10) / 100,
             }
 
         state = trading_manager_node(analysis_state, override=override)
@@ -1055,7 +1121,7 @@ def confirm_trade(
 # ── Meta-Manager endpoint ────────────────────────────────────────────────────
 
 @app.get("/api/meta")
-async def meta():
+async def meta(user: CurrentUser):
     """Return full meta-manager state: current weights, scores, history.
 
     Note on position sizing: this used to be derived by the Meta-Manager,
@@ -1234,7 +1300,7 @@ async def meta():
 
 
 @app.get("/api/meta/latest_run")
-async def meta_latest_run():
+async def meta_latest_run(user: CurrentUser):
     """Return the most recent Meta-Manager run (pending or applied)."""
     try:
         from memory.trading_memory import load_latest_meta_run
@@ -1245,7 +1311,7 @@ async def meta_latest_run():
 
 
 @app.get("/api/meta/reviews")
-async def meta_reviews():
+async def meta_reviews(user: CurrentUser):
     """Return all periodic meta reviews + next-review countdown.
 
     Reviews now run on Fridays (matching the Meta-Manager schedule) — so the
@@ -1285,7 +1351,7 @@ async def meta_page(request: Request):
 # ── Scheduler endpoints ──────────────────────────────────────────────────────
 
 @app.get("/api/scheduler/status")
-async def scheduler_status():
+async def scheduler_status(user: CurrentUser):
     next_run = schedule.next_run()
     return {
         "active":   _scheduler_state["active"],
@@ -1295,7 +1361,7 @@ async def scheduler_status():
 
 
 @app.post("/api/scheduler/start")
-async def scheduler_start(time_et: str = "00:00"):
+async def scheduler_start(user: AdminUser, time_et: str = "00:00"):
     if _scheduler_state["active"]:
         _stop_scheduler()
     _start_scheduler(time_et)
@@ -1308,22 +1374,30 @@ async def scheduler_start(time_et: str = "00:00"):
 
 
 @app.post("/api/scheduler/stop")
-async def scheduler_stop():
+async def scheduler_stop(user: AdminUser):
     _stop_scheduler()
     return {"status": "stopped"}
 
 
 # ── SSE: run all agents and stream events ─────────────────────────────────────
 
+@app.post("/api/sse_ticket")
+def sse_ticket(user: CurrentUser):
+    """Mint a short-lived single-use ticket the frontend can pass to
+    `/api/run?ticket=...` (EventSource can't carry an Authorization header)."""
+    return {"ticket": _mint_sse_ticket(user["id"]), "expires_in": _SSE_TICKET_TTL_SECONDS}
+
+
 @app.get("/api/run")
-def run_agents(mode: str = "full", token: str | None = None):
+def run_agents(mode: str = "full", ticket: str | None = None):
     """
     Server-Sent Events stream.
 
-    Auth: EventSource cannot send custom headers, so this endpoint accepts a
-    JWT via the `?token=` query param as a fallback to the usual Authorization
-    header. We resolve the user up-front and stash the analysis per user_id —
-    so two people running /api/run at once never overwrite each other.
+    Auth: EventSource cannot send custom headers, so this endpoint takes a
+    one-time short-lived `?ticket=` minted by POST /api/sse_ticket. The JWT
+    never appears in URLs / access logs. We resolve the user up-front and
+    stash the analysis per user_id — two people running /api/run at once
+    never overwrite each other.
 
     mode="full"    → run agents + manager (default)
     mode="analyze" → run agents only, store state for /api/confirm_trade
@@ -1341,21 +1415,12 @@ def run_agents(mode: str = "full", token: str | None = None):
       { type: "manager_error",      error }
       { type: "complete" }
     """
-    # Resolve the caller. We accept either a Bearer header or ?token=...
-    from auth.security import decode_access_token
+    # Resolve the caller via the one-time ticket minted by /api/sse_ticket.
     from memory.trading_memory import get_user_by_id
 
-    user = None
-    if token:
-        payload = decode_access_token(token)
-        if payload:
-            try:
-                user = get_user_by_id(int(payload.get("sub", 0)))
-            except (TypeError, ValueError):
-                user = None
+    user_id = _redeem_sse_ticket(ticket) if ticket else None
+    user = get_user_by_id(user_id) if user_id else None
     if not user:
-        # Fall through to a 401 response (cannot raise inside the generator,
-        # so we yield a single error event and close).
         def _denied():
             yield _sse({"type": "auth_error",
                         "error": "Sign in to run an analysis."})

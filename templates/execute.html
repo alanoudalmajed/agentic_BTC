@@ -924,27 +924,30 @@ function startAnalysis() {
   // We don't await this — the SSE stream below proceeds independently.
   fetchAgentInputs();
 
-  // EventSource doesn't support headers; pass token as query param
-  const token = Auth.token();
-  const qs = token ? '&token=' + encodeURIComponent(token) : '';
-  const es = new EventSource('/api/run?mode=analyze' + qs);
-
-  es.onmessage = (ev) => {
-    const d = JSON.parse(ev.data);
-    handleEvent(d, es);
-  };
-
-  es.onerror = () => {
-    es.close();
-    analysisRunning = false;
-    $('hdr-phase').textContent = 'Connection error';
-    $('hdr-phase').className   = 'text-xs font-semibold text-error';
-    $('hdr-dot').className     = 'w-2 h-2 rounded-full bg-error';
-    log('SSE connection error. The server may be busy or offline.', 'err');
-    Toast.show('Connection error. Please try again.', 'error');
-    resetAnalyzeBtn();
-    AGENTS.forEach(a => $('card-' + a.id).classList.remove('agent-active'));
-  };
+  // EventSource can't carry an Authorization header — exchange the bearer
+  // JWT for a single-use short-lived ticket and put THAT in the URL.
+  fetch('/api/sse_ticket', { method: 'POST', headers: Auth.headers() })
+    .then(r => r.ok ? r.json() : Promise.reject(r))
+    .then(({ ticket }) => {
+      const es = new EventSource('/api/run?mode=analyze&ticket=' + encodeURIComponent(ticket));
+      es.onmessage = (ev) => handleEvent(JSON.parse(ev.data), es);
+      es.onerror = () => {
+        es.close();
+        analysisRunning = false;
+        $('hdr-phase').textContent = 'Connection error';
+        $('hdr-phase').className   = 'text-xs font-semibold text-error';
+        $('hdr-dot').className     = 'w-2 h-2 rounded-full bg-error';
+        log('SSE connection error. The server may be busy or offline.', 'err');
+        Toast.show('Connection error. Please try again.', 'error');
+        resetAnalyzeBtn();
+        AGENTS.forEach(a => $('card-' + a.id).classList.remove('agent-active'));
+      };
+    })
+    .catch(() => {
+      analysisRunning = false;
+      Toast.show('Please sign in again.', 'error');
+      setTimeout(() => Auth.logout(), 800);
+    });
 }
 
 function handleEvent(d, es) {
@@ -1195,15 +1198,24 @@ async function confirmTrade() {
   log('Confirming trade execution via Manager Agent...', 'info');
   Toast.show('Executing trade...', 'info');
 
-  let url = '/api/confirm_trade';
+  // Build JSON body — manual override + the typed LIVE confirmation when in live mode.
+  const body = {};
   if (currentMode === 'manual' && manualAction) {
-    const pct = $('pct-slider').value;
-    url += `?action_override=${manualAction}&position_pct=${pct}`;
-    log(`Manual override: ${manualAction} at ${pct}%`, 'info');
+    body.action_override = manualAction;
+    body.position_pct    = Number($('pct-slider').value);
+    log(`Manual override: ${manualAction} at ${body.position_pct}%`, 'info');
+  }
+  const m = (window.Mode && window.Mode.get()) || { mode: 'unknown' };
+  if (m.mode === 'live') {
+    body.confirm_live = ($('confirm-live-input').value || '').trim();
   }
 
   try {
-    const res = await fetch(url, { method: 'POST', headers: Auth.headers() }).then(r => r.json());
+    const res = await fetch('/api/confirm_trade', {
+      method: 'POST',
+      headers: { ...Auth.headers(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then(r => r.json());
     if (res.error) {
       log('Trade error: ' + res.error, 'err');
       Toast.show('Trade error: ' + res.error, 'error');

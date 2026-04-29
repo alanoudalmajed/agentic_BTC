@@ -803,7 +803,6 @@ async function loadMeta() {
     renderEvolution(d.logs);
     renderPositionSize(d.logs);
     renderWeights(d.weights || {}, d.previous_weights || {}, d.scores || {});
-    renderLogs(d.logs, d.total_rows || 0);
     renderResearchMetrics(d);
 
     if (d.executed_trades < MIN_TRADES_FOR_TUNING) {

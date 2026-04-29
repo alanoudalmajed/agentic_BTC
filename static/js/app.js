@@ -61,6 +61,21 @@
   // take effect before any flash of admin-only UI.
   document.documentElement.dataset.viewMode = Auth.viewMode();
 
+  // Wrap fetch so any 401 from our API bounces to /login. Saves every page
+  // from having to handle "token expired" itself.
+  const _originalFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    return _originalFetch(input, init).then(res => {
+      const url = typeof input === 'string' ? input : (input && input.url) || '';
+      if (res.status === 401 && url.startsWith('/api/') && location.pathname !== '/login') {
+        localStorage.removeItem('jwt');
+        localStorage.removeItem('user');
+        location.href = '/login';
+      }
+      return res;
+    });
+  };
+
   /**
    * Page-level auth guard. Call from a page that requires login.
    * Optionally pass { admin: true } to require admin.
