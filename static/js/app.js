@@ -311,7 +311,7 @@
 
     async function fetchRest() {
       try {
-        const d = await fetch('/api/ticker').then(r => r.json());
+        const d = await fetch('/api/ticker', { headers: Auth.headers() }).then(r => r.json());
         if (d.error) return;
         updateChip(d.price, d.change_pct);
       } catch (e) {}
@@ -397,7 +397,7 @@
 
     async function refresh() {
       try {
-        const r = await fetch('/api/system/mode').then(r => r.json());
+        const r = await fetch('/api/system/mode', { headers: Auth.headers() }).then(r => r.json());
         _state = { mode: r.mode || 'unknown', from_db: !!r.from_db };
       } catch (e) {
         _state = { mode: 'unknown', from_db: false };

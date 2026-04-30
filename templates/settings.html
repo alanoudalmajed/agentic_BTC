@@ -24,6 +24,16 @@
       <span id="key-state" class="ml-auto inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary">checking...</span>
     </div>
 
+    <!-- Security warning moved ABOVE the form (was a quiet footer below).
+         Preventive > corrective — users should read "no withdrawal permission"
+         BEFORE pasting credentials, not after. -->
+    <div class="mb-5 p-3 bg-warn-bg dark:bg-[#1a170c] border border-warn/40 rounded-lg flex items-start gap-2">
+      <span class="material-symbols-outlined text-warn text-[20px] mt-0.5" style="font-variation-settings:'FILL' 1">shield</span>
+      <p class="text-[12px] text-ink-primary dark:text-on-surface leading-relaxed">
+        <span class="font-bold">Before you create the keys on Binance:</span> only enable <em>Spot Trading</em> permissions, never enable <em>Withdrawals</em>. That way, even if these keys leak, no one can move your money out of Binance.
+      </p>
+    </div>
+
     <form id="binance-form" class="space-y-4" autocomplete="off">
       <div>
         <label class="block text-xs font-semibold text-ink-secondary mb-1.5" for="api-key">API Key</label>
@@ -43,13 +53,32 @@
         </div>
         <p class="text-[10px] text-ink-tertiary mt-1">Leave blank if you only want to update the API key (the secret stays as-is).</p>
       </div>
-      <label class="flex items-start gap-2 text-xs">
-        <input id="use-testnet" type="checkbox" class="!w-4 !h-4 !p-0 accent-primary mt-0.5"/>
-        <span>
-          <span class="text-ink-primary dark:text-on-surface font-medium">Practice mode (no real money)</span>
-          <span class="block text-ink-tertiary mt-0.5">Recommended while you're getting comfortable. Uncheck only when you're ready to use real money.</span>
-        </span>
-      </label>
+      <!-- Trading mode toggle — the most consequential control on this page
+           (Practice = play money, Live = real money). Promoted from a small
+           checkbox to a 2-pill segmented switch with explicit colour coding,
+           because mistaking Live for Practice has direct financial cost.
+           The hidden checkbox preserves the existing form-submit behaviour;
+           the pills just flip its `checked` state. -->
+      <div>
+        <p class="text-base font-bold text-ink-primary dark:text-on-surface mb-1.5">Trading mode</p>
+        <div id="mode-pills" class="grid grid-cols-2 gap-2 p-1 bg-surface dark:bg-dk-bg rounded-lg border border-border-default dark:border-dk-border">
+          <button type="button" data-mode="practice" id="mode-practice"
+                  class="py-2.5 px-3 rounded-md text-sm font-bold flex items-center justify-center gap-2 transition-colors bg-warn-bg dark:bg-[#1a170c] text-warn border border-warn/40 shadow-sm">
+            <span class="material-symbols-outlined text-[18px]" style="font-variation-settings:'FILL' 1">science</span>
+            Practice (no real money)
+          </button>
+          <button type="button" data-mode="live" id="mode-live"
+                  class="py-2.5 px-3 rounded-md text-sm font-bold flex items-center justify-center gap-2 transition-colors text-ink-tertiary border border-transparent">
+            <span class="material-symbols-outlined text-[18px]">paid</span>
+            Live (real money)
+          </button>
+        </div>
+        <p id="mode-hint" class="text-[11px] text-ink-tertiary mt-1.5">Recommended while you're getting comfortable. Switch to Live only when you're ready to use real money.</p>
+        <!-- The original checkbox stays in the DOM so the existing submit
+             handler keeps working untouched. JS keeps it in sync with the
+             pill selection. -->
+        <input id="use-testnet" type="checkbox" class="hidden" checked/>
+      </div>
 
       <div class="flex flex-wrap gap-2 pt-2">
         <button type="submit" id="btn-save"
@@ -68,12 +97,8 @@
       </div>
     </form>
 
-    <div class="mt-5 p-3 bg-warn-bg dark:bg-[#1a170c] border border-warn/30 rounded-lg flex items-start gap-2">
-      <span class="material-symbols-outlined text-warn text-[18px] mt-0.5">shield</span>
-      <p class="text-[11px] text-ink-primary dark:text-on-surface leading-relaxed">
-        <span class="font-bold">Stay safe:</span> when you make API keys on Binance, only allow <em>buying and selling</em> — never allow withdrawals. That way, even if the keys leak, no one can take your money out.
-      </p>
-    </div>
+    <!-- (Security advisory moved to the TOP of this card so users read it
+         before pasting keys. Footer reminder removed to avoid duplication.) -->
   </section>
 
   <!-- Account info -->
@@ -152,25 +177,19 @@
   </div>
 </section>
 
-<!-- ─── Safety Rules (admin-only — apply to the shared trading wallet) ─── -->
+<!-- ─── A) Daily Limits — pre-trade gates. Split into its own card (was
+     sharing one section with Emergency Stop, which made the two Save
+     buttons confusing). Each section now owns its own header, intro,
+     and Save action. -->
 <section class="admin-only mt-4 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
   <div class="flex items-start gap-3 mb-5">
     <div class="w-10 h-10 rounded-lg bg-warn-bg dark:bg-[#1a170c] flex items-center justify-center text-warn">
-      <span class="material-symbols-outlined text-[22px]">shield</span>
+      <span class="material-symbols-outlined text-[22px]">block</span>
     </div>
     <div>
-      <h2 class="text-sm font-bold text-ink-primary dark:text-on-surface">Safety Rules</h2>
-      <p class="text-xs text-ink-secondary mt-0.5">
-        Two kinds of protection. <strong>Daily limits</strong> stop new trades before they happen; the <strong>emergency stop</strong> reacts to portfolio drops by selling everything.
-      </p>
+      <h2 class="text-base font-bold text-ink-primary dark:text-on-surface mb-0.5">Daily Limits</h2>
+      <p class="text-xs text-ink-secondary">Pre-trade gates — they stop a trade <em>before</em> it happens (max trades, max loss, cooldown after losses, max trade size).</p>
     </div>
-  </div>
-
-  <!-- ── A) Daily limits — pre-trade gates ──────────────────────────────── -->
-  <div class="flex items-center gap-2 mb-3 pb-2 border-b border-border-default dark:border-dk-border">
-    <span class="material-symbols-outlined text-warn text-[18px]">block</span>
-    <h3 class="text-xs font-bold text-ink-primary dark:text-on-surface uppercase tracking-wide">Daily limits</h3>
-    <span class="text-[10px] text-ink-tertiary">— checked before each new trade</span>
   </div>
 
   <!-- Each rule pairs a live "today's usage" bar with the input that controls
@@ -253,16 +272,25 @@
     </button>
   </div>
 
-  <!-- ── B) Emergency stop — hourly drawdown circuit breaker ───────────── -->
-  <div class="flex items-center gap-2 mt-8 mb-3 pb-2 border-b border-border-default dark:border-dk-border">
-    <span class="material-symbols-outlined text-error text-[18px]">emergency</span>
-    <h3 class="text-xs font-bold text-ink-primary dark:text-on-surface uppercase tracking-wide">Emergency stop</h3>
-    <span class="text-[10px] text-ink-tertiary">— hourly check on the whole portfolio</span>
-    <span id="risk-state" class="ml-auto inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary">checking...</span>
+
+</section>
+
+<!-- ─── B) Emergency Stop — hourly drawdown circuit breaker. Now its own
+     card so the Save button is unambiguous (was sharing a section with
+     Daily Limits which had its own Save). -->
+<section class="admin-only mt-4 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
+  <div class="flex items-start gap-3 mb-5">
+    <div class="w-10 h-10 rounded-lg bg-error-bg dark:bg-[#1a0c0c] flex items-center justify-center text-error">
+      <span class="material-symbols-outlined text-[22px]">emergency</span>
+    </div>
+    <div class="flex-1 min-w-0">
+      <div class="flex items-center gap-2 mb-0.5">
+        <h2 class="text-base font-bold text-ink-primary dark:text-on-surface">Emergency Stop</h2>
+        <span id="risk-state" class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary">checking...</span>
+      </div>
+      <p class="text-xs text-ink-secondary">Every hour we check the portfolio. If it drops by the % you pick from its highest balance, we sell <strong>all BTC</strong> and stop trading. Safety net for the daily limits above.</p>
+    </div>
   </div>
-  <p class="text-xs text-ink-secondary mb-4">
-    Every hour we check your portfolio. If it drops by the % you pick from your highest balance, we sell <strong>all your BTC</strong> and stop trading. Safety net for the daily limits above.
-  </p>
 
   <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">
     <div class="p-3 bg-surface dark:bg-dk-bg rounded-lg">
@@ -386,16 +414,41 @@ function setKeyState(state) {
   el.className = 'ml-auto inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ' + cls;
 }
 
+// Paint the Practice/Live segmented pills based on the hidden checkbox state.
+// Practice = warn-yellow filled pill, Live = error-red filled pill. The
+// off-pill goes neutral so only one mode is ever visually active.
+function paintModePills() {
+  const practice = $('mode-practice');
+  const live     = $('mode-live');
+  const hint     = $('mode-hint');
+  if (!practice || !live) return;
+  const isPractice = $('use-testnet').checked;
+  if (isPractice) {
+    practice.className = 'py-2.5 px-3 rounded-md text-sm font-bold flex items-center justify-center gap-2 transition-colors bg-warn-bg dark:bg-[#1a170c] text-warn border border-warn/40 shadow-sm';
+    live.className     = 'py-2.5 px-3 rounded-md text-sm font-bold flex items-center justify-center gap-2 transition-colors text-ink-tertiary border border-transparent hover:text-ink-secondary';
+    if (hint) hint.textContent = "Recommended while you're getting comfortable. Switch to Live only when you're ready to use real money.";
+  } else {
+    practice.className = 'py-2.5 px-3 rounded-md text-sm font-bold flex items-center justify-center gap-2 transition-colors text-ink-tertiary border border-transparent hover:text-ink-secondary';
+    live.className     = 'py-2.5 px-3 rounded-md text-sm font-bold flex items-center justify-center gap-2 transition-colors bg-error-bg dark:bg-[#1a0c0c] text-error border border-error/50 shadow-sm';
+    if (hint) hint.innerHTML = '<span class="text-error font-bold">⚠ Real money is at risk.</span> Trades execute on the live Binance exchange.';
+  }
+}
+const _modeP = $('mode-practice');
+const _modeL = $('mode-live');
+if (_modeP) _modeP.addEventListener('click', () => { $('use-testnet').checked = true;  paintModePills(); });
+if (_modeL) _modeL.addEventListener('click', () => { $('use-testnet').checked = false; paintModePills(); });
+
 async function loadKeyState() {
   setKeyState('check');
   try {
     const r = await fetch('/api/settings/binance', { headers: Auth.headers() }).then(r => r.json());
-    if (r.error) { setKeyState('error'); return; }
-    if (!r.has_keys) { setKeyState('none'); $('use-testnet').checked = false; return; }
+    if (r.error) { setKeyState('error'); paintModePills(); return; }
+    if (!r.has_keys) { setKeyState('none'); $('use-testnet').checked = true; paintModePills(); return; }
     setKeyState(r.use_testnet ? 'testnet' : 'set');
     $('use-testnet').checked = !!r.use_testnet;
+    paintModePills();
     if (r.api_key_preview) $('api-key').placeholder = r.api_key_preview + ' (already saved — paste a new one to replace)';
-  } catch (e) { setKeyState('error'); }
+  } catch (e) { setKeyState('error'); paintModePills(); }
 }
 
 // Ask the user to type "LIVE" before we send a real-money switch to the
@@ -467,6 +520,7 @@ $('binance-form').addEventListener('submit', async (e) => {
     if (!ok) {
       Toast.show("Live mode cancelled — you stayed in Practice.", 'info');
       $('use-testnet').checked = true;     // revert the toggle visually
+      paintModePills();
       return;
     }
     confirmLive = 'LIVE';

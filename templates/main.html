@@ -37,6 +37,19 @@
   </div>
 </div>
 
+<!-- ─── 1b) AVAILABLE CASH — quick read of free USDT in the user's Binance
+     account. Replaces the old Position card (P&L was distracting). -->
+<section id="cash-card" class="mb-4 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5">
+  <div class="flex items-center justify-between mb-3">
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide font-semibold">Available Cash</p>
+    <span id="cash-asof" class="text-[10px] text-ink-tertiary"></span>
+  </div>
+  <div id="cash-hero" class="mb-1">
+    <span class="skeleton inline-block h-9 w-40"></span>
+  </div>
+  <p class="text-[11px] text-ink-secondary">USDT free in your Binance account</p>
+</section>
+
 <!-- ─── 2) TODAY'S SUGGESTION (hero — moved to the top so users see the
      conclusion first; the supporting evidence and structure follow below). -->
 <section class="relative overflow-hidden rounded-xl border border-border-default dark:border-dk-border mb-4"
@@ -248,9 +261,31 @@ function _renderLiveProfit(portfolio) {
   _setText('stat-roi', (roi >= 0 ? '+' : '') + roi.toFixed(2) + '% ROI');
 }
 
+// ── Cash card painter ────────────────────────────────────────────────────
+// Reads `usdt` from the wallet snapshot — the number a user wants to see
+// at a glance: how much spendable cash do I have.
+function _paintCash() {
+  const hero = $('cash-hero');
+  if (!hero) return;
+  const w = window._lastWallet;
+  if (!w) return;
+
+  if (w.error) {
+    hero.innerHTML = `<p class="text-base font-semibold text-ink-tertiary">${/no binance keys/i.test(w.error) ? 'No keys connected' : 'Wallet unavailable'}</p>`;
+    return;
+  }
+
+  const usdt = Number(w.usdt || 0);
+  hero.innerHTML = `
+    <span class="text-3xl font-bold text-ink-primary dark:text-on-surface tabular-nums leading-none">$${fmt(usdt)}</span>
+  `;
+}
+
 async function fetchWallet() {
   try {
-    const d = await fetch('/api/wallet').then(r => r.json());
+    const d = await fetch('/api/wallet', { headers: Auth.headers() }).then(r => r.json());
+    window._lastWallet = d;
+    _paintCash();
     if (d.error) {
       _showWalletError('Wallet unavailable: ' + d.error);
       return;
@@ -295,6 +330,8 @@ async function fetchHistory() {
       throw new Error(d.error);
     }
     const rows = d.rows || [];
+    window._lastHistoryRows = rows;
+    _paintCash();
 
     if (!rows.length) {
       // First visit with no history — auto-bounce to /execute (which auto-runs

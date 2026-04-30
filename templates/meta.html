@@ -10,11 +10,11 @@
 
 <header class="mb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
   <div>
-    <p class="text-[10px] font-semibold text-ink-secondary uppercase tracking-widest mb-1">How the system is learning</p>
+    <p class="text-[10px] font-semibold text-ink-secondary uppercase tracking-widest mb-1">How the system is learning from your trades</p>
     <h1 class="text-2xl font-bold text-ink-primary dark:text-on-surface tracking-tight">Insights</h1>
   </div>
-  <p class="text-[11px] text-ink-secondary">
-    Window: last <span id="lookback" class="text-primary font-semibold">30</span> days
+  <p class="text-[11px] text-ink-tertiary font-mono">
+    last <span id="lookback" class="text-ink-secondary font-semibold">30</span> days
   </p>
 </header>
 
@@ -23,7 +23,7 @@
   <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 border-b border-border-default dark:border-dk-border">
     <span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings:'FILL' 1">tune</span>
     <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">Next trade strategy</h3>
-    <span id="meta-run-status" class="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded"></span>
+    <span id="meta-run-status" class="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-surface dark:bg-dk-bg text-ink-secondary"></span>
     <span class="text-[11px] text-ink-secondary truncate" id="meta-run-trigger">--</span>
     <span class="ml-auto text-[10px] font-mono text-ink-tertiary whitespace-nowrap" id="meta-run-when">--</span>
   </div>
@@ -80,16 +80,16 @@
     </div>
   </div>
 
-  <!-- Symmetric bar: bearish-act | hold-zone | bullish-act -->
+  <!-- Symmetric bar: SELL-act | HOLD-zone | BUY-act -->
   <div class="mb-3">
-    <div class="relative h-2.5 rounded-full overflow-hidden flex bg-warn/60">
+    <div class="relative h-2.5 rounded-full overflow-hidden flex bg-ink-tertiary/20 dark:bg-dk-bg">
       <div id="th-bar-bearish" class="bg-error/80 absolute left-0 top-0 bottom-0 transition-all" style="width: 30%"></div>
       <div id="th-bar-bullish" class="bg-tertiary/80 absolute right-0 top-0 bottom-0 transition-all" style="width: 30%"></div>
     </div>
     <div class="flex justify-between text-[10px] mt-1.5 font-mono">
-      <span class="text-error font-bold">SELL ≥ <span id="th-sell-pct">--</span> bearish</span>
-      <span class="text-warn font-bold">HOLD &lt; <span id="th-hold-pct">--</span></span>
-      <span class="text-tertiary font-bold">BUY ≥ <span id="th-buy-pct">--</span> bullish</span>
+      <span class="text-error font-bold">SELL ≥ <span id="th-sell-pct">--</span> Down</span>
+      <span class="text-ink-secondary font-bold">HOLD &lt; <span id="th-hold-pct">--</span></span>
+      <span class="text-tertiary font-bold">BUY ≥ <span id="th-buy-pct">--</span> Up</span>
     </div>
   </div>
 
@@ -97,7 +97,7 @@
   <p class="text-[11px] text-ink-secondary leading-relaxed flex items-start gap-1.5">
     <span class="material-symbols-outlined text-ink-tertiary text-[14px] mt-0.5 shrink-0">warning</span>
     <span><strong class="text-ink-primary dark:text-on-surface">Conflict:</strong>
-    if any Agent is bullish ≥ <span class="font-mono font-semibold" id="th-conflict-val">--</span> AND another is bearish ≥ <span class="font-mono font-semibold" id="th-conflict-val-2">--</span>, force HOLD.</span>
+    if any Agent says Up ≥ <span class="font-mono font-semibold" id="th-conflict-val">--</span> AND another says Down ≥ <span class="font-mono font-semibold" id="th-conflict-val-2">--</span>, force HOLD.</span>
   </p>
 </section>
 
@@ -116,20 +116,12 @@
     <span id="risk-source" class="text-[9px] font-bold uppercase tracking-wide bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary px-2 py-0.5 rounded">--</span>
   </div>
 
-  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-    <!-- Action threshold -->
-    <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-lg p-3">
-      <div class="flex items-baseline justify-between mb-1">
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Trade threshold</p>
-        <span id="risk-thr-delta" class="text-[10px] font-mono text-ink-tertiary">--</span>
-      </div>
-      <p class="text-2xl font-bold text-ink-primary dark:text-on-surface leading-none mb-2"><span id="risk-thr-val">--</span></p>
-      <div class="relative h-1.5 bg-white dark:bg-dk-card rounded-full overflow-hidden border border-border-default dark:border-dk-border">
-        <div id="risk-thr-bar" class="absolute left-0 top-0 h-full bg-primary transition-all" style="width: 0%"></div>
-      </div>
-      <p class="text-[10px] text-ink-tertiary mt-1 font-mono"><span id="risk-thr-bounds">--</span></p>
-    </div>
-
+  <!-- Two dials only — BUY size + SELL size. The trade-threshold dial that
+       used to live here was a duplicate of the SELL/HOLD/BUY bar in the
+       "When does the Manager trade?" section above; same number, two visual
+       representations. JS still reads risk-thr-* IDs via set() which guards
+       with `if (el)`, so missing DOM is a silent no-op. -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
     <!-- BUY size base -->
     <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-lg p-3">
       <div class="flex items-baseline justify-between mb-1">
@@ -248,8 +240,11 @@
       </div>
     </div>
 
-    <!-- Shared scale guide — drawn once above the rows, indented to align with bars -->
-    <div class="pl-[3.25rem] pr-[7rem] mb-3">
+    <!-- Shared scale guide — drawn once above the rows. Padding mirrors the
+         bar grid (`grid-cols-[2.25rem_1fr_5.5rem] gap-3`) so ticks line up
+         with the actual bars across breakpoints. Hidden on narrow viewports
+         where the bar layout collapses anyway. -->
+    <div class="hidden sm:block mb-3" style="padding-left: calc(2.25rem + 0.75rem); padding-right: calc(5.5rem + 0.75rem);">
       <div class="relative h-4 text-[9px] font-mono text-ink-tertiary">
         <span class="absolute" style="left: 0">10%<span class="block w-px h-1 bg-ink-tertiary mx-auto mt-0.5"></span></span>
         <span class="absolute -translate-x-1/2 text-center" style="left: 30%">25%<span class="block w-px h-1 bg-ink-tertiary mx-auto mt-0.5"></span><span class="block text-[8px] -mt-0.5">equal</span></span>
@@ -412,8 +407,8 @@ function shortReason(reason, action) {
   if (r.includes('conflict'))         return 'AIs disagreed — better to wait';
   if (r.includes('neutral zone'))     return 'Signals were unclear';
   if (r.includes('manual'))           return 'You picked this manually';
-  if (r.includes('bullish') && action === 'BUY')  return 'Most Agents were bullish on BTC';
-  if (r.includes('bearish') && action === 'SELL') return 'Most Agents were bearish on BTC';
+  if (r.includes('bullish') && action === 'BUY')  return 'Most Agents saw BTC moving Up';
+  if (r.includes('bearish') && action === 'SELL') return 'Most Agents saw BTC moving Down';
   return reason;   // fall back to the original technical text
 }
 
@@ -426,7 +421,17 @@ let MIN_TRADES_FOR_TUNING = 1;
 function renderKPIs(d) {
   const wr = (d.win_rate != null) ? Math.round(d.win_rate * 100) : 0;
   $('kpi-winrate').textContent = wr + '%';
-  $('kpi-winrate').className   = 'text-xl font-bold ' + (wr >= 50 ? 'text-tertiary' : 'text-error');
+  // Three buckets, not two — a 49% reading red while 51% reads green felt
+  // overly dramatic. <40 weak (red), 40-59 neutral (gray), >=60 strong
+  // (green). Stay neutral when there are no executed trades yet ("0% of
+  // nothing" isn't bad).
+  const noTrades = !d.executed_trades || d.executed_trades === 0;
+  $('kpi-winrate').className = 'text-xl font-bold ' + (
+    noTrades ? 'text-ink-tertiary'  :
+    wr >= 60 ? 'text-tertiary'      :
+    wr >= 40 ? 'text-ink-secondary' :
+               'text-error'
+  );
   $('kpi-trades').textContent  = d.executed_trades + ' completed of ' + d.total_rows + ' total';
 
   // Best & worst signal by win-rate (over executed trades only).

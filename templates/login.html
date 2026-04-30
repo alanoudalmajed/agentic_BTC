@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Sign in | MetaBTC Terminal{% endblock %}
+{% block title %}Log in | MetaBTC Terminal{% endblock %}
 {% block main_class %}flex-1 flex items-center justify-center px-4 py-12 min-h-screen{% endblock %}
 
 {% block content %}
@@ -7,86 +7,115 @@
 
   <!-- Header (login has no nav, so draw a minimal logo bar) -->
   <div class="text-center mb-2">
-    <img src="/static/logo.png" alt="MetaBTC" class="h-32 w-auto mx-auto mb-2"/>
-    <p class="text-xs text-ink-secondary">Smart BTC trading dashboard</p>
+    <img src="/static/logo.png" alt="MetaBTC" class="h-28 w-auto mx-auto"/>
   </div>
 
   <!-- Card -->
   <section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-7 shadow-sm">
     <div class="text-center mb-5">
-      <h1 id="form-title" class="text-2xl font-bold tracking-tight">Welcome</h1>
-      <p id="form-subtitle" class="text-sm text-ink-secondary mt-1">Sign in to your trading terminal</p>
+      <h1 id="form-title" class="text-2xl font-bold tracking-tight">Welcome back</h1>
+      <p id="form-subtitle" class="text-sm text-ink-secondary mt-1">Log in to continue to your account</p>
     </div>
 
-    <!-- Login/Register tabs -->
-    <div id="action-tabs" class="flex gap-1 mb-5 bg-surface dark:bg-dk-bg rounded-lg p-1 border border-border-default dark:border-dk-border">
-      <button id="tab-login"    onclick="switchAction('login')"    class="flex-1 py-2 text-sm font-semibold rounded-md bg-white dark:bg-dk-card shadow-sm">Sign in</button>
-      <button id="tab-register" onclick="switchAction('register')" class="flex-1 py-2 text-sm font-semibold rounded-md text-ink-secondary">Create account</button>
+    <!-- Login/Register tabs (equal weight, clear active state) -->
+    <div id="action-tabs" role="tablist"
+         class="grid grid-cols-2 gap-1 mb-5 bg-surface dark:bg-dk-bg rounded-lg p-1 border border-border-default dark:border-dk-border">
+      <button id="tab-login" role="tab" aria-selected="true" type="button"
+              onclick="switchAction('login')"
+              class="py-2 text-sm font-semibold rounded-md transition-colors">Log in</button>
+      <button id="tab-register" role="tab" aria-selected="false" type="button"
+              onclick="switchAction('register')"
+              class="py-2 text-sm font-semibold rounded-md transition-colors">Sign up</button>
     </div>
 
-    <form id="auth-form" onsubmit="submitForm(event)" class="space-y-4">
+    <form id="auth-form" onsubmit="submitForm(event)" class="space-y-4" novalidate>
       <div id="name-row" style="display:none">
-        <label class="block text-xs font-semibold text-ink-secondary uppercase tracking-wide mb-1.5">Full name</label>
-        <input id="name" type="text" placeholder="Your name" autocomplete="name"/>
+        <label for="name" class="block text-base font-bold text-ink-primary dark:text-on-surface mb-1.5">Full name</label>
+        <input id="name" type="text" placeholder="Your name" autocomplete="name" class="w-full"/>
       </div>
+
       <div>
-        <label class="block text-xs font-semibold text-ink-secondary uppercase tracking-wide mb-1.5">Email</label>
-        <input id="email" type="email" required placeholder="you@example.com" autocomplete="email"/>
+        <label for="email" class="block text-base font-bold text-ink-primary dark:text-on-surface mb-1.5">Email</label>
+        <input id="email" type="email" required placeholder="you@example.com"
+               autocomplete="email" autofocus
+               aria-describedby="email-error" class="w-full"/>
+        <p id="email-error" class="text-xs text-error mt-1 hidden"></p>
       </div>
+
       <div>
-        <label class="block text-xs font-semibold text-ink-secondary uppercase tracking-wide mb-1.5">Password</label>
-        <input id="password" type="password" required minlength="8" placeholder="At least 8 characters" autocomplete="current-password"/>
+        <div class="flex items-baseline justify-between mb-1.5">
+          <label for="password" class="text-base font-bold text-ink-primary dark:text-on-surface">Password</label>
+          <a id="forgot-link" href="#" onclick="forgotPassword(event)"
+             class="text-xs text-ink-secondary hover:text-primary">Forgot password?</a>
+        </div>
+        <div class="relative">
+          <input id="password" type="password" required minlength="8"
+                 placeholder="Minimum 8 characters"
+                 autocomplete="current-password"
+                 aria-describedby="pw-help pw-strength-label"
+                 oninput="onPasswordInput()"
+                 class="w-full pr-10"/>
+          <button type="button" onclick="togglePassword()"
+                  aria-label="Show password" id="pw-toggle"
+                  class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface">
+            <span id="pw-eye" class="material-symbols-outlined text-[18px]">visibility</span>
+          </button>
+        </div>
+
+        <!-- Strength meter (register only) -->
+        <div id="pw-strength" class="mt-2" style="display:none">
+          <div class="flex gap-1">
+            <div data-bar="1" class="h-1 flex-1 rounded bg-border-default dark:bg-dk-border"></div>
+            <div data-bar="2" class="h-1 flex-1 rounded bg-border-default dark:bg-dk-border"></div>
+            <div data-bar="3" class="h-1 flex-1 rounded bg-border-default dark:bg-dk-border"></div>
+            <div data-bar="4" class="h-1 flex-1 rounded bg-border-default dark:bg-dk-border"></div>
+          </div>
+          <p id="pw-strength-label" class="text-xs text-ink-secondary mt-1.5">Password strength</p>
+        </div>
+
+        <!-- Requirements (register only) -->
+        <ul id="pw-help" class="text-xs text-ink-secondary mt-2 space-y-1" style="display:none">
+          <li id="rule-len"   class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px]">radio_button_unchecked</span>Minimum 8 characters</li>
+          <li id="rule-upper" class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px]">radio_button_unchecked</span>Includes an uppercase letter</li>
+          <li id="rule-num"   class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px]">radio_button_unchecked</span>Includes a numeric digit</li>
+        </ul>
       </div>
+
+      <!-- Terms (register only) -->
+      <label id="terms-row" class="flex items-start gap-2 text-xs text-ink-secondary" style="display:none">
+        <input id="terms" type="checkbox" class="mt-0.5"/>
+        <span>I agree to the <a href="/terms" class="text-primary hover:underline">Terms</a>
+              and <a href="/privacy" class="text-primary hover:underline">Privacy Policy</a>.</span>
+      </label>
 
       <button id="submit-btn" type="submit"
-              class="w-full py-3 bg-primary hover:bg-primary-hover text-on-primary font-bold text-sm rounded-lg shadow-sm flex items-center justify-center gap-2">
+              class="w-full py-3 bg-primary hover:bg-primary-hover text-on-primary font-bold text-sm rounded-lg shadow-sm flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">
         <span id="submit-icon" class="material-symbols-outlined text-[18px]">login</span>
-        <span id="submit-label">Sign in</span>
+        <span id="submit-label">Log in</span>
       </button>
+
+      <p class="text-[11px] text-ink-tertiary text-center flex items-center justify-center gap-1">
+        <span class="material-symbols-outlined text-[12px]">lock</span>
+        Encrypted connection. We never store your exchange API keys in plaintext.
+      </p>
     </form>
 
     <div id="msg" class="mt-4 text-sm text-center min-h-[20px]"></div>
-
-    <div id="google-row" class="mt-6 pt-6 border-t border-border-default dark:border-dk-border">
-      <button onclick="alert('Google OAuth will be enabled in Phase 3.')" disabled
-              class="w-full py-2.5 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border text-sm font-semibold rounded-lg flex items-center justify-center gap-2 disabled:opacity-50">
-        <svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
-        Continue with Google <span class="text-[10px] text-ink-tertiary">(coming in Phase 3)</span>
-      </button>
-    </div>
-  </section>
-
-  <!-- Authenticated panel -->
-  <section id="token-panel" class="bg-white dark:bg-dk-card border border-tertiary/30 rounded-xl p-5 shadow-sm" style="display:none">
-    <div class="flex items-center gap-2 mb-3">
-      <span class="material-symbols-outlined text-tertiary text-[20px]" style="font-variation-settings:'FILL' 1">verified</span>
-      <h3 class="font-semibold text-sm text-tertiary">Authenticated</h3>
-    </div>
-    <div id="user-info" class="text-sm space-y-1.5 mb-4 bg-surface dark:bg-dk-bg p-4 rounded-lg border border-border-default dark:border-dk-border"></div>
-    <div class="flex gap-2">
-      <a href="/" class="flex-1 py-2 px-3 bg-primary hover:bg-primary-hover text-on-primary text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5">
-        <span class="material-symbols-outlined text-[16px]">dashboard</span> Open Dashboard
-      </a>
-      <button onclick="Auth.logout()"
-              class="flex-1 py-2 px-3 bg-error-bg/50 dark:bg-[#1a0c0c] border border-error/40 text-error text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5">
-        <span class="material-symbols-outlined text-[16px]">logout</span> Logout
-      </button>
-    </div>
   </section>
 </div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-// Role tabs were removed — admin status is decided by the server based on the
-// account, not a client-side toggle. Whoever signs in just gets whatever role
-// their account already has.
 let action = "login";
 
-// Restore session
-const savedToken = Auth.token();
-const savedUser  = Auth.user();
-if (savedToken && savedUser) showAuthenticated(savedUser);
+// If already authenticated, skip the login screen entirely.
+if (Auth.token() && Auth.user()) {
+  location.replace("/");
+}
+
+const TAB_ACTIVE   = "py-2 text-sm font-semibold rounded-md transition-colors bg-white dark:bg-dk-card text-ink-primary dark:text-on-surface shadow-sm";
+const TAB_INACTIVE = "py-2 text-sm font-semibold rounded-md transition-colors text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface";
 
 function switchAction(newAction) {
   action = newAction;
@@ -95,23 +124,118 @@ function switchAction(newAction) {
 
 function applyAction() {
   const isLogin = action === "login";
+
   $("name-row").style.display     = isLogin ? "none" : "block";
-  $("submit-label").textContent   = isLogin ? "Sign in" : "Create account";
+  $("pw-help").style.display      = isLogin ? "none" : "block";
+  $("pw-strength").style.display  = isLogin ? "none" : "block";
+  $("terms-row").style.display    = isLogin ? "none" : "flex";
+  $("forgot-link").style.display  = isLogin ? "inline" : "none";
+
+  $("form-title").textContent     = isLogin ? "Welcome back" : "Create your account";
+  $("form-subtitle").textContent  = isLogin ? "Log in to continue to your account" : "Create your MetaBTC account";
+
+  $("submit-label").textContent   = isLogin ? "Log in" : "Create my account";
   $("submit-icon").textContent    = isLogin ? "login" : "person_add";
   $("password").autocomplete      = isLogin ? "current-password" : "new-password";
-  $("tab-login").className        = "flex-1 py-2 text-sm font-semibold rounded-md " +
-                                    (isLogin ? "bg-white dark:bg-dk-card shadow-sm" : "text-ink-secondary");
-  $("tab-register").className     = "flex-1 py-2 text-sm font-semibold rounded-md " +
-                                    (!isLogin ? "bg-white dark:bg-dk-card shadow-sm" : "text-ink-secondary");
+  $("password").placeholder       = isLogin ? "Your password" : "Minimum 8 characters";
+
+  $("tab-login").className        = isLogin ? TAB_ACTIVE : TAB_INACTIVE;
+  $("tab-register").className     = !isLogin ? TAB_ACTIVE : TAB_INACTIVE;
+  $("tab-login").setAttribute("aria-selected", isLogin);
+  $("tab-register").setAttribute("aria-selected", !isLogin);
+
   $("msg").textContent = "";
+  if (!isLogin) onPasswordInput();
+}
+
+function togglePassword() {
+  const pw  = $("password");
+  const eye = $("pw-eye");
+  const isPw = pw.type === "password";
+  pw.type = isPw ? "text" : "password";
+  eye.textContent = isPw ? "visibility_off" : "visibility";
+  $("pw-toggle").setAttribute("aria-label", isPw ? "Hide password" : "Show password");
+}
+
+function evalPassword(v) {
+  return {
+    len:   v.length >= 8,
+    upper: /[A-Z]/.test(v),
+    num:   /\d/.test(v),
+  };
+}
+
+function setRule(id, ok) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const icon = el.querySelector(".material-symbols-outlined");
+  icon.textContent = ok ? "check_circle" : "radio_button_unchecked";
+  el.classList.toggle("text-tertiary", ok);
+  el.classList.toggle("text-ink-secondary", !ok);
+}
+
+function onPasswordInput() {
+  if (action !== "register") return;
+  const v = $("password").value;
+  const r = evalPassword(v);
+  setRule("rule-len",   r.len);
+  setRule("rule-upper", r.upper);
+  setRule("rule-num",   r.num);
+
+  const score = (r.len?1:0) + (r.upper?1:0) + (r.num?1:0) + (v.length >= 12 ? 1 : 0);
+  const bars  = document.querySelectorAll("#pw-strength [data-bar]");
+  const colors = ["bg-error", "bg-warn", "bg-warn", "bg-tertiary"];
+  const labels = ["Too weak", "Weak", "Okay", "Strong"];
+  bars.forEach((b, i) => {
+    b.className = "h-1 flex-1 rounded " + (i < score ? colors[Math.max(0, score - 1)] : "bg-border-default dark:bg-dk-border");
+  });
+  const lbl = $("pw-strength-label");
+  if (!v) {
+    lbl.textContent = "Password strength";
+    lbl.className   = "text-xs text-ink-secondary mt-1.5";
+  } else {
+    lbl.textContent = labels[Math.max(0, score - 1)] || "Too weak";
+    lbl.className   = "text-xs mt-1.5 " + (score >= 3 ? "text-tertiary" : score === 2 ? "text-warn" : "text-error");
+  }
+}
+
+function forgotPassword(ev) {
+  ev.preventDefault();
+  $("msg").innerHTML = `<span class="text-ink-secondary">Password reset isn't enabled yet — contact support.</span>`;
 }
 
 async function submitForm(ev) {
   ev.preventDefault();
+
+  // Client-side checks
+  const email = $("email").value.trim();
+  const pw    = $("password").value;
+  const emailErr = $("email-error");
+  emailErr.classList.add("hidden");
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    emailErr.textContent = "Enter a valid email address.";
+    emailErr.classList.remove("hidden");
+    $("email").focus();
+    return;
+  }
+  if (action === "register") {
+    const r = evalPassword(pw);
+    if (!r.len || !r.upper || !r.num) {
+      $("msg").innerHTML = `<span class="text-error font-medium">Password doesn't meet the requirements.</span>`;
+      $("password").focus();
+      return;
+    }
+    if (!$("terms").checked) {
+      $("msg").innerHTML = `<span class="text-error font-medium">Please accept the Terms to continue.</span>`;
+      return;
+    }
+  }
+
   $("submit-btn").disabled = true;
   $("msg").innerHTML = `<span class="text-ink-secondary">Working…</span>`;
 
-  const body = { email: $("email").value.trim(), password: $("password").value };
+  const body = { email, password: pw };
   if (action === "register" && $("name").value.trim()) {
     body.full_name = $("name").value.trim();
   }
@@ -128,8 +252,8 @@ async function submitForm(ev) {
     }
     localStorage.setItem("jwt", data.access_token);
     localStorage.setItem("user", JSON.stringify(data.user));
-    showAuthenticated(data.user);
-    setTimeout(() => location.href = "/", 600);
+    $("msg").innerHTML = `<span class="text-tertiary font-medium">Welcome, ${data.user.full_name || data.user.email}. Redirecting…</span>`;
+    setTimeout(() => location.replace("/"), 400);
   } catch (e) {
     $("msg").innerHTML = `<span class="text-error font-medium">Network error: ${e.message}</span>`;
   } finally {
@@ -137,22 +261,7 @@ async function submitForm(ev) {
   }
 }
 
-function row(label, value, valueClass = "text-ink-primary dark:text-on-surface font-mono") {
-  return `<div class="flex justify-between gap-3">
-    <span class="text-ink-secondary">${label}</span><span class="${valueClass}">${value}</span></div>`;
-}
-
-function showAuthenticated(user) {
-  $("token-panel").style.display = "block";
-  $("user-info").innerHTML =
-    row("ID",            `<span class="text-primary font-bold">${user.id}</span>`) +
-    row("Email",         user.email) +
-    row("Name",          user.full_name || "—") +
-    row("Role",          user.is_admin ? "Administrator" : "User",
-                         user.is_admin ? "text-admin font-bold" : "text-ink-primary dark:text-on-surface") +
-    row("Binance keys",  user.has_binance_keys ? "Linked" : "Not linked",
-                         user.has_binance_keys ? "text-tertiary font-bold" : "text-ink-secondary");
-  $("msg").innerHTML = `<span class="text-tertiary font-medium">Signed in as ${user.email} — redirecting…</span>`;
-}
+// Initialise tab styles on load
+applyAction();
 </script>
 {% endblock %}
