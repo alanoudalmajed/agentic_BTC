@@ -435,7 +435,7 @@ def _risk_check_once() -> None:
             peak = u.get("risk_peak_portfolio") or current
             new_peak = max(peak, current)
 
-            threshold = float(u.get("risk_stop_loss_pct") or 0.10)
+            threshold = float(u.get("risk_stop_loss_pct") or 0.50)
             drawdown  = (new_peak - current) / new_peak if new_peak > 0 else 0.0
 
             update_risk_settings(
@@ -1056,12 +1056,12 @@ async def snapshot(user: CurrentUser):
     except Exception as e:
         out["portfolio"] = {"error": str(e)}
 
-    # --- Scheduler status (auto-trade time)
+    # --- Scheduler status (auto-trade times)
     try:
         next_run = schedule.next_run()
         out["scheduler"] = {
             "active":   _scheduler_state["active"],
-            "time_et":  _scheduler_state["time_et"],
+            "times":    list(_scheduler_state.get("times") or []),
             "next_run": next_run.strftime("%Y-%m-%d %H:%M UTC") if next_run else None,
         }
     except Exception as e:
@@ -1359,7 +1359,7 @@ def admin_system_health(user: AdminUser):
         next_run = schedule.next_run()
         out["scheduler"] = {
             "active":   _scheduler_state["active"],
-            "time":     _scheduler_state["time_et"],
+            "times":    list(_scheduler_state.get("times") or []),
             "tz_name":  _scheduler_state.get("tz_name", "Asia/Riyadh"),
             "next_run": next_run.strftime("%Y-%m-%d %H:%M UTC") if next_run else None,
         }

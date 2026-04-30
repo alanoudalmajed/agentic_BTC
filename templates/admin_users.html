@@ -1,0 +1,554 @@
+{% extends "base.html" %}
+
+{% block title %}Users · Admin | MetaBTC{% endblock %}
+
+{% block content %}
+
+<header class="flex flex-col sm:flex-row sm:items-end justify-between mb-6 gap-3">
+  <div>
+    <p class="text-[10px] font-semibold text-ink-secondary uppercase tracking-widest mb-1">Admin · User management</p>
+    <h1 class="text-2xl font-bold text-ink-primary dark:text-on-surface tracking-tight">Users</h1>
+  </div>
+  <div class="flex items-center gap-2">
+    <span class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-admin-bg text-admin border border-admin/40">
+      <span class="material-symbols-outlined text-[14px]">shield_person</span>
+      Admin only
+    </span>
+    <button id="btn-refresh" class="px-3 py-1.5 text-xs font-semibold rounded-md bg-white dark:bg-dk-card border border-border-default dark:border-dk-border hover:border-primary transition-colors text-ink-primary dark:text-on-surface disabled:opacity-50 disabled:cursor-not-allowed">
+      <span id="btn-refresh-icon" class="material-symbols-outlined text-[14px] align-middle mr-1">refresh</span><span id="btn-refresh-label">Refresh</span>
+    </button>
+  </div>
+</header>
+
+<!-- ── Forbidden state (rendered when /api/admin/users returns 401/403) ───── -->
+<div id="forbidden-state" class="hidden bg-error-bg dark:bg-[#1a0c0c] border border-error/40 rounded-xl p-6 text-center">
+  <span class="material-symbols-outlined text-error text-[32px]">lock</span>
+  <p class="text-sm font-semibold text-error mt-2">Admin access required</p>
+  <p class="text-xs text-ink-secondary mt-1">Sign in with an admin account to view this page.</p>
+</div>
+
+<!-- All content below is hidden as a unit when the API returns 403 so non-
+     admins see only the forbidden-state message above. -->
+<div id="page-body">
+
+<!-- ── KPI strip ──────────────────────────────────────────────────────────── -->
+<div id="kpi-strip" class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
+  <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border">
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Total Users</p>
+    <p class="text-xl font-bold text-ink-primary dark:text-on-surface" id="kpi-total"><span class="skeleton inline-block h-6 w-10"></span></p>
+  </div>
+  <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border">
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Active (24h)<span class="help-icon" data-tip="Users with at least one trade in the last 24 hours.">?</span></p>
+    <p class="text-xl font-bold text-tertiary" id="kpi-active"><span class="skeleton inline-block h-6 w-10"></span></p>
+  </div>
+  <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border">
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Total AUM<span class="help-icon" data-tip="Sum of every user's most recent portfolio value (USDT cash + BTC at last recorded price).">?</span></p>
+    <p class="text-xl font-bold text-ink-primary dark:text-on-surface" id="kpi-aum"><span class="skeleton inline-block h-6 w-24"></span></p>
+  </div>
+  <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border">
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">With Keys<span class="help-icon" data-tip="Users who have configured Binance API keys. Without keys the agent can analyze but not place trades.">?</span></p>
+    <p class="text-xl font-bold text-ink-primary dark:text-on-surface" id="kpi-keys"><span class="skeleton inline-block h-6 w-10"></span></p>
+  </div>
+  <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border">
+    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Suspended</p>
+    <p class="text-xl font-bold text-error" id="kpi-suspended"><span class="skeleton inline-block h-6 w-10"></span></p>
+  </div>
+</div>
+
+<!-- ── Filters bar ────────────────────────────────────────────────────────── -->
+<div class="bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-3 mb-3 flex flex-col md:flex-row md:items-center gap-2">
+  <div class="relative flex-1">
+    <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-ink-tertiary text-[18px]">search</span>
+    <input id="filter-search" type="search" placeholder="Search by email or name…"
+           class="w-full pl-9 pr-3 py-2 text-sm rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface focus:outline-none focus:border-primary"/>
+  </div>
+
+  <div class="flex items-center gap-1 bg-surface dark:bg-dk-bg rounded-md p-1 border border-border-default dark:border-dk-border" role="tablist" aria-label="Status filter">
+    {% set status_tabs = [
+      ('all',         'All'),
+      ('active',      'Active'),
+      ('inactive',    'Inactive'),
+      ('stopped_out', 'Stopped'),
+      ('suspended',   'Suspended'),
+    ] %}
+    {% for key, label in status_tabs %}
+      <button data-status="{{ key }}" class="status-tab px-2.5 py-1 text-[11px] font-semibold rounded text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface">{{ label }}</button>
+    {% endfor %}
+  </div>
+
+  <label class="flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold text-ink-secondary cursor-pointer select-none whitespace-nowrap">
+    <input id="filter-has-activity" type="checkbox" class="w-3.5 h-3.5 rounded border-border-default focus:ring-primary" checked/>
+    Has trades
+  </label>
+
+  <select id="filter-sort" class="px-3 py-2 text-xs font-medium rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface focus:outline-none focus:border-primary">
+    <option value="aum_desc">Sort: AUM ↓</option>
+    <option value="aum_asc">Sort: AUM ↑</option>
+    <option value="cr_desc">Sort: Return ↓</option>
+    <option value="cr_asc">Sort: Return ↑</option>
+    <option value="dd_desc">Sort: Drawdown ↓</option>
+    <option value="last_desc">Sort: Last trade ↓</option>
+    <option value="created_desc">Sort: Newest</option>
+  </select>
+</div>
+
+<!-- ── Table ──────────────────────────────────────────────────────────────── -->
+<div class="bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border overflow-hidden">
+  <div class="px-5 py-3 border-b border-border-default dark:border-dk-border flex items-center justify-between">
+    <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">User roster</h3>
+    <span class="text-xs text-ink-secondary" id="row-count">--</span>
+  </div>
+
+  <div class="overflow-x-auto">
+    <table class="w-full text-left">
+      <thead>
+        <tr class="text-[10px] font-bold text-ink-secondary uppercase tracking-wide bg-surface dark:bg-dk-bg">
+          <th class="px-4 py-3 w-8"></th>
+          <th class="px-4 py-3">User</th>
+          <th class="px-4 py-3 text-right">AUM</th>
+          <th class="px-4 py-3 w-32">Trend (30)</th>
+          <th class="px-4 py-3 text-right">Return<span class="help-icon" data-tip="Cumulative return — total % gain since this user's first trade.">?</span></th>
+          <th class="px-4 py-3 text-right">vs BTC<span class="help-icon" data-tip="User return minus BTC buy-and-hold over the same window.">?</span></th>
+          <th class="px-4 py-3 text-right">Max DD<span class="help-icon" data-tip="Largest peak-to-trough drop on the user's equity curve.">?</span></th>
+          <th class="px-4 py-3 text-right">Trades</th>
+          <th class="px-4 py-3">Last trade</th>
+          <th class="px-4 py-3">Status</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-border-default dark:divide-dk-border text-xs" id="users-body">
+        <tr><td class="px-4 py-6 text-center text-ink-secondary" colspan="10">
+          <span class="skeleton inline-block h-4 w-32"></span>
+        </td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+</div><!-- /#page-body -->
+
+<!-- ── Suspend confirmation modal ─────────────────────────────────────────── -->
+<div id="suspend-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="suspend-title">
+  <div id="suspend-modal-card" class="bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border max-w-md w-full p-5 shadow-lg">
+    <div class="flex items-start gap-3 mb-3">
+      <div class="w-10 h-10 rounded-full bg-error-bg dark:bg-[#1a0c0c] flex items-center justify-center flex-shrink-0">
+        <span class="material-symbols-outlined text-error">block</span>
+      </div>
+      <div class="flex-1">
+        <h3 class="text-base font-bold text-ink-primary dark:text-on-surface" id="suspend-title">Suspend user?</h3>
+        <p class="text-xs text-ink-secondary mt-1" id="suspend-body">This will turn off auto-trading for this account. Manual trades and login are unaffected.</p>
+      </div>
+    </div>
+    <div class="flex justify-end gap-2 mt-4">
+      <button id="suspend-cancel" class="px-3 py-1.5 text-xs font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface hover:border-primary">Cancel</button>
+      <button id="suspend-confirm" class="px-3 py-1.5 text-xs font-bold rounded-md bg-error text-white hover:bg-error/90">Confirm</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const fmtUsd = (v) => v == null ? '—' : '$' + Number(v).toLocaleString(undefined, {maximumFractionDigits: 0});
+  const fmtPct = (v) => v == null ? '—' : (v >= 0 ? '+' : '') + Number(v).toFixed(2) + '%';
+  const fmtBtc = (v) => v == null ? '—' : Number(v).toFixed(4) + ' BTC';
+  const sign   = (v) => v == null ? '' : (v >= 0 ? 'text-tertiary' : 'text-error');
+  const escape = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  // The server now masks emails before sending them. The reveal flow
+  // (eye icon → POST /reveal → audit_log row) replaces the masked value
+  // for that row only, in memory, until the next refresh.
+
+  // Inline SVG sparkline. ~120×28 viewbox, polyline only — keeps DOM light at 100 rows.
+  const sparkline = (points) => {
+    if (!points || points.length < 2) {
+      return '<span class="text-[10px] text-ink-tertiary">no trades</span>';
+    }
+    const w = 120, h = 28, pad = 2;
+    const min = Math.min(...points), max = Math.max(...points);
+    const span = max - min || 1;
+    const dx = (w - pad * 2) / (points.length - 1);
+    const coords = points.map((p, i) => {
+      const x = pad + i * dx;
+      const y = h - pad - ((p - min) / span) * (h - pad * 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+    const last = points[points.length - 1], first = points[0];
+    const stroke = last >= first ? '#006d41' : '#ba1a1a';
+    return `<svg viewBox="0 0 ${w} ${h}" class="w-[120px] h-7" preserveAspectRatio="none">
+      <polyline fill="none" stroke="${stroke}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" points="${coords}"/>
+    </svg>`;
+  };
+
+  const statusPill = (status, isAdmin) => {
+    const map = {
+      active:      ['Active',     'bg-tertiary-soft text-tertiary'],
+      inactive:    ['Inactive',   'bg-surface dark:bg-dk-bg text-ink-secondary border border-border-default dark:border-dk-border'],
+      stopped_out: ['Stop-loss',  'bg-warn-bg text-warn'],
+      suspended:   ['Suspended',  'bg-error-bg text-error'],
+    };
+    const [label, cls] = map[status] || map.inactive;
+    const adminBadge = isAdmin
+      ? '<span class="ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-admin-bg text-admin border border-admin/40">Admin</span>'
+      : '';
+    return `<span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ${cls}">${label}</span>${adminBadge}`;
+  };
+
+  const relativeDate = (iso) => {
+    if (!iso) return '—';
+    const d = new Date(iso); if (isNaN(d)) return iso;
+    const days = Math.floor((Date.now() - d.getTime()) / 86400000);
+    if (days === 0) return 'today';
+    if (days === 1) return 'yesterday';
+    if (days < 30)  return days + 'd ago';
+    if (days < 365) return Math.floor(days / 30) + 'mo ago';
+    return Math.floor(days / 365) + 'y ago';
+  };
+
+  // ── State ────────────────────────────────────────────────────────────────
+  const state = {
+    users: [],
+    search: '',
+    status: 'all',
+    sort: 'aum_desc',
+    hasActivity: true,           // hide users with 0 trades by default
+    expanded: new Set(),
+    revealed: new Map(),         // user_id → full email (cleared on reload)
+    pendingSuspend: null,
+    loading: false,
+  };
+
+  // ── Render ───────────────────────────────────────────────────────────────
+  function applyFilterSort() {
+    const q = state.search.trim().toLowerCase();
+    let rows = state.users.filter(u => {
+      if (state.hasActivity && (u.trade_count || 0) === 0) return false;
+      if (state.status !== 'all' && u.status !== state.status) return false;
+      if (!q) return true;
+      return (u.email || '').toLowerCase().includes(q)
+          || (u.full_name || '').toLowerCase().includes(q);
+    });
+
+    const cmp = {
+      aum_desc:     (a, b) => (b.portfolio_now ?? -1) - (a.portfolio_now ?? -1),
+      aum_asc:      (a, b) => (a.portfolio_now ??  1e15) - (b.portfolio_now ??  1e15),
+      cr_desc:      (a, b) => (b.cr ?? -1e9) - (a.cr ?? -1e9),
+      cr_asc:       (a, b) => (a.cr ?? 1e9)  - (b.cr ?? 1e9),
+      dd_desc:      (a, b) => (b.drawdown_pct ?? -1) - (a.drawdown_pct ?? -1),
+      last_desc:    (a, b) => (b.last_trade_date || '').localeCompare(a.last_trade_date || ''),
+      created_desc: (a, b) => (b.created_at || '').localeCompare(a.created_at || ''),
+    }[state.sort];
+    if (cmp) rows.sort(cmp);
+    return rows;
+  }
+
+  function renderRow(u) {
+    const isExpanded = state.expanded.has(u.user_id);
+    const main = `
+      <tr class="user-row hover:bg-surface dark:hover:bg-dk-bg cursor-pointer ${u.admin_suspended ? 'opacity-60' : ''}" data-id="${u.user_id}">
+        <td class="px-4 py-3 align-middle">
+          <span class="material-symbols-outlined text-ink-tertiary text-[18px] transition-transform ${isExpanded ? 'rotate-90' : ''}">chevron_right</span>
+        </td>
+        <td class="px-4 py-3">
+          <div class="font-semibold text-ink-primary dark:text-on-surface">${escape(u.full_name || '—')}</div>
+          <div class="flex items-center gap-1">
+            <span class="text-[11px] text-ink-secondary font-mono">${escape(state.revealed.get(u.user_id) || u.email)}</span>
+            <button class="reveal-btn p-0.5 rounded hover:bg-border-default dark:hover:bg-dk-border text-ink-tertiary"
+                    data-id="${u.user_id}"
+                    aria-label="${state.revealed.has(u.user_id) ? 'Hide email' : 'Reveal email'}"
+                    title="${state.revealed.has(u.user_id) ? 'Hide email' : 'Reveal full email (logged)'}">
+              <span class="material-symbols-outlined text-[14px]">${state.revealed.has(u.user_id) ? 'visibility_off' : 'visibility'}</span>
+            </button>
+          </div>
+        </td>
+        <td class="px-4 py-3 text-right font-semibold text-ink-primary dark:text-on-surface">${fmtUsd(u.portfolio_now)}</td>
+        <td class="px-4 py-3">${sparkline(u.sparkline)}</td>
+        <td class="px-4 py-3 text-right font-semibold ${sign(u.cr)}">${fmtPct(u.cr)}</td>
+        <td class="px-4 py-3 text-right font-semibold ${sign(u.vs_btc)}">${fmtPct(u.vs_btc)}</td>
+        <td class="px-4 py-3 text-right text-ink-secondary">${u.drawdown_pct == null ? '—' : '−' + Number(u.drawdown_pct).toFixed(1) + '%'}</td>
+        <td class="px-4 py-3 text-right text-ink-secondary">${u.trade_count}</td>
+        <td class="px-4 py-3 text-ink-secondary">${relativeDate(u.last_trade_date)}</td>
+        <td class="px-4 py-3">${statusPill(u.status, u.is_admin)}</td>
+      </tr>`;
+
+    if (!isExpanded) return main;
+
+    const detail = `
+      <tr class="bg-surface/50 dark:bg-dk-bg/50">
+        <td colspan="10" class="px-6 py-4">
+          <div class="grid grid-cols-2 md:grid-cols-5 gap-4 text-xs">
+            <div>
+              <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">BTC position</p>
+              <p class="font-semibold text-ink-primary dark:text-on-surface">${fmtBtc(u.btc_position)}</p>
+            </div>
+            <div>
+              <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Annualized</p>
+              <p class="font-semibold ${sign(u.ar)}">${fmtPct(u.ar)}</p>
+            </div>
+            <div>
+              <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Auto-trade</p>
+              <p class="font-semibold ${u.auto_enabled ? 'text-tertiary' : 'text-ink-secondary'}">
+                ${u.auto_enabled ? 'Enabled' : 'Off'}
+              </p>
+            </div>
+            <div>
+              <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Binance</p>
+              <p class="font-semibold ${u.has_keys ? 'text-ink-primary dark:text-on-surface' : 'text-ink-tertiary'}">
+                ${u.has_keys ? (u.use_testnet ? 'Testnet' : 'Live') : 'No keys'}
+              </p>
+            </div>
+            <div>
+              <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Joined</p>
+              <p class="font-semibold text-ink-primary dark:text-on-surface">${relativeDate(u.created_at)}</p>
+            </div>
+          </div>
+          <div class="mt-3 flex justify-end gap-2 border-t border-border-default dark:border-dk-border pt-3">
+            ${u.admin_suspended
+              ? `<button class="suspend-btn px-3 py-1.5 text-xs font-semibold rounded-md bg-tertiary-soft text-tertiary border border-tertiary/30 hover:border-tertiary" data-id="${u.user_id}" data-suspend="false">
+                   <span class="material-symbols-outlined text-[14px] align-middle mr-1">restart_alt</span>Lift suspension
+                 </button>`
+              : `<button class="suspend-btn px-3 py-1.5 text-xs font-semibold rounded-md bg-error-bg text-error border border-error/30 hover:border-error" data-id="${u.user_id}" data-suspend="true" ${u.is_admin ? 'disabled' : ''}>
+                   <span class="material-symbols-outlined text-[14px] align-middle mr-1">block</span>Suspend
+                 </button>`}
+          </div>
+        </td>
+      </tr>`;
+    return main + detail;
+  }
+
+  function render() {
+    const rows = applyFilterSort();
+    const body = $('users-body');
+    if (rows.length === 0) {
+      const msg = state.users.length === 0
+        ? 'No users yet.'
+        : 'No users match these filters.';
+      body.innerHTML = `<tr><td colspan="10" class="px-4 py-8 text-center text-ink-secondary">${msg}</td></tr>`;
+    } else {
+      body.innerHTML = rows.map(renderRow).join('');
+    }
+    $('row-count').textContent = `${rows.length} of ${state.users.length}`;
+  }
+
+  function renderKpis(totals) {
+    $('kpi-total').textContent     = totals.count;
+    $('kpi-active').textContent    = totals.active_24h;
+    $('kpi-aum').textContent       = fmtUsd(totals.total_aum);
+    $('kpi-keys').textContent      = totals.with_keys;
+    $('kpi-suspended').textContent = totals.suspended;
+  }
+
+  function setLoading(isLoading) {
+    state.loading = isLoading;
+    const btn = $('btn-refresh');
+    btn.disabled = isLoading;
+    $('btn-refresh-icon').classList.toggle('animate-spin', isLoading);
+    $('btn-refresh-label').textContent = isLoading ? 'Loading…' : 'Refresh';
+  }
+
+  function showForbidden() {
+    // Forbidden-state replaces page content entirely so the user isn't
+    // teased with skeleton widgets they can't actually populate.
+    $('forbidden-state').classList.remove('hidden');
+    $('page-body').classList.add('hidden');
+    $('btn-refresh').classList.add('hidden');
+  }
+
+  // ── Data ─────────────────────────────────────────────────────────────────
+  async function load() {
+    setLoading(true);
+    // Drop any in-memory reveals — each fresh page load should require a
+    // fresh reveal click, which writes a new audit_log row. Otherwise an
+    // admin could leave the page open and keep seeing emails for hours
+    // off a single audit entry.
+    state.revealed.clear();
+    try {
+      const res = await fetch('/api/admin/users', { headers: window.Auth.headers() });
+      if (res.status === 403) {
+        showForbidden();
+        return;
+      }
+      const data = await res.json();
+      state.users = data.users || [];
+      renderKpis(data.totals || {});
+      render();
+    } catch (e) {
+      console.error('admin/users load failed', e);
+      $('users-body').innerHTML = `<tr><td colspan="10" class="px-4 py-6 text-center text-error">Failed to load: ${escape(e.message || e)}</td></tr>`;
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function doReveal(userId) {
+    // Toggling off is instant + no network call (the audit row is for
+    // *seeing* the email, not for hiding it again).
+    if (state.revealed.has(userId)) {
+      state.revealed.delete(userId);
+      render();
+      return;
+    }
+    try {
+      const res = await fetch(`/api/admin/users/${userId}/reveal`, {
+        method: 'POST',
+        headers: window.Auth.headers(),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        window.Toast?.show(data.error || 'Reveal failed', 'error');
+        return;
+      }
+      state.revealed.set(userId, data.email);
+      render();
+    } catch (e) {
+      window.Toast?.show(e.message || String(e), 'error');
+    }
+  }
+
+  async function doSuspend(userId, suspended) {
+    try {
+      const res = await fetch(`/api/admin/users/${userId}/suspend`, {
+        method: 'POST',
+        headers: { ...window.Auth.headers(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ suspended }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        window.Toast?.show(data.error || 'Action failed', 'error');
+        return;
+      }
+      window.Toast?.show(suspended ? 'User suspended' : 'Suspension lifted', 'success');
+      await load();
+    } catch (e) {
+      window.Toast?.show(e.message || String(e), 'error');
+    }
+  }
+
+  // ── Events ───────────────────────────────────────────────────────────────
+  let _searchTimer = 0;
+  $('filter-search').addEventListener('input', (e) => {
+    // Debounce so 100-row + sparkline re-render isn't triggered on every
+    // keystroke; 150ms is short enough to feel instant but long enough to
+    // skip rapid typing.
+    const v = e.target.value;
+    clearTimeout(_searchTimer);
+    _searchTimer = setTimeout(() => { state.search = v; render(); }, 150);
+  });
+  $('filter-sort').addEventListener('change', (e) => { state.sort = e.target.value; render(); });
+  $('filter-has-activity').addEventListener('change', (e) => {
+    state.hasActivity = e.target.checked; render();
+  });
+  $('btn-refresh').addEventListener('click', load);
+
+  document.querySelectorAll('.status-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.status = btn.dataset.status;
+      document.querySelectorAll('.status-tab').forEach(b => {
+        const active = b.dataset.status === state.status;
+        b.classList.toggle('bg-white', active);
+        b.classList.toggle('dark:bg-dk-card', active);
+        b.classList.toggle('text-ink-primary', active);
+        b.classList.toggle('shadow-sm', active);
+        b.classList.toggle('text-ink-secondary', !active);
+      });
+      render();
+    });
+  });
+  // Trigger initial active styling on "All".
+  document.querySelector('.status-tab[data-status="all"]').click();
+
+  // Row expand on row click. The dead `more_vert` action column is gone, so
+  // we only need to skip clicks on the suspend / reveal buttons.
+  $('users-body').addEventListener('click', (e) => {
+    const revealBtn = e.target.closest('.reveal-btn');
+    if (revealBtn) {
+      e.stopPropagation();
+      const id = parseInt(revealBtn.dataset.id, 10);
+      doReveal(id);
+      return;
+    }
+
+    const suspendBtn = e.target.closest('.suspend-btn');
+    if (suspendBtn) {
+      const id = parseInt(suspendBtn.dataset.id, 10);
+      const suspended = suspendBtn.dataset.suspend === 'true';
+      const u = state.users.find(x => x.user_id === id);
+      state.pendingSuspend = {id, suspended, user: u};
+      const verb = suspended ? 'Suspend' : 'Lift suspension on';
+      $('suspend-title').textContent = `${verb} ${u?.email || 'user'}?`;
+      $('suspend-body').textContent  = suspended
+        ? 'Auto-trading will be turned off immediately. The user keeps their login and manual trade access.'
+        : 'The user will be removed from the suspended list. Auto-trading stays off until they re-enable it themselves.';
+      $('suspend-confirm').textContent = suspended ? 'Suspend' : 'Lift suspension';
+      $('suspend-confirm').classList.toggle('bg-error', suspended);
+      $('suspend-confirm').classList.toggle('bg-tertiary', !suspended);
+      openModal();
+      return;
+    }
+    const row = e.target.closest('.user-row');
+    if (!row) return;
+    const id = parseInt(row.dataset.id, 10);
+    if (state.expanded.has(id)) state.expanded.delete(id);
+    else                        state.expanded.add(id);
+    render();
+  });
+
+  // ── Modal: open/close + Esc + backdrop click + focus trap ───────────────
+  let _lastFocused = null;
+
+  function openModal() {
+    _lastFocused = document.activeElement;
+    $('suspend-modal').classList.remove('hidden');
+    // Defer focus to next tick so the browser has rendered the modal.
+    setTimeout(() => $('suspend-cancel').focus(), 0);
+  }
+
+  function closeModal() {
+    state.pendingSuspend = null;
+    $('suspend-modal').classList.add('hidden');
+    if (_lastFocused && _lastFocused.focus) _lastFocused.focus();
+  }
+
+  // Backdrop click — only when the click hits the wrapper, not the inner card.
+  $('suspend-modal').addEventListener('click', (e) => {
+    if (e.target === $('suspend-modal')) closeModal();
+  });
+
+  // Esc anywhere closes the modal when it's open.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if ($('suspend-modal').classList.contains('hidden')) return;
+    closeModal();
+  });
+
+  // Tiny focus trap: keep Tab cycling between Cancel and Confirm.
+  $('suspend-modal').addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const focusables = [$('suspend-cancel'), $('suspend-confirm')];
+    const idx = focusables.indexOf(document.activeElement);
+    if (idx === -1) return;
+    e.preventDefault();
+    const next = e.shiftKey
+      ? (idx === 0 ? focusables[focusables.length - 1] : focusables[idx - 1])
+      : (idx === focusables.length - 1 ? focusables[0] : focusables[idx + 1]);
+    next.focus();
+  });
+
+  $('suspend-cancel').addEventListener('click', closeModal);
+  $('suspend-confirm').addEventListener('click', async () => {
+    const p = state.pendingSuspend;
+    $('suspend-modal').classList.add('hidden');
+    if (_lastFocused && _lastFocused.focus) _lastFocused.focus();
+    if (p) await doSuspend(p.id, p.suspended);
+    state.pendingSuspend = null;
+  });
+
+  // Boot. The page route is open server-side (matching the rest of the app's
+  // page-level convention); access is enforced by the API at /api/admin/users.
+  // Non-admins land here, hit 403, and see the forbidden-state panel with the
+  // rest of the page hidden.
+  load();
+})();
+</script>
+{% endblock %}

@@ -22,6 +22,8 @@ ENV/
 *.db-journal
 *.db-wal
 *.db-shm
+*.db.bak*
+*.bak
 *.sqlite
 *.sqlite3
 

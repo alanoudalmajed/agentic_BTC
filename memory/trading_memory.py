@@ -1333,12 +1333,12 @@ def get_risk_settings(user_id: int) -> dict:
 
     if not row:
         return {
-            "enabled": False, "stop_loss_pct": 0.10,
+            "enabled": False, "stop_loss_pct": 0.50,
             "peak_portfolio": None, "paused": False, "last_check": None,
         }
     return {
         "enabled":        bool(row["risk_enabled"]),
-        "stop_loss_pct":  float(row["risk_stop_loss_pct"] or 0.10),
+        "stop_loss_pct":  float(row["risk_stop_loss_pct"] or 0.50),
         "peak_portfolio": float(row["risk_peak_portfolio"]) if row["risk_peak_portfolio"] is not None else None,
         "paused":         bool(row["risk_paused"]),
         "last_check":     row["risk_last_check"],

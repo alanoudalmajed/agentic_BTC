@@ -594,7 +594,7 @@ async function loadRiskState() {
     if (r.error) { setRiskState('off'); return; }
 
     $('risk-enabled').checked = !!r.enabled;
-    $('risk-pct').value       = Math.round((r.stop_loss_pct || 0.10) * 100);
+    $('risk-pct').value       = Math.round((r.stop_loss_pct || 0.50) * 100);
     $('risk-pct-display').textContent = $('risk-pct').value + '%';
 
     $('risk-peak').textContent    = r.peak_portfolio != null ? '$' + fmt(r.peak_portfolio) : '--';
@@ -602,8 +602,8 @@ async function loadRiskState() {
 
     if (r.drawdown_pct != null) {
       const pct = (r.drawdown_pct * 100).toFixed(2) + '%';
-      const cls = r.drawdown_pct >= (r.stop_loss_pct || 0.10) ? 'text-error'
-                : r.drawdown_pct >= (r.stop_loss_pct || 0.10) * 0.5 ? 'text-warn'
+      const cls = r.drawdown_pct >= (r.stop_loss_pct || 0.50) ? 'text-error'
+                : r.drawdown_pct >= (r.stop_loss_pct || 0.50) * 0.5 ? 'text-warn'
                 : 'text-tertiary';
       $('risk-drawdown').textContent = pct;
       $('risk-drawdown').className   = 'text-base font-bold font-mono ' + cls;
@@ -690,71 +690,290 @@ $('risk-check-now').addEventListener('click', async () => {
 //   * a coloured progress bar (green → warn → red as usage approaches cap)
 //   * the input that controls the cap itself
 //
-// ── Daily Auto-Trade (scheduler) ───────────────────────────────────────
-// Single toggle replaces the prior start/stop button pair. The toggle's
-// visual state is the source of truth for "is the schedule on?" — no
-// separate status pill needed.
-let _schedOn = false;
-let _schedBusy = false;
+// ── Auto-trade schedule (admin: edit slots · user: opt in to slots) ──────
+//
+// Single card serves both audiences via .admin-only / .user-only swaps in
+// the markup. JS keeps two pieces of state in sync with the server:
+//
+//   • _admin_times — the system-wide list of HH:MM slots (admin authoritative)
+//   • _user_times  — the slots THIS user opted into (subset of admin's list)
+//
+// Admin edits are buffered locally (chip add/remove) until "Save schedule"
+// hits POST /api/scheduler/times. User checkbox flips fire PUT
+// /api/me/run_times immediately — no save button needed since each slot is
+// a single-bit choice.
 
-function paintSchedToggle(on) {
-  _schedOn = !!on;
-  const sw   = $('sched-toggle');
-  const knob = $('sched-toggle-knob');
-  if (!sw || !knob) return;
-  sw.setAttribute('aria-checked', _schedOn ? 'true' : 'false');
-  sw.className = 'relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary/40 ' +
-    (_schedOn ? 'bg-tertiary' : 'bg-border-default dark:bg-dk-border');
-  knob.className = 'inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ' +
-    (_schedOn ? 'translate-x-[22px]' : 'translate-x-0.5');
+let _admin_times      = [];
+let _user_times       = [];
+let _user_auto_on     = false;
+let _sched_active     = false;
+let _sched_next_run   = null;
+let _sched_max_times  = 6;
+let _sched_tz_name    = 'Asia/Riyadh';
+
+function _tzShort(name) {
+  return (name || '').split('/').pop().replace(/_/g, ' ') || 'local';
 }
+
+function paintSchedState() {
+  const el = $('sched-state');
+  if (!el) return;
+  const base = 'inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tabular-nums ';
+  if (_sched_active && _admin_times.length) {
+    el.textContent = `${_admin_times.length}× / day`;
+    el.className = base + 'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary';
+  } else if (_admin_times.length) {
+    el.textContent = 'Paused';
+    el.className = base + 'bg-warn-bg dark:bg-[#1a170c] text-warn';
+  } else {
+    el.textContent = 'Off';
+    el.className = base + 'bg-surface dark:bg-dk-bg text-ink-secondary';
+  }
+}
+
+// ── Admin view ──────────────────────────────────────────────────────────
+
+function renderAdminChips() {
+  const c = $('admin-time-chips');
+  if (!c) return;
+  if (_admin_times.length === 0) {
+    c.innerHTML = '<p class="text-[11px] text-ink-tertiary italic">No times set — pick a preset or add custom times.</p>';
+  } else {
+    c.innerHTML = _admin_times.map(t => `
+      <span class="inline-flex items-center gap-1 px-2 py-1 bg-surface dark:bg-dk-bg rounded-md border border-border-default dark:border-dk-border text-xs font-mono text-ink-primary dark:text-on-surface">
+        ${t}
+        <button type="button" data-remove="${t}" aria-label="Remove ${t}"
+                class="text-ink-tertiary hover:text-error inline-flex">
+          <span class="material-symbols-outlined text-[14px]">close</span>
+        </button>
+      </span>`).join('');
+    c.querySelectorAll('[data-remove]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        _admin_times = _admin_times.filter(t => t !== btn.dataset.remove);
+        renderAdminChips();
+        updateSchedCount();
+      });
+    });
+  }
+  updateSchedCount();
+}
+
+function updateSchedCount() {
+  const el = $('sched-count');
+  if (el) el.textContent = `${_admin_times.length} / ${_sched_max_times}`;
+  const max = $('sched-max');
+  if (max) max.textContent = String(_sched_max_times);
+}
+
+function applyPreset(n) {
+  // Evenly spaced N times starting at 00:00. 6 → 00,04,08,12,16,20.
+  const step = 24 / n;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const h = Math.floor(i * step);
+    out.push(String(h).padStart(2, '0') + ':00');
+  }
+  _admin_times = out;
+  renderAdminChips();
+}
+
+function addCustomTime() {
+  const raw = ($('admin-time-add').value || '').trim();
+  if (!raw) { Toast.show('Pick a time first', 'info'); return; }
+  // Normalise to HH:MM (browsers already format the time input but be defensive).
+  const [hh, mm] = raw.split(':');
+  const t = `${String(parseInt(hh, 10) || 0).padStart(2,'0')}:${String(parseInt(mm, 10) || 0).padStart(2,'0')}`;
+  if (_admin_times.includes(t)) { Toast.show('Already in the list', 'info'); return; }
+  if (_admin_times.length >= _sched_max_times) {
+    Toast.show(`Maximum ${_sched_max_times} times allowed`, 'warn');
+    return;
+  }
+  _admin_times = [..._admin_times, t].sort();
+  renderAdminChips();
+}
+
+async function saveAdminTimes() {
+  try {
+    const r = await fetch('/api/scheduler/times', {
+      method:  'POST',
+      headers: { ...Auth.headers(), 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ times: _admin_times }),
+    }).then(r => r.json());
+    if (!r.ok) { Toast.show(r.error || 'Save failed', 'error'); return; }
+    Toast.show(_admin_times.length
+      ? `Schedule saved (${r.times.length}× / day)`
+      : 'Schedule cleared', 'success');
+    if (r.users_pruned > 0) {
+      Toast.show(`${r.users_pruned} user(s) had stale slots pruned`, 'info');
+    }
+    await loadSched();
+  } catch (e) {
+    Toast.show('Save failed: ' + e.message, 'error');
+  }
+}
+
+async function pauseAdminTimes() {
+  if (!confirm('Pause the schedule? The saved times stay; nothing fires until you save again.')) return;
+  try {
+    await fetch('/api/scheduler/stop', { method: 'POST', headers: Auth.headers() });
+    Toast.show('Schedule paused', 'info');
+    await loadSched();
+  } catch (e) {
+    Toast.show('Pause failed', 'error');
+  }
+}
+
+// ── User view ───────────────────────────────────────────────────────────
+
+function paintUserToggle() {
+  const sw   = $('user-auto-toggle');
+  const knob = $('user-auto-toggle-knob');
+  if (!sw || !knob) return;
+  sw.setAttribute('aria-checked', _user_auto_on ? 'true' : 'false');
+  sw.className = 'relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary/40 ' +
+    (_user_auto_on ? 'bg-tertiary' : 'bg-border-default dark:bg-dk-border');
+  knob.className = 'inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ' +
+    (_user_auto_on ? 'translate-x-[22px]' : 'translate-x-0.5');
+}
+
+function renderUserTimes() {
+  const list = $('user-times-list');
+  if (!list) return;
+  if (_admin_times.length === 0) {
+    list.innerHTML = '<p class="text-[11px] text-ink-tertiary italic">No system schedule yet — ask the admin to configure run times.</p>';
+    return;
+  }
+  const tz = _tzShort(_sched_tz_name);
+  const muted = _user_auto_on ? '' : 'opacity-50';
+  list.innerHTML = _admin_times.map(t => {
+    const checked  = _user_times.includes(t) ? 'checked' : '';
+    const disabled = _user_auto_on ? '' : 'disabled';
+    return `
+      <label class="flex items-center gap-2 py-1 ${muted} ${_user_auto_on ? 'cursor-pointer' : ''}">
+        <input type="checkbox" ${checked} ${disabled} data-slot="${t}"
+               class="!w-4 !h-4 accent-primary"/>
+        <span class="font-mono text-xs text-ink-primary dark:text-on-surface tabular-nums">${t}</span>
+        <span class="text-[10px] text-ink-tertiary uppercase tracking-wide">${tz}</span>
+      </label>`;
+  }).join('');
+  list.querySelectorAll('input[data-slot]').forEach(cb => {
+    cb.addEventListener('change', saveUserTimes);
+  });
+}
+
+async function saveUserTimes() {
+  const checked = Array.from(
+    document.querySelectorAll('#user-times-list input[data-slot]:checked')
+  ).map(cb => cb.dataset.slot);
+  try {
+    const r = await fetch('/api/me/run_times', {
+      method:  'PUT',
+      headers: { ...Auth.headers(), 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ times: checked }),
+    }).then(r => r.json());
+    if (!r.ok) { Toast.show(r.error || 'Save failed', 'error'); return; }
+    _user_times = r.user_times || [];
+    paintUserNextRun();
+  } catch (e) {
+    Toast.show('Save failed', 'error');
+  }
+}
+
+async function toggleUserAuto() {
+  const next = !_user_auto_on;
+  try {
+    const r = await fetch('/api/me/auto_trade', {
+      method:  'PUT',
+      headers: { ...Auth.headers(), 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ enabled: next }),
+    }).then(r => r.json());
+    if (!r.ok) { Toast.show('Update failed', 'error'); return; }
+    _user_auto_on = !!r.auto_enabled;
+    _user_times   = r.user_times || [];
+    paintUserToggle();
+    renderUserTimes();
+    paintUserNextRun();
+    Toast.show(_user_auto_on ? 'Auto-trade on' : 'Auto-trade off', _user_auto_on ? 'success' : 'info');
+  } catch (e) {
+    Toast.show('Update failed', 'error');
+  }
+}
+
+function paintUserNextRun() {
+  const el = $('user-next-run');
+  if (!el) return;
+  if (!_user_auto_on) {
+    el.textContent = 'Auto-trade is off — your wallet will not auto-trade.';
+  } else if (_user_times.length === 0) {
+    el.textContent = 'No slots checked — auto-trade is on but nothing will fire until you pick at least one.';
+  } else if (_sched_next_run) {
+    el.textContent = `Next system run: ${_sched_next_run}`;
+  } else {
+    el.textContent = '';
+  }
+}
+
+function paintAdminNextRun() {
+  const el = $('admin-next-run');
+  if (!el) return;
+  if (!_admin_times.length) {
+    el.textContent = 'No times configured. Pick a preset or add at least one.';
+  } else if (!_sched_active) {
+    el.textContent = 'Schedule paused. Click "Save schedule" to re-arm.';
+  } else if (_sched_next_run) {
+    el.textContent = `Next run: ${_sched_next_run}`;
+  } else {
+    el.textContent = `${_admin_times.length} time${_admin_times.length === 1 ? '' : 's'} configured.`;
+  }
+}
+
+// ── Combined load — pulls scheduler status + per-user opt-in in parallel ─
 
 async function loadSched() {
   try {
-    const d = await fetch('/api/scheduler/status', { headers: Auth.headers() }).then(r => r.json());
-    // Pretty timezone tag — strip the "Continent/" prefix and underscores so
-    // "Asia/Riyadh" → "Riyadh". Falls back to the raw tz_name (or "local").
-    const tzShort = (d.tz_name || '').split('/').pop().replace(/_/g, ' ') || 'local';
-    paintSchedToggle(!!d.active);
-    if (d.active) {
-      $('sched-detail').textContent = d.next_run
-        ? `${d.next_run} (${d.time_et} ${tzShort} daily)`
-        : `Daily at ${d.time_et} ${tzShort}`;
-      if (d.time_et) $('sched-input').value = d.time_et;
-    } else {
-      $('sched-detail').textContent = 'Off — runs trigger manually from the Trade page.';
-    }
+    const [status, me] = await Promise.all([
+      fetch('/api/scheduler/status',  { headers: Auth.headers() }).then(r => r.json()),
+      fetch('/api/me/auto_trade',     { headers: Auth.headers() }).then(r => r.json()),
+    ]);
+
+    _admin_times     = status.times || [];
+    _sched_active    = !!status.active;
+    _sched_next_run  = status.next_run || null;
+    _sched_tz_name   = status.tz_name || _sched_tz_name;
+    _sched_max_times = Number.isFinite(status.max_times) ? status.max_times : _sched_max_times;
+
+    _user_auto_on = !!me.auto_enabled;
+    _user_times   = me.user_times || [];
+
+    paintSchedState();
+    renderAdminChips();
+    paintAdminNextRun();
+    paintUserToggle();
+    renderUserTimes();
+    paintUserNextRun();
   } catch (e) {
-    paintSchedToggle(false);
-    $('sched-detail').textContent = 'Status unavailable.';
+    paintSchedState();
+    const a = $('admin-next-run'); if (a) a.textContent = 'Status unavailable.';
+    const u = $('user-next-run');  if (u) u.textContent = 'Status unavailable.';
   }
 }
 
-$('sched-toggle').addEventListener('click', async () => {
-  if (_schedBusy) return;
-  _schedBusy = true;
-  // Optimistic flip so the click feels instant; loadSched() reconciles.
-  const wasOn = _schedOn;
-  paintSchedToggle(!wasOn);
-  try {
-    if (wasOn) {
-      await fetch('/api/scheduler/stop', { method: 'POST', headers: Auth.headers() });
-      Toast.show('Auto-trading off', 'info');
-    } else {
-      const time = $('sched-input').value || '00:00';
-      const r = await fetch('/api/scheduler/start?time_et=' + encodeURIComponent(time), {
-        method: 'POST', headers: Auth.headers(),
-      }).then(r => r.json());
-      const tzShort = (r && r.tz_name || '').split('/').pop().replace(/_/g, ' ') || 'local';
-      Toast.show(`Auto-trading on at ${time} ${tzShort}`, 'success');
-    }
-  } catch (e) {
-    Toast.show(wasOn ? 'Failed to stop scheduler' : 'Failed to start scheduler', 'error');
-  } finally {
-    _schedBusy = false;
-    loadSched();
-  }
+// ── Wire up controls ────────────────────────────────────────────────────
+
+document.querySelectorAll('.sched-preset').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const n = parseInt(btn.dataset.preset, 10);
+    if (n > 0 && n <= _sched_max_times) applyPreset(n);
+  });
 });
+
+$('admin-time-add-btn')?.addEventListener('click', addCustomTime);
+$('admin-time-add')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); addCustomTime(); }
+});
+$('admin-times-save')?.addEventListener('click', saveAdminTimes);
+$('admin-times-stop')?.addEventListener('click', pauseAdminTimes);
+$('user-auto-toggle')?.addEventListener('click', toggleUserAuto);
 
 loadKeyState();
 loadRiskState();
