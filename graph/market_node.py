@@ -206,7 +206,8 @@ def market_analysis_node(state: TradingState) -> TradingState:
     print(f"  Current price: ${summary['current_price']:,.2f} | RSI: {summary['rsi_14']} | "
           f"vs SMA20: {summary['price_vs_sma20']} | vs SMA50: {summary['price_vs_sma50']}")
 
-    signal, confidence, reasons = run_signal_agent(build_market_prompt(summary), "Market")
+    prompt = build_market_prompt(summary)
+    signal, confidence, reasons, raw, meta = run_signal_agent(prompt, "Market")
 
     # Market is the single source of truth for market facts (incl. volatility).
     vol_regime, atr_now, atr_avg = classify_volatility(window_df)
@@ -219,4 +220,11 @@ def market_analysis_node(state: TradingState) -> TradingState:
         "btc_price_at_decision":    summary["current_price"],
         "market_volatility_regime": vol_regime,
         "market_atr_14":            atr_now,
+        "market_trace": {
+            "source": "Binance OHLCV (90 days)",
+            "input":  summary,
+            "prompt": prompt,
+            "raw":    raw,
+            "meta":   meta,
+        },
     }

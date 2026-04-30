@@ -44,6 +44,12 @@ html.dark ::-webkit-scrollbar-thumb { background: #2a2f3a; }
 html[data-view-mode="user"] .admin-only { display: none !important; }
 html[data-view-mode="admin"] .user-only { display: none !important; }
 
+/* `.admin-actual-only` is gated on real admin status (data-actual-admin),
+   NOT on the view-mode toggle. Use this for admin tooling that an admin
+   needs even while previewing the user UI — e.g. Raw API Input on agent
+   cards. Hidden from non-admins entirely (no leak into user view). */
+html:not([data-actual-admin="true"]) .admin-actual-only { display: none !important; }
+
 /* Admin-mode visual indicators — purple accent so the admin always knows
    they're in the privileged view (and won't accidentally treat it as the
    user-facing UI when reviewing screenshots / sharing screens). */

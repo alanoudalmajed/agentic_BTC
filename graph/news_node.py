@@ -126,10 +126,17 @@ News articles (ranked by relevance):
 }}
 """
 
-    signal, confidence, reasons = run_signal_agent(prompt, "News")
+    signal, confidence, reasons, raw, meta = run_signal_agent(prompt, "News")
 
     return {
         "news_signal":     signal,
         "news_confidence": confidence,
         "news_reasons":    reasons,
+        "news_trace": {
+            "source": "CryptoNews API (BTC, last 24h)",
+            "input":  articles,
+            "prompt": prompt,
+            "raw":    raw,
+            "meta":   meta,
+        },
     }

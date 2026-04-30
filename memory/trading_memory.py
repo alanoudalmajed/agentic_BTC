@@ -18,7 +18,6 @@ Public API:
   create_user / get_user_by_email / get_user_by_id
   get_/update_binance_keys / delete_binance_keys
   get_/update_risk_settings / list_risk_enabled_users
-  get_/update_trading_limits
 """
 
 import json
@@ -174,13 +173,19 @@ CREATE TABLE IF NOT EXISTS users (
 _USERS_NEW_COLUMNS: list[tuple[str, str]] = [
     # Risk management — drawdown stop-loss
     ("risk_enabled",         "INTEGER DEFAULT 0"),    # off by default; opt-in
-    ("risk_stop_loss_pct",   "REAL DEFAULT 0.10"),    # 10% drawdown threshold
+    ("risk_stop_loss_pct",   "REAL DEFAULT 0.50"),    # 50% drawdown threshold (catastrophic floor)
     ("risk_peak_portfolio",  "REAL"),                 # high-water mark (USD)
     ("risk_paused",          "INTEGER DEFAULT 0"),    # set to 1 once stop-loss fires
     ("risk_last_check",      "TEXT"),                 # ISO timestamp of last hourly check
     # Trading limits (per user, enforced before each trade)
     ("max_trades_per_day",   "INTEGER DEFAULT 5"),
     ("cooldown_after_losses","INTEGER DEFAULT 2"),    # pause after N consecutive losing trades
+    # Admin moderation — set by an admin from the Users page. Independent of
+    # the user's own auto_trade_enabled flag so an admin can suspend without
+    # losing the user's previous opt-in state.
+    ("admin_suspended",      "INTEGER DEFAULT 0"),
+    ("admin_suspended_at",   "TEXT"),
+    ("admin_suspended_by",   "INTEGER"),             # user_id of the admin who suspended
 ]
 
 _COLUMNS = [
@@ -268,6 +273,18 @@ def _initialize_schema(conn: sqlite3.Connection) -> None:
         if admin:
             conn.execute("UPDATE meta_runs SET user_id = ? WHERE user_id = 0", (admin["id"],))
 
+    # ── system_settings: small key/value store for admin-configurable globals
+    # (currently used by the multi-time auto-trade scheduler so the admin's
+    # chosen run-times survive restarts — the previous in-memory state was lost
+    # on every reboot and silently fell back to the hardcoded default).
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS system_settings (
+            key        TEXT PRIMARY KEY,
+            value      TEXT,
+            updated_at TEXT DEFAULT (datetime('now'))
+        )
+    """)
+
     # ── Indexes for the queries we actually run
     conn.execute("CREATE INDEX IF NOT EXISTS idx_trades_user_date "
                  "ON trades(user_id, date)")
@@ -279,6 +296,387 @@ def _initialize_schema(conn: sqlite3.Connection) -> None:
                  "ON users(google_id)")
 
     conn.commit()
+
+    # Apply versioned migrations after the legacy idempotent setup. Anything
+    # *new* (CHECK constraints, FK constraints, structural rebuilds) goes
+    # through `_MIGRATIONS` so we have a single source of truth + audit trail
+    # of what's been applied.
+    _run_migrations(conn)
+
+
+# ── Migrations framework ─────────────────────────────────────────────────────
+#
+# SQLite has no ALTER TABLE ADD CONSTRAINT, so structural changes (adding FK,
+# CHECK, dropping columns) require the "12-step rebuild" pattern: create a new
+# table with the desired shape, copy rows, drop the old, rename. The framework
+# below tracks which migrations have been applied so they never run twice and
+# wraps each one in a transaction so a half-applied migration cannot leak.
+#
+# To add a new migration: append a (name, fn) pair to _MIGRATIONS at the
+# bottom of this section. NEVER reorder or edit an applied migration in place
+# — that breaks the audit and produces silently-divergent schemas across
+# environments. If you need to undo something, write a *new* migration that
+# does the inverse.
+
+def _run_migrations(conn: sqlite3.Connection) -> None:
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+            name       TEXT PRIMARY KEY,
+            applied_at TEXT DEFAULT (datetime('now'))
+        )
+    """)
+    applied = {r[0] for r in conn.execute(
+        "SELECT name FROM schema_migrations").fetchall()}
+
+    for name, fn in _MIGRATIONS:
+        if name in applied:
+            continue
+        # FK enforcement must be off during a rebuild so child rows aren't
+        # cascade-deleted when we DROP the old parent table. Per SQLite docs:
+        # toggle outside the transaction, then verify integrity before commit.
+        conn.execute("PRAGMA foreign_keys = OFF")
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            fn(conn)
+            violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+            if violations:
+                conn.execute("ROLLBACK")
+                raise RuntimeError(
+                    f"Migration {name!r} produced FK violations: {violations}"
+                )
+            conn.execute(
+                "INSERT INTO schema_migrations (name) VALUES (?)", (name,))
+            conn.commit()
+        except Exception:
+            try: conn.execute("ROLLBACK")
+            except Exception: pass
+            raise
+        finally:
+            conn.execute("PRAGMA foreign_keys = ON")
+
+
+def _migration_001_users_constraints(conn: sqlite3.Connection) -> None:
+    """Rebuild `users` to:
+      • drop the dead `auto_trade_paused_until` column (never read),
+      • add CHECK constraints on every boolean flag (0 or 1),
+      • add a login-method CHECK (must have password OR google id),
+      • add a self-referencing FK on admin_suspended_by → users(id).
+    """
+    conn.executescript("""
+        CREATE TABLE users_new (
+            id                       INTEGER PRIMARY KEY AUTOINCREMENT,
+            email                    TEXT UNIQUE NOT NULL,
+            hashed_password          TEXT,
+            google_id                TEXT,
+            full_name                TEXT,
+            is_admin                 INTEGER NOT NULL DEFAULT 0
+                                     CHECK (is_admin IN (0, 1)),
+
+            binance_api_key          TEXT,
+            binance_secret           TEXT,
+            use_testnet              INTEGER NOT NULL DEFAULT 1
+                                     CHECK (use_testnet IN (0, 1)),
+
+            auto_trade_enabled       INTEGER NOT NULL DEFAULT 0
+                                     CHECK (auto_trade_enabled IN (0, 1)),
+            auto_trade_time_et       TEXT,
+            max_daily_loss_usdt      REAL DEFAULT 50.0,
+            max_position_pct         REAL DEFAULT 0.10,
+            last_auto_trade_date     TEXT,
+
+            risk_enabled             INTEGER NOT NULL DEFAULT 0
+                                     CHECK (risk_enabled IN (0, 1)),
+            risk_stop_loss_pct       REAL DEFAULT 0.50,
+            risk_peak_portfolio      REAL,
+            risk_paused              INTEGER NOT NULL DEFAULT 0
+                                     CHECK (risk_paused IN (0, 1)),
+            risk_last_check          TEXT,
+
+            max_trades_per_day       INTEGER DEFAULT 5,
+            cooldown_after_losses    INTEGER DEFAULT 2,
+
+            admin_suspended          INTEGER NOT NULL DEFAULT 0
+                                     CHECK (admin_suspended IN (0, 1)),
+            admin_suspended_at       TEXT,
+            admin_suspended_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+
+            created_at               TEXT NOT NULL DEFAULT (datetime('now')),
+
+            CHECK (hashed_password IS NOT NULL OR google_id IS NOT NULL)
+        );
+    """)
+    conn.execute("""
+        INSERT INTO users_new (
+            id, email, hashed_password, google_id, full_name, is_admin,
+            binance_api_key, binance_secret, use_testnet,
+            auto_trade_enabled, auto_trade_time_et,
+            max_daily_loss_usdt, max_position_pct, last_auto_trade_date,
+            risk_enabled, risk_stop_loss_pct, risk_peak_portfolio,
+            risk_paused, risk_last_check,
+            max_trades_per_day, cooldown_after_losses,
+            admin_suspended, admin_suspended_at, admin_suspended_by,
+            created_at
+        )
+        SELECT
+            id, email, hashed_password, google_id, full_name,
+            COALESCE(is_admin, 0),
+            binance_api_key, binance_secret,
+            COALESCE(use_testnet, 1),
+            COALESCE(auto_trade_enabled, 0), auto_trade_time_et,
+            COALESCE(max_daily_loss_usdt, 50.0),
+            COALESCE(max_position_pct, 0.10),
+            last_auto_trade_date,
+            COALESCE(risk_enabled, 0),
+            COALESCE(risk_stop_loss_pct, 0.50),
+            risk_peak_portfolio,
+            COALESCE(risk_paused, 0),
+            risk_last_check,
+            COALESCE(max_trades_per_day, 5),
+            COALESCE(cooldown_after_losses, 2),
+            COALESCE(admin_suspended, 0), admin_suspended_at, admin_suspended_by,
+            COALESCE(created_at, datetime('now'))
+        FROM users
+    """)
+    conn.executescript("""
+        DROP TABLE users;
+        ALTER TABLE users_new RENAME TO users;
+        CREATE INDEX IF NOT EXISTS idx_users_google_id ON users(google_id);
+    """)
+
+
+def _migration_002_trades_with_fk(conn: sqlite3.Connection) -> None:
+    """Rebuild `trades` to add proper FK constraints:
+      • user_id → users(id) ON DELETE CASCADE
+      • meta_run_id → meta_runs(id) ON DELETE SET NULL
+    Orphan meta_run_id values (pointing to a non-existent run) are nulled out
+    during the copy so the FK doesn't reject them.
+    """
+    conn.executescript("""
+        CREATE TABLE trades_new (
+            user_id              INTEGER NOT NULL
+                                 REFERENCES users(id) ON DELETE CASCADE,
+            date                 TEXT NOT NULL,
+
+            market_signal        TEXT,
+            market_confidence    REAL,
+            market_reasons       TEXT,
+
+            news_signal          TEXT,
+            news_confidence      REAL,
+            news_reasons         TEXT,
+
+            economic_signal      TEXT,
+            economic_confidence  REAL,
+            economic_reasons     TEXT,
+
+            onchain_signal       TEXT,
+            onchain_confidence   REAL,
+            onchain_reasons      TEXT,
+
+            market_weight        REAL,
+            news_weight          REAL,
+            economic_weight      REAL,
+            onchain_weight       REAL,
+            market_weight_prev   REAL,
+            news_weight_prev     REAL,
+            economic_weight_prev REAL,
+            onchain_weight_prev  REAL,
+            weight_changes       TEXT,
+
+            position_buy_pct        REAL,
+            position_sell_pct       REAL,
+            position_size_reasoning TEXT,
+            volatility_regime       TEXT,
+
+            combined_score      REAL,
+            action              TEXT,
+            action_reason       TEXT,
+            execution_status    TEXT,
+            order_id            TEXT,
+            amount              REAL,
+
+            btc_price           REAL,
+            usdt_before         REAL,
+            btc_before          REAL,
+            usdt_after          REAL,
+            btc_after           REAL,
+
+            portfolio_before    REAL,
+            portfolio_after     REAL,
+            pnl_usdt            REAL,
+            cumulative_pnl_usdt REAL,
+
+            operation_number    INTEGER,
+            meta_run_id         INTEGER REFERENCES meta_runs(id) ON DELETE SET NULL,
+
+            PRIMARY KEY (user_id, date)
+        );
+    """)
+    conn.execute("""
+        INSERT INTO trades_new (
+            user_id, date,
+            market_signal, market_confidence, market_reasons,
+            news_signal, news_confidence, news_reasons,
+            economic_signal, economic_confidence, economic_reasons,
+            onchain_signal, onchain_confidence, onchain_reasons,
+            market_weight, news_weight, economic_weight, onchain_weight,
+            market_weight_prev, news_weight_prev, economic_weight_prev, onchain_weight_prev,
+            weight_changes,
+            position_buy_pct, position_sell_pct, position_size_reasoning,
+            volatility_regime, combined_score, action, action_reason,
+            execution_status, order_id, amount,
+            btc_price, usdt_before, btc_before, usdt_after, btc_after,
+            portfolio_before, portfolio_after, pnl_usdt, cumulative_pnl_usdt,
+            operation_number, meta_run_id
+        )
+        SELECT
+            user_id, date,
+            market_signal, market_confidence, market_reasons,
+            news_signal, news_confidence, news_reasons,
+            economic_signal, economic_confidence, economic_reasons,
+            onchain_signal, onchain_confidence, onchain_reasons,
+            market_weight, news_weight, economic_weight, onchain_weight,
+            market_weight_prev, news_weight_prev, economic_weight_prev, onchain_weight_prev,
+            weight_changes,
+            position_buy_pct, position_sell_pct, position_size_reasoning,
+            volatility_regime, combined_score, action, action_reason,
+            execution_status, order_id, amount,
+            btc_price, usdt_before, btc_before, usdt_after, btc_after,
+            portfolio_before, portfolio_after, pnl_usdt, cumulative_pnl_usdt,
+            operation_number,
+            CASE WHEN meta_run_id IN (SELECT id FROM meta_runs)
+                 THEN meta_run_id ELSE NULL END
+        FROM trades
+    """)
+    conn.executescript("""
+        DROP TABLE trades;
+        ALTER TABLE trades_new RENAME TO trades;
+        CREATE INDEX IF NOT EXISTS idx_trades_user_date
+            ON trades(user_id, date);
+        CREATE INDEX IF NOT EXISTS idx_trades_user_status
+            ON trades(user_id, execution_status, action);
+    """)
+
+
+def _migration_003_meta_runs_with_fk(conn: sqlite3.Connection) -> None:
+    """Add user_id FK to meta_runs."""
+    conn.executescript("""
+        CREATE TABLE meta_runs_new (
+            id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id              INTEGER NOT NULL
+                                 REFERENCES users(id) ON DELETE CASCADE,
+            run_at               TEXT DEFAULT (datetime('now')),
+            triggered_by         TEXT,
+            market_weight        REAL,
+            news_weight          REAL,
+            economic_weight      REAL,
+            onchain_weight       REAL,
+            market_weight_prev   REAL,
+            news_weight_prev     REAL,
+            economic_weight_prev REAL,
+            onchain_weight_prev  REAL,
+            market_score         REAL,
+            news_score           REAL,
+            economic_score       REAL,
+            onchain_score        REAL,
+            weight_changes       TEXT,
+            reasoning            TEXT,
+            applied_to_trade     TEXT,
+            action_threshold     REAL,
+            position_buy_pct     REAL,
+            position_sell_pct    REAL
+        );
+    """)
+    conn.execute("""
+        INSERT INTO meta_runs_new (
+            id, user_id, run_at, triggered_by,
+            market_weight, news_weight, economic_weight, onchain_weight,
+            market_weight_prev, news_weight_prev, economic_weight_prev, onchain_weight_prev,
+            market_score, news_score, economic_score, onchain_score,
+            weight_changes, reasoning, applied_to_trade,
+            action_threshold, position_buy_pct, position_sell_pct
+        )
+        SELECT
+            id, user_id, run_at, triggered_by,
+            market_weight, news_weight, economic_weight, onchain_weight,
+            market_weight_prev, news_weight_prev, economic_weight_prev, onchain_weight_prev,
+            market_score, news_score, economic_score, onchain_score,
+            weight_changes, reasoning, applied_to_trade,
+            action_threshold, position_buy_pct, position_sell_pct
+        FROM meta_runs
+        WHERE user_id IN (SELECT id FROM users)
+    """)
+    conn.executescript("""
+        DROP TABLE meta_runs;
+        ALTER TABLE meta_runs_new RENAME TO meta_runs;
+        CREATE INDEX IF NOT EXISTS idx_meta_runs_user_pending
+            ON meta_runs(user_id, applied_to_trade);
+    """)
+
+
+def _migration_005_audit_log(conn: sqlite3.Connection) -> None:
+    """Append-only audit trail for sensitive admin actions. Every row is a
+    (who, what, when, target) tuple with optional JSON metadata + request
+    fingerprint. Rows are never updated or deleted by the app — if an admin
+    is later removed, actor_id flips to NULL via FK SET NULL but the row
+    stays so the historical record is preserved."""
+    conn.executescript("""
+        CREATE TABLE IF NOT EXISTS audit_log (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts          TEXT NOT NULL DEFAULT (datetime('now')),
+            actor_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            action      TEXT NOT NULL,
+            target_id   INTEGER,
+            metadata    TEXT,
+            ip          TEXT,
+            user_agent  TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_audit_log_actor  ON audit_log(actor_id, ts);
+        CREATE INDEX IF NOT EXISTS idx_audit_log_target ON audit_log(target_id, ts);
+        CREATE INDEX IF NOT EXISTS idx_audit_log_action ON audit_log(action, ts);
+    """)
+
+
+def _migration_004_meta_reviews_with_fk(conn: sqlite3.Connection) -> None:
+    """Add user_id FK to meta_reviews."""
+    conn.executescript("""
+        CREATE TABLE meta_reviews_new (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id         INTEGER NOT NULL
+                            REFERENCES users(id) ON DELETE CASCADE,
+            review_date     TEXT NOT NULL,
+            from_op         INTEGER NOT NULL,
+            to_op           INTEGER NOT NULL,
+            total_trades    INTEGER,
+            wins            INTEGER,
+            losses          INTEGER,
+            win_rate        REAL,
+            total_pnl       REAL,
+            avg_pnl         REAL,
+            best_trade_pnl  REAL,
+            worst_trade_pnl REAL,
+            review_text     TEXT,
+            created_at      TEXT DEFAULT (datetime('now'))
+        );
+    """)
+    conn.execute("""
+        INSERT INTO meta_reviews_new
+        SELECT * FROM meta_reviews
+        WHERE user_id IN (SELECT id FROM users)
+    """)
+    conn.executescript("""
+        DROP TABLE meta_reviews;
+        ALTER TABLE meta_reviews_new RENAME TO meta_reviews;
+    """)
+
+
+_MIGRATIONS: list[tuple[str, callable]] = [
+    ("2026_04_30_01_users_constraints",  _migration_001_users_constraints),
+    ("2026_04_30_02_trades_with_fk",     _migration_002_trades_with_fk),
+    ("2026_04_30_03_meta_runs_with_fk",  _migration_003_meta_runs_with_fk),
+    ("2026_04_30_04_meta_reviews_with_fk", _migration_004_meta_reviews_with_fk),
+    ("2026_04_30_05_audit_log",          _migration_005_audit_log),
+]
 
 
 def init_db() -> None:
@@ -752,6 +1150,116 @@ def get_user_by_id(user_id: int) -> dict | None:
         conn.close()
 
 
+def list_users_with_trades() -> list[dict]:
+    """Return one row per user that has at least one trade, joined with the
+    user's email/name so the admin Performance panel can label each row
+    without a second round-trip per user."""
+    conn = _get_conn()
+    try:
+        rows = conn.execute(
+            """SELECT u.id, u.email, u.full_name, u.is_admin
+               FROM users u
+               WHERE EXISTS (SELECT 1 FROM trades t WHERE t.user_id = u.id)
+               ORDER BY u.id"""
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+def list_all_users_with_metrics() -> list[dict]:
+    """Return every user joined with lightweight trade metrics for the admin
+    Users page. One round-trip; performance-heavy fields (CR, drawdown, etc.)
+    are computed in the API layer from load_history()."""
+    conn = _get_conn()
+    try:
+        rows = conn.execute(
+            """SELECT u.id, u.email, u.full_name, u.is_admin, u.created_at,
+                      u.auto_trade_enabled, u.admin_suspended, u.admin_suspended_at,
+                      u.binance_api_key IS NOT NULL                 AS has_keys,
+                      u.use_testnet,
+                      u.risk_paused,
+                      (SELECT COUNT(*)         FROM trades t WHERE t.user_id = u.id) AS trade_count,
+                      (SELECT MAX(t.date)      FROM trades t WHERE t.user_id = u.id) AS last_trade_date,
+                      (SELECT t.portfolio_after FROM trades t
+                          WHERE t.user_id = u.id ORDER BY t.date DESC LIMIT 1)       AS last_portfolio,
+                      (SELECT t.btc_after      FROM trades t
+                          WHERE t.user_id = u.id ORDER BY t.date DESC LIMIT 1)       AS last_btc,
+                      (SELECT t.usdt_after     FROM trades t
+                          WHERE t.user_id = u.id ORDER BY t.date DESC LIMIT 1)       AS last_usdt,
+                      (SELECT t.btc_price      FROM trades t
+                          WHERE t.user_id = u.id ORDER BY t.date DESC LIMIT 1)       AS last_btc_price
+               FROM users u
+               ORDER BY u.created_at DESC"""
+        ).fetchall()
+    finally:
+        conn.close()
+    return [dict(r) for r in rows]
+
+
+def append_audit(
+    actor_id: int | None,
+    action: str,
+    target_id: int | None = None,
+    metadata: dict | None = None,
+    ip: str | None = None,
+    user_agent: str | None = None,
+) -> None:
+    """Insert an audit_log row. Failures are swallowed — losing telemetry must
+    never break the action it was tracking. Callers should still surface a
+    server-side log line so we can detect a quiet audit outage."""
+    try:
+        conn = _get_conn()
+        try:
+            conn.execute(
+                "INSERT INTO audit_log (actor_id, action, target_id, metadata, ip, user_agent) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    actor_id,
+                    action,
+                    target_id,
+                    json.dumps(metadata) if metadata else None,
+                    ip,
+                    (user_agent[:300] if user_agent else None),
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as e:
+        print(f"[audit_log] WARN: failed to append {action!r}: {e}")
+
+
+def set_user_suspended(user_id: int, suspended: bool, admin_id: int | None = None) -> None:
+    """Admin moderation toggle. Suspending also clears auto_trade_enabled so the
+    scheduler stops picking the user up. Unsuspending does NOT re-enable auto-
+    trading — the user has to opt back in themselves, which is the safer default."""
+    conn = _get_conn()
+    try:
+        if suspended:
+            conn.execute(
+                """UPDATE users
+                   SET admin_suspended = 1,
+                       admin_suspended_at = datetime('now'),
+                       admin_suspended_by = ?,
+                       auto_trade_enabled = 0
+                   WHERE id = ?""",
+                (admin_id, user_id),
+            )
+        else:
+            conn.execute(
+                """UPDATE users
+                   SET admin_suspended = 0,
+                       admin_suspended_at = NULL,
+                       admin_suspended_by = NULL
+                   WHERE id = ?""",
+                (user_id,),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def update_binance_keys(
     user_id: int,
     api_key_encrypted: str,
@@ -868,57 +1376,6 @@ def update_risk_settings(
         conn.close()
 
 
-def get_trading_limits(user_id: int) -> dict:
-    """Return per-user trading limits with sensible defaults."""
-    conn = _get_conn()
-    try:
-        row = conn.execute(
-            """SELECT max_daily_loss_usdt, max_position_pct,
-                      max_trades_per_day, cooldown_after_losses
-               FROM users WHERE id = ?""",
-            (user_id,),
-        ).fetchone()
-    finally:
-        conn.close()
-    if not row:
-        return {"max_daily_loss_usdt": 50.0, "max_position_pct": 0.10,
-                "max_trades_per_day": 5, "cooldown_after_losses": 2}
-    return {
-        "max_daily_loss_usdt":   float(row["max_daily_loss_usdt"] or 50.0),
-        "max_position_pct":      float(row["max_position_pct"] or 0.10),
-        "max_trades_per_day":    int(row["max_trades_per_day"] or 5),
-        "cooldown_after_losses": int(row["cooldown_after_losses"] or 2),
-    }
-
-
-def update_trading_limits(
-    user_id: int,
-    *,
-    max_daily_loss_usdt: float | None = None,
-    max_position_pct: float | None = None,
-    max_trades_per_day: int | None = None,
-    cooldown_after_losses: int | None = None,
-) -> None:
-    """Patch any subset of the user's trading limits."""
-    fields, params = [], []
-    if max_daily_loss_usdt is not None:
-        fields.append("max_daily_loss_usdt = ?");   params.append(float(max_daily_loss_usdt))
-    if max_position_pct is not None:
-        fields.append("max_position_pct = ?");      params.append(float(max_position_pct))
-    if max_trades_per_day is not None:
-        fields.append("max_trades_per_day = ?");    params.append(int(max_trades_per_day))
-    if cooldown_after_losses is not None:
-        fields.append("cooldown_after_losses = ?"); params.append(int(cooldown_after_losses))
-    if not fields:
-        return
-    params.append(user_id)
-    conn = _get_conn()
-    try:
-        conn.execute(f"UPDATE users SET {', '.join(fields)} WHERE id = ?", params)
-        conn.commit()
-    finally:
-        conn.close()
-
 
 def list_risk_enabled_users() -> list[dict]:
     """Return all users with risk monitoring enabled (used by background monitor)."""
@@ -932,5 +1389,203 @@ def list_risk_enabled_users() -> list[dict]:
     finally:
         conn.close()
     return [dict(r) for r in rows]
+
+
+# ── System settings (key/value store) ────────────────────────────────────────
+
+def get_system_setting(key: str) -> str | None:
+    conn = _get_conn()
+    try:
+        row = conn.execute(
+            "SELECT value FROM system_settings WHERE key = ?", (key,)
+        ).fetchone()
+        return row["value"] if row else None
+    finally:
+        conn.close()
+
+
+def set_system_setting(key: str, value: str) -> None:
+    conn = _get_conn()
+    try:
+        conn.execute(
+            "INSERT INTO system_settings (key, value, updated_at) "
+            "VALUES (?, ?, datetime('now')) "
+            "ON CONFLICT(key) DO UPDATE SET "
+            "value = excluded.value, updated_at = datetime('now')",
+            (key, value),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# ── Auto-trade scheduling: admin's global run-times + per-user opt-in ────────
+#
+# The admin picks N times per day (max 6). Each user opts INTO a subset of
+# those times — their wallet only auto-trades at the slots they checked.
+#
+# Storage:
+#   • Admin times          → system_settings['auto_trade_times'] (JSON list)
+#   • Per-user opt-in list → users.auto_trade_time_et (JSON list, repurposed
+#                            from its old single-string use; NULL = none)
+#
+# When the admin saves a new schedule we auto-prune each user's opt-in list
+# so it never references a time the admin removed (silent decay would be
+# confusing — "I checked 06:00 but nothing fires" if admin had since dropped
+# 06:00 from the schedule).
+
+_AUTO_TRADE_TIMES_KEY = "auto_trade_times"
+
+
+def get_admin_run_times() -> list[str]:
+    """The admin-configured list of HH:MM slots. Empty = no schedule active."""
+    raw = get_system_setting(_AUTO_TRADE_TIMES_KEY)
+    if not raw:
+        return []
+    try:
+        v = json.loads(raw)
+    except (ValueError, TypeError):
+        return []
+    return [t for t in v if isinstance(t, str)] if isinstance(v, list) else []
+
+
+def set_admin_run_times(times: list[str]) -> None:
+    """Persist the admin's run-times list. Caller is responsible for validating
+    format / count / uniqueness — this layer only serialises."""
+    set_system_setting(_AUTO_TRADE_TIMES_KEY, json.dumps(list(times)))
+
+
+def get_user_run_times(user_id: int) -> list[str]:
+    """The user's opt-in subset of the admin schedule. Empty = participates in
+    nothing (auto_trade_enabled may still be on but no slots are selected)."""
+    conn = _get_conn()
+    try:
+        row = conn.execute(
+            "SELECT auto_trade_time_et FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row or not row["auto_trade_time_et"]:
+        return []
+    try:
+        v = json.loads(row["auto_trade_time_et"])
+    except (ValueError, TypeError):
+        return []
+    return [t for t in v if isinstance(t, str)] if isinstance(v, list) else []
+
+
+def set_user_run_times(user_id: int, times: list[str]) -> None:
+    """Save the user's opt-in list. Caller is responsible for ensuring these
+    are a subset of the admin's current schedule (or empty)."""
+    payload = json.dumps(list(times)) if times else None
+    conn = _get_conn()
+    try:
+        conn.execute(
+            "UPDATE users SET auto_trade_time_et = ? WHERE id = ?",
+            (payload, user_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def list_users_opted_into_slot(slot: str) -> list[dict]:
+    """Active users whose opt-in list contains `slot`. Excludes admin-suspended
+    and stop-loss-paused users so the scheduler never trades them. Used by the
+    multi-time fan-out at each scheduled tick."""
+    conn = _get_conn()
+    try:
+        rows = conn.execute(
+            """SELECT id, email, full_name, auto_trade_time_et
+               FROM users
+               WHERE auto_trade_enabled  = 1
+                 AND COALESCE(admin_suspended, 0) = 0
+                 AND COALESCE(risk_paused, 0)     = 0
+                 AND auto_trade_time_et IS NOT NULL"""
+        ).fetchall()
+    finally:
+        conn.close()
+
+    out = []
+    for r in rows:
+        try:
+            times = json.loads(r["auto_trade_time_et"] or "[]")
+        except (ValueError, TypeError):
+            continue
+        if isinstance(times, list) and slot in times:
+            out.append(dict(r))
+    return out
+
+
+def prune_user_run_times_to(allowed: list[str]) -> int:
+    """Drop any user opt-ins for slots no longer in the admin's schedule.
+    Returns the number of users whose list shrank — useful for telemetry but
+    callers don't have to consume it. Idempotent."""
+    allowed_set = set(allowed)
+    conn = _get_conn()
+    changed = 0
+    try:
+        rows = conn.execute(
+            "SELECT id, auto_trade_time_et FROM users "
+            "WHERE auto_trade_time_et IS NOT NULL"
+        ).fetchall()
+        for r in rows:
+            try:
+                cur = json.loads(r["auto_trade_time_et"] or "[]")
+            except (ValueError, TypeError):
+                cur = []
+            if not isinstance(cur, list):
+                continue
+            kept = [t for t in cur if t in allowed_set]
+            if len(kept) != len(cur):
+                payload = json.dumps(kept) if kept else None
+                conn.execute(
+                    "UPDATE users SET auto_trade_time_et = ? WHERE id = ?",
+                    (payload, r["id"]),
+                )
+                changed += 1
+        conn.commit()
+    finally:
+        conn.close()
+    return changed
+
+
+def set_user_auto_trade(
+    user_id: int,
+    enabled: bool,
+    default_times: list[str] | None = None,
+) -> None:
+    """Toggle the user's master auto-trade switch. When enabling AND the user
+    has no opt-in list yet, seed it with `default_times` (typically the full
+    admin schedule) so the new opt-in is meaningful — otherwise the user would
+    flip auto-trade ON but participate in zero slots, which is a confusing
+    no-op state. Disabling never touches the saved opt-in list — re-enabling
+    later restores the previous selection."""
+    conn = _get_conn()
+    try:
+        if enabled:
+            existing = conn.execute(
+                "SELECT auto_trade_time_et FROM users WHERE id = ?", (user_id,)
+            ).fetchone()
+            has_list = existing and existing["auto_trade_time_et"]
+            if not has_list and default_times:
+                conn.execute(
+                    "UPDATE users SET auto_trade_enabled = 1, "
+                    "auto_trade_time_et = ? WHERE id = ?",
+                    (json.dumps(list(default_times)), user_id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE users SET auto_trade_enabled = 1 WHERE id = ?",
+                    (user_id,),
+                )
+        else:
+            conn.execute(
+                "UPDATE users SET auto_trade_enabled = 0 WHERE id = ?",
+                (user_id,),
+            )
+        conn.commit()
+    finally:
+        conn.close()
 
 

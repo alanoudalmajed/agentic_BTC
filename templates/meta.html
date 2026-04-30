@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Insights | MetaBTC{% endblock %}
+{% block title %}Meta Agent | MetaBTC{% endblock %}
 
 {% block head_extra %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
@@ -10,8 +10,8 @@
 
 <header class="mb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
   <div>
-    <p class="text-[10px] font-semibold text-ink-secondary uppercase tracking-widest mb-1">How the system is learning from your trades</p>
-    <h1 class="text-2xl font-bold text-ink-primary dark:text-on-surface tracking-tight">Insights</h1>
+    <p class="text-[10px] font-semibold text-ink-secondary uppercase tracking-widest mb-1">How the AI tunes itself from your trades</p>
+    <h1 class="text-2xl font-bold text-ink-primary dark:text-on-surface tracking-tight">Meta Agent</h1>
   </div>
   <p class="text-[11px] text-ink-tertiary font-mono">
     last <span id="lookback" class="text-ink-secondary font-semibold">30</span> days
@@ -41,29 +41,9 @@
   </div>
 </div>
 
-<!-- KPI strip — tighter padding, smaller numbers -->
-<div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4" id="kpi-strip">
-  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-3">
-    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Success rate<span class="help-icon" data-tip="How many trades made money out of the recent ones we looked at.">?</span></p>
-    <p class="text-lg font-bold" id="kpi-winrate">--</p>
-    <p class="text-[10px] text-ink-tertiary mt-0.5 truncate" id="kpi-trades">--</p>
-  </div>
-  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-3">
-    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Most accurate<span class="help-icon" data-tip="The AI that has been right most often lately.">?</span></p>
-    <p class="text-base font-bold text-tertiary truncate" id="kpi-best">--</p>
-    <p class="text-[10px] text-ink-tertiary mt-0.5 truncate" id="kpi-best-detail">--</p>
-  </div>
-  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-3">
-    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Least accurate<span class="help-icon" data-tip="The AI that has been wrong most often lately.">?</span></p>
-    <p class="text-base font-bold text-error truncate" id="kpi-worst">--</p>
-    <p class="text-[10px] text-ink-tertiary mt-0.5 truncate" id="kpi-worst-detail">--</p>
-  </div>
-  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-3">
-    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Losing streak<span class="help-icon" data-tip="How many trades in a row recently lost money.">?</span></p>
-    <p class="text-lg font-bold" id="kpi-streak">--</p>
-    <p class="text-[10px] text-ink-tertiary mt-0.5">losses in a row</p>
-  </div>
-</div>
+<!-- KPI strip removed — Success rate, Most/Least accurate, and Losing streak
+     are already shown on /dashboard ("My Results"). This page focuses on the
+     Meta Agent's tuning logic, not user performance. -->
 
 <!-- Decision rule — symmetric directional-confidence threshold.
      Compressed: header + bar + one-line conflict rule. The 3 BUY/HOLD/SELL
@@ -119,8 +99,8 @@
   <!-- Two dials only — BUY size + SELL size. The trade-threshold dial that
        used to live here was a duplicate of the SELL/HOLD/BUY bar in the
        "When does the Manager trade?" section above; same number, two visual
-       representations. JS still reads risk-thr-* IDs via set() which guards
-       with `if (el)`, so missing DOM is a silent no-op. -->
+       representations. JS still reads risk-thr-* IDs but they're now
+       absent from the DOM — the set() helper guards with `if (el)`. -->
   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
     <!-- BUY size base -->
     <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-lg p-3">
@@ -154,10 +134,12 @@
      Computed from the live wallet vs first-trade portfolio_before so the
      numbers always tie back to the trades table + /api/wallet (no
      hand-typed defaults). Hidden from non-admin viewers via .admin-only. -->
-<div class="admin-only mb-4">
+<div class="admin-only mb-4 border-l-2 border-admin/40 pl-4">
   <div class="flex items-center gap-2 mb-2">
-    <span class="material-symbols-outlined text-primary text-[16px]">science</span>
-    <h3 class="text-[10px] font-bold text-ink-secondary uppercase tracking-widest">Research metrics (admin)</h3>
+    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-admin-bg text-admin border border-admin/40">
+      <span class="material-symbols-outlined text-[12px]">shield_person</span>Admin
+    </span>
+    <p class="text-[10px] font-bold text-ink-secondary uppercase tracking-widest">Research metrics</p>
   </div>
   <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
     <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
@@ -242,8 +224,8 @@
 
     <!-- Shared scale guide — drawn once above the rows. Padding mirrors the
          bar grid (`grid-cols-[2.25rem_1fr_5.5rem] gap-3`) so ticks line up
-         with the actual bars across breakpoints. Hidden on narrow viewports
-         where the bar layout collapses anyway. -->
+         with the actual bars across breakpoints, not with hand-tuned pixel
+         values that broke on narrow viewports. -->
     <div class="hidden sm:block mb-3" style="padding-left: calc(2.25rem + 0.75rem); padding-right: calc(5.5rem + 0.75rem);">
       <div class="relative h-4 text-[9px] font-mono text-ink-tertiary">
         <span class="absolute" style="left: 0">10%<span class="block w-px h-1 bg-ink-tertiary mx-auto mt-0.5"></span></span>
@@ -260,10 +242,12 @@
   </section>
 
   <!-- Progress Reports — admin-only, collapsed by default -->
-  <details class="admin-only bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border overflow-hidden mb-4 group">
+  <details class="admin-only bg-white dark:bg-dk-card rounded-xl border border-l-2 border-admin/40 border-r border-y border-r-border-default border-y-border-default dark:border-r-dk-border dark:border-y-dk-border overflow-hidden mb-4 group">
     <summary class="px-5 py-3 flex items-center justify-between cursor-pointer hover:bg-surface dark:hover:bg-dk-bg select-none gap-2 flex-wrap">
       <div class="flex items-center gap-2 min-w-0">
-        <span class="material-symbols-outlined text-primary text-[18px]">monitoring</span>
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-admin-bg text-admin border border-admin/40">
+          <span class="material-symbols-outlined text-[12px]">shield_person</span>Admin
+        </span>
         <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">Progress Reports</h3>
         <span class="px-2 py-0.5 bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-secondary rounded text-[10px] font-bold uppercase" id="reviews-count">--</span>
       </div>
@@ -418,70 +402,7 @@ function shortReason(reason, action) {
 // Synced from /api/meta on load (default 1 — matches backend _MIN_TRADES_FOR_ADJUSTMENT).
 let MIN_TRADES_FOR_TUNING = 1;
 
-function renderKPIs(d) {
-  const wr = (d.win_rate != null) ? Math.round(d.win_rate * 100) : 0;
-  $('kpi-winrate').textContent = wr + '%';
-  // Three buckets, not two — a 49% reading red while 51% reads green felt
-  // overly dramatic. <40 weak (red), 40-59 neutral (gray), >=60 strong
-  // (green). Stay neutral when there are no executed trades yet ("0% of
-  // nothing" isn't bad).
-  const noTrades = !d.executed_trades || d.executed_trades === 0;
-  $('kpi-winrate').className = 'text-xl font-bold ' + (
-    noTrades ? 'text-ink-tertiary'  :
-    wr >= 60 ? 'text-tertiary'      :
-    wr >= 40 ? 'text-ink-secondary' :
-               'text-error'
-  );
-  $('kpi-trades').textContent  = d.executed_trades + ' completed of ' + d.total_rows + ' total';
-
-  // Best & worst signal by win-rate (over executed trades only).
-  //
-  // Two safety rules to avoid the "On-Chain Agent: 50% from 1W/1L" foot-gun
-  // where an agent that only saw 2 trades is unfairly flagged as worst:
-  //
-  //   1. Per-agent floor — an agent must have at least MIN_AGENT_TRADES
-  //      executed trades to be eligible for the best/worst spot.
-  //   2. Same-floor comparison — best and worst are picked from the SAME
-  //      eligible set, so we never compare a 5-trade agent to a 2-trade one.
-  //
-  // If fewer than 2 agents are eligible, we show "Not enough data yet".
-  const MIN_AGENT_TRADES = 5;
-  const eligible = AGENTS
-    .map(a => {
-      const s = d.scores && d.scores[a.id];
-      if (!s || typeof s !== 'object') return null;
-      const trades = s.trades || 0;
-      if (trades < MIN_AGENT_TRADES) return null;
-      return [a.label, s.wins / trades, s.wins, s.losses, trades];
-    })
-    .filter(Boolean);
-
-  if (eligible.length >= 2) {
-    eligible.sort((a, b) => b[1] - a[1]);
-    const [bestN,  bestWR,  bW, bL, bT] = eligible[0];
-    const [worstN, worstWR, wW, wL, wT] = eligible[eligible.length - 1];
-    $('kpi-best').textContent        = bestN;
-    $('kpi-best-detail').textContent = Math.round(bestWR * 100) + '% right (' + bW + 'W / ' + bL + 'L, ' + bT + ' trades)';
-    $('kpi-worst').textContent       = worstN;
-    $('kpi-worst-detail').textContent = Math.round(worstWR * 100) + '% right (' + wW + 'W / ' + wL + 'L, ' + wT + ' trades)';
-  } else {
-    // Not enough data yet — be honest about it instead of crowning a winner
-    // off a 1W/1L sample.
-    const detail = `Need ${MIN_AGENT_TRADES}+ trades each to compare`;
-    $('kpi-best').textContent  = '—';
-    $('kpi-best').className    = 'text-xl font-bold text-ink-tertiary';
-    $('kpi-best-detail').textContent  = detail;
-    $('kpi-worst').textContent = '—';
-    $('kpi-worst').className   = 'text-xl font-bold text-ink-tertiary';
-    $('kpi-worst-detail').textContent = detail;
-  }
-
-  $('kpi-streak').textContent = d.consecutive_losses || '0';
-  $('kpi-streak').className   = 'text-xl font-bold ' +
-    (d.consecutive_losses >= 2 ? 'text-error' : d.consecutive_losses == 1 ? 'text-warn' : 'text-tertiary');
-}
-
-// Annual + Cumulative Return — admin-only research metrics on the Insights
+// Annual + Cumulative Return — admin-only research metrics on the Meta Agent
 // page. Both numbers are sourced strictly from the trades table (V_start =
 // first row's portfolio_before) and the live Binance wallet snapshot
 // (V_end = current portfolio); we never paint hand-typed defaults.
@@ -802,7 +723,6 @@ async function loadMeta() {
     }
 
     renderWarming(d);
-    renderKPIs(d);
     renderThresholds(d.thresholds, d.risk_calibration);
     renderRiskCalibration(d.risk_calibration);
     renderEvolution(d.logs);

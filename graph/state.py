@@ -45,3 +45,9 @@ class TradingState(TypedDict):
     action_reason:     Optional[str]
     execution_status:  Optional[str]     # "executed", "skipped", "error"
     execution_details: Optional[dict]
+
+    # --- Admin debug traces: {source, input, prompt, raw} per agent ---
+    market_trace:   Optional[dict]
+    news_trace:     Optional[dict]
+    economic_trace: Optional[dict]
+    onchain_trace:  Optional[dict]

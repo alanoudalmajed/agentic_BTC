@@ -11,54 +11,56 @@
       <img src="/static/logo.png" alt="MetaBTC" class="h-11 w-auto"/>
     </a>
 
-    <!-- Desktop nav links -->
+    <!-- Desktop nav links. The `requires_keys` flag marks routes that need
+         a connected Binance wallet to make sense; app.js hides them and
+         bounces direct visits to /settings until keys are saved. -->
     <div class="hidden md:flex items-center gap-1">
       {% set links = [
-        ('/',          'dashboard',    'Overview'),
-        ('/execute',   'analysis',     'Trade'),
-        ('/dashboard', 'history',      'Dashboard'),
-        ('/meta',      'meta',         'Insights'),
-        ('/settings',  'settings',     'Settings'),
+        ('/',          'dashboard',    'Overview',  false),
+        ('/execute',   'analysis',     'Trade',     false),
+        ('/dashboard', 'history',      'Dashboard', true),
+        ('/meta',      'meta',         'Meta Agent', true),
+        ('/settings',  'settings',     'Settings',  false),
       ] %}
-      {% for href, key, label in links %}
+      {% for href, key, label, requires_keys in links %}
         {% if active_page == key %}
-          <a href="{{ href }}" class="px-3 py-1.5 text-sm font-semibold text-on-primary bg-primary-soft dark:bg-[#3a2c00] dark:text-primary rounded-md">{{ label }}</a>
+          <a href="{{ href }}"{% if requires_keys %} data-requires-keys="true"{% endif %} class="px-3 py-1.5 text-sm font-semibold text-on-primary bg-primary-soft dark:bg-[#3a2c00] dark:text-primary rounded-md">{{ label }}</a>
         {% else %}
-          <a href="{{ href }}" class="px-3 py-1.5 text-sm font-medium text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface hover:bg-surface dark:hover:bg-dk-bg rounded-md transition-colors">{{ label }}</a>
+          <a href="{{ href }}"{% if requires_keys %} data-requires-keys="true"{% endif %} class="px-3 py-1.5 text-sm font-medium text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface hover:bg-surface dark:hover:bg-dk-bg rounded-md transition-colors">{{ label }}</a>
         {% endif %}
       {% endfor %}
+
+      {# Admin "Users" link moved out of the public nav into the user-chip
+         dropdown to keep the top bar focused on routes everyone can use. #}
     </div>
   </div>
 
   <div class="flex items-center gap-2 sm:gap-3">
-    <!-- Trading mode badge (always visible) — bigger + icon, since the
-         Practice/Live distinction is the most safety-critical UI on the page -->
-    <span id="mode-badge" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider bg-warn-bg text-warn border border-warn/40 shadow-sm" title="Practice mode — no real money is at risk">
-      <span id="mode-badge-icon" class="material-symbols-outlined text-[16px]" style="font-variation-settings:'FILL' 1">science</span>
-      <span id="mode-badge-text">PRACTICE</span>
+    <!-- Trading mode badge — only shown when there's something the user needs
+         to *act* on (LIVE = real money at risk, or NO KEYS = setup incomplete).
+         Practice mode is the safe default and stays unmarked to reduce visual
+         noise. The badge starts hidden and JS reveals it when the mode is
+         live/unknown. -->
+    <span id="mode-badge" class="hidden items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider shadow-sm border" title="Trading mode">
+      <span id="mode-badge-icon" class="material-symbols-outlined text-[16px]" style="font-variation-settings:'FILL' 1"></span>
+      <span id="mode-badge-text"></span>
     </span>
 
-    <!-- Admin view-mode badge — only visible when the admin has switched to
-         the admin-view (CSS toggle on <html data-view-mode="admin">). Keeps
-         it obvious that internal/raw data is being shown. -->
-    <span data-admin-badge class="hidden items-center gap-1 px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider bg-admin-bg text-admin border border-admin/40" title="Admin view — raw system internals are visible">
-      <span class="material-symbols-outlined text-[14px]">shield_person</span>
-      <span>ADMIN</span>
-    </span>
+    {# Admin "ADMIN" badge removed from the top bar — same status now lives
+       inside the user-chip dropdown next to the email so identity info is
+       grouped in one place instead of competing for header attention. #}
 
-    <!-- Clock (hidden on small screens) -->
-    <span class="hidden lg:inline text-[10px] text-ink-tertiary font-mono" id="hdr-clock"></span>
-
-    <!-- BTC price chip -->
+    <!-- ── Market zone: BTC price chip + clock (clock collapses inside) ── -->
     <div class="flex items-center gap-2 bg-surface dark:bg-dk-bg px-2.5 sm:px-3 py-1.5 rounded-lg border border-border-default dark:border-dk-border">
       <span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
-      <span class="text-sm font-bold text-ink-primary dark:text-on-surface" id="hdr-price">$--</span>
-      <span class="text-xs font-semibold hidden sm:inline" id="hdr-change">--</span>
+      <span class="text-sm font-bold text-ink-primary dark:text-on-surface tabular-nums" id="hdr-price">$--</span>
+      <span class="text-xs font-semibold hidden sm:inline tabular-nums" id="hdr-change">--</span>
+      <span class="hidden lg:inline text-[10px] text-ink-tertiary font-mono ml-1 pl-2 border-l border-border-default dark:border-dk-border" id="hdr-clock"></span>
     </div>
 
-    <!-- Theme toggle -->
+    <!-- Theme toggle — same chip treatment as the BTC price for visual rhythm. -->
     <button id="theme-toggle" aria-label="Toggle theme"
-            class="p-2 rounded-lg bg-white dark:bg-dk-card border border-border-default dark:border-dk-border hover:border-primary transition-colors">
+            class="flex items-center justify-center w-9 h-9 rounded-lg bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary transition-colors">
       <span class="material-symbols-outlined text-ink-secondary dark:text-on-surface text-[18px]">dark_mode</span>
     </button>
 
@@ -67,7 +69,7 @@
       <button id="user-chip"
               class="flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-lg hover:border-primary transition-colors text-sm">
         <span class="material-symbols-outlined text-ink-secondary dark:text-on-surface text-[18px]">account_circle</span>
-        <span class="text-sm font-medium text-ink-primary dark:text-on-surface" id="user-label">Sign in</span>
+        <span class="text-sm font-medium text-ink-primary dark:text-on-surface" id="user-label">Log in</span>
       </button>
 
       <!-- Dropdown menu (only used when authenticated) -->
@@ -94,9 +96,15 @@
           <a href="/settings" class="block px-3 py-2 rounded hover:bg-surface dark:hover:bg-dk-bg text-ink-primary dark:text-on-surface">
             <span class="material-symbols-outlined text-[16px] mr-2">settings</span>Settings
           </a>
+          {# Admin-only "Users" link — moved here from the top nav so admin
+             tooling lives inside the admin's identity menu, keeping the
+             public nav focused on routes everyone can use. #}
+          <a href="/admin/users" class="admin-only block px-3 py-2 rounded hover:bg-admin-bg dark:hover:bg-[#2a1f4a] text-admin">
+            <span class="material-symbols-outlined text-[16px] mr-2">shield_person</span>Users (admin)
+          </a>
           <button id="btn-logout"
                   class="w-full text-left px-3 py-2 rounded hover:bg-error-bg dark:hover:bg-[#1a0c0c] text-error">
-            <span class="material-symbols-outlined text-[16px] mr-2">logout</span>Logout
+            <span class="material-symbols-outlined text-[16px] mr-2">logout</span>Log out
           </button>
         </div>
       </div>

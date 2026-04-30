@@ -121,10 +121,17 @@ On-chain & Derivatives Data:
 }}
 """
 
-    signal, confidence, reasons = run_signal_agent(prompt, "On-chain")
+    signal, confidence, reasons, raw, meta = run_signal_agent(prompt, "On-chain")
 
     return {
         "onchain_signal":     signal,
         "onchain_confidence": confidence,
         "onchain_reasons":    reasons,
+        "onchain_trace": {
+            "source": "Binance Futures + on-chain APIs",
+            "input":  summary,
+            "prompt": prompt,
+            "raw":    raw,
+            "meta":   meta,
+        },
     }

@@ -103,10 +103,17 @@ Macro Data:
 }}
 """
 
-    signal, confidence, reasons = run_signal_agent(prompt, "Economic")
+    signal, confidence, reasons, raw, meta = run_signal_agent(prompt, "Economic")
 
     return {
         "economic_signal":     signal,
         "economic_confidence": confidence,
         "economic_reasons":    reasons,
+        "economic_trace": {
+            "source": "FRED + Yahoo Finance (macro indicators)",
+            "input":  summary,
+            "prompt": prompt,
+            "raw":    raw,
+            "meta":   meta,
+        },
     }

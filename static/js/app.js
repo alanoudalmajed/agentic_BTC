@@ -82,7 +82,40 @@
   // Initialise the <html data-view-mode> attribute as early as possible so
   // CSS rules like  [data-view-mode="user"] .admin-only { display: none }
   // take effect before any flash of admin-only UI.
-  document.documentElement.dataset.viewMode = Auth.viewMode();
+  // Dev/QA override: ?view=user pins user-mode for this page load only (no
+  // localStorage write) so admins can spot regressions. ?view=admin is honored
+  // only for admins. Non-admins are always pinned to 'user' regardless.
+  let _initialMode = Auth.viewMode();
+  try {
+    const _vp = new URLSearchParams(location.search).get('view');
+    if (_vp === 'user') _initialMode = 'user';
+    else if (_vp === 'admin' && Auth.isAdmin()) _initialMode = 'admin';
+  } catch (e) { /* malformed URL — ignore */ }
+  document.documentElement.dataset.viewMode = _initialMode;
+  // Track *actual* admin status separately from the view-mode toggle. Lets
+  // admin-only chrome that should always be visible to real admins (e.g.
+  // Raw API Input on agent cards) bypass the user-preview toggle.
+  document.documentElement.dataset.actualAdmin = Auth.isAdmin() ? 'true' : 'false';
+
+  // ── Keys-required gate ─────────────────────────────────────────────────
+  // Pages whose data only makes sense once the user has connected their
+  // Binance wallet. Logged-in users without keys hitting these are bounced
+  // to /settings so they wire up the wallet first. The same flag hides the
+  // matching nav links (decorated with [data-requires-keys] in
+  // partials/_nav.html and _mobile_drawer.html).
+  const KEYS_REQUIRED_PATHS = ['/dashboard', '/meta'];
+  function _hasKeys() {
+    return !!(Auth.user() || {}).has_binance_keys;
+  }
+  // Run the redirect BEFORE DOMContentLoaded so we don't paint the gated
+  // page first. Skip when not authed — requireAuth handles that path.
+  if (Auth.isAuthed() && !_hasKeys() && KEYS_REQUIRED_PATHS.includes(location.pathname)) {
+    location.replace('/settings');
+  }
+  function _hideKeysGatedNav() {
+    if (_hasKeys()) return;
+    document.querySelectorAll('[data-requires-keys]').forEach(el => el.classList.add('hidden'));
+  }
 
   // Wrap fetch so any 401 from our API bounces to /login. Saves every page
   // from having to handle "token expired" itself.
@@ -227,7 +260,7 @@
 
     if (!u) {
       // Not logged in — chip is a link to /login
-      if (labelEl) labelEl.textContent = 'Sign in';
+      if (labelEl) labelEl.textContent = 'Log in';
       chip.onclick = () => location.href = '/login';
       return;
     }
@@ -301,7 +334,9 @@
     function updateChip(price, changePct) {
       const p = $('hdr-price');
       const c = $('hdr-change');
-      if (p) p.textContent = '$' + fmt(price);
+      // Round to whole dollars in the header — sub-dollar precision is
+      // glance-noise; users on the live chart already see the cent.
+      if (p) p.textContent = '$' + Math.round(Number(price) || 0).toLocaleString('en-US');
       if (c) {
         const up = changePct >= 0;
         c.textContent = (up ? '+' : '') + Number(changePct).toFixed(2) + '%';
@@ -350,7 +385,14 @@
   function startClock() {
     const el = $('hdr-clock');
     if (!el) return;
-    const tick = () => { el.textContent = new Date().toUTCString().slice(0, 25) + ' UTC'; };
+    // Compact `HH:MM UTC` — full date dropped from the header (every OS has
+    // a clock; trader glance only needs the time portion).
+    const tick = () => {
+      const d = new Date();
+      const hh = String(d.getUTCHours()).padStart(2, '0');
+      const mm = String(d.getUTCMinutes()).padStart(2, '0');
+      el.textContent = `${hh}:${mm} UTC`;
+    };
     tick();
     setInterval(tick, 1000);
   }
@@ -367,31 +409,32 @@
       const iconEl = $('mode-badge-icon');
       if (!el) return;
       const mode = _state.mode;
+
+      // Practice mode is the safe default — we don't decorate the safe state.
+      // Only LIVE (real money at risk) and NO KEYS (setup needed) get a badge.
+      if (mode === 'testnet') {
+        el.className = 'hidden';
+        document.dispatchEvent(new CustomEvent('metabtc:mode', { detail: _state }));
+        return;
+      }
+
       let text, cls, title, icon;
       if (mode === 'live') {
         text  = 'LIVE';
         cls   = 'bg-error-bg text-error border-error/50 shadow-error/20';
         title = '⚠ Real money is at risk';
-        icon  = 'paid';                  // money icon for live
-      } else if (mode === 'testnet') {
-        text  = 'PRACTICE';
-        cls   = 'bg-warn-bg text-warn border-warn/40';
-        title = 'Practice mode — no real money is at risk';
-        icon  = 'science';                // beaker for testnet/practice
+        icon  = 'paid';
       } else {
         text  = 'NO KEYS';
         cls   = 'bg-surface dark:bg-dk-bg text-ink-secondary border-border-default dark:border-dk-border';
         title = 'No Binance keys configured';
         icon  = 'key_off';
       }
-      // The element keeps its layout (inline-flex + sizing); we only swap the
-      // colour-related classes so the bigger badge styling from base.html holds.
       el.className =
         'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider border shadow-sm ' + cls;
       el.title = title;
       if (txtEl)  txtEl.textContent  = text;
       if (iconEl) iconEl.textContent = icon;
-      // Also broadcast to the page in case it has its own mode pills.
       document.dispatchEvent(new CustomEvent('metabtc:mode', { detail: _state }));
     }
 
@@ -416,6 +459,7 @@
     startClock();
     Ticker.start();
     Mode.refresh();
+    _hideKeysGatedNav();
 
     // Wire shared buttons that exist in base.html
     const drawerBtn = $('btn-drawer');     if (drawerBtn) drawerBtn.onclick = toggleMobileDrawer;

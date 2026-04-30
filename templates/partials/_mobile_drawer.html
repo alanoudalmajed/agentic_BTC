@@ -11,22 +11,32 @@
 
   <nav class="p-3 space-y-1">
     {% set links = [
-      ('/',          'dashboard',    'Overview',      'home'),
-      ('/execute',   'analysis',     'Trade',         'play_arrow'),
-      ('/dashboard', 'history',      'Dashboard',     'dashboard'),
-      ('/meta',      'meta',         'Insights',      'insights'),
-      ('/settings',  'settings',     'Settings',      'settings'),
+      ('/',          'dashboard',    'Overview',  'home',         false),
+      ('/execute',   'analysis',     'Trade',     'play_arrow',   false),
+      ('/dashboard', 'history',      'Dashboard', 'dashboard',    true),
+      ('/meta',      'meta',         'Meta Agent', 'insights',     true),
+      ('/settings',  'settings',     'Settings',  'settings',     false),
     ] %}
-    {% for href, key, label, icon in links %}
+    {% for href, key, label, icon, requires_keys in links %}
       {% if active_page == key %}
-        <a href="{{ href }}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary font-semibold">
+        <a href="{{ href }}"{% if requires_keys %} data-requires-keys="true"{% endif %} class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary font-semibold">
           <span class="material-symbols-outlined text-[20px]">{{ icon }}</span>{{ label }}
         </a>
       {% else %}
-        <a href="{{ href }}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-ink-secondary hover:bg-surface dark:hover:bg-dk-bg hover:text-ink-primary dark:hover:text-on-surface">
+        <a href="{{ href }}"{% if requires_keys %} data-requires-keys="true"{% endif %} class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-ink-secondary hover:bg-surface dark:hover:bg-dk-bg hover:text-ink-primary dark:hover:text-on-surface">
           <span class="material-symbols-outlined text-[20px]">{{ icon }}</span>{{ label }}
         </a>
       {% endif %}
     {% endfor %}
+
+    {% if active_page == 'admin-users' %}
+      <a href="/admin/users" class="admin-only flex items-center gap-3 px-3 py-2.5 rounded-lg bg-admin-bg dark:bg-[#2a1f4a] text-admin font-semibold">
+        <span class="material-symbols-outlined text-[20px]">shield_person</span>Users
+      </a>
+    {% else %}
+      <a href="/admin/users" class="admin-only flex items-center gap-3 px-3 py-2.5 rounded-lg text-ink-secondary hover:bg-admin-bg dark:hover:bg-[#2a1f4a] hover:text-admin">
+        <span class="material-symbols-outlined text-[20px]">shield_person</span>Users
+      </a>
+    {% endif %}
   </nav>
 </aside>

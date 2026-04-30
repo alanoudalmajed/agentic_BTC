@@ -44,11 +44,20 @@ _TEMPLATES = Jinja2Templates(directory=str(_BASE / "templates"))
 app.mount("/static", StaticFiles(directory=str(_STATIC)), name="static")
 
 # ── Scheduler state ──────────────────────────────────────────────────────────
+#
+# The daily auto-trader fires at one or more admin-configured times each day
+# (max 6, e.g. every 6h). Each scheduled tick fans out: it pulls the users who
+# opted into THAT specific slot and runs the per-user pipeline for each one.
+#
+# `times` is the list of local-time HH:MM slots in `tz_name`. The legacy
+# single-time variant is gone — callers that used to send `time_et=HH:MM`
+# now send `{ "times": [...] }` to /api/scheduler/times.
 
 _scheduler_state = {
-    "active": False,
-    "time_et": "00:00",
-    "thread": None,
+    "active":  False,
+    "times":   [],            # list[str] of "HH:MM" in tz_name
+    "tz_name": "Asia/Riyadh",
+    "thread":  None,
 }
 
 # ── Two-step execution state ────────────────────────────────────────────────
@@ -200,32 +209,175 @@ def _scheduler_loop():
         time.sleep(30)
 
 
-def _start_scheduler(time_et: str):
-    """Start the daily scheduler at given ET time."""
+_SCHEDULER_TZ = "Asia/Riyadh"
+
+# Hard ceiling on how many slots an admin can configure. 6 covers the realistic
+# cadences (1×/2×/4×/6× daily); higher counts would just thrash users' wallets
+# and the LLM budget without adding decision quality.
+_MAX_RUN_TIMES = 6
+
+
+def _validate_run_time(t: str) -> str:
+    """Return a normalised "HH:MM" or raise ValueError. Accepts whitespace and
+    single-digit hours/minutes for forgiveness on admin input."""
+    if not isinstance(t, str):
+        raise ValueError(f"time must be a string, got {type(t).__name__}")
+    s = t.strip()
+    if ":" not in s:
+        raise ValueError(f"invalid time {t!r} (expected HH:MM)")
+    h, m = s.split(":", 1)
+    h_i, m_i = int(h), int(m)
+    if not (0 <= h_i <= 23 and 0 <= m_i <= 59):
+        raise ValueError(f"time {t!r} out of range (00:00..23:59)")
+    return f"{h_i:02d}:{m_i:02d}"
+
+
+def _normalise_run_times(times: list[str]) -> list[str]:
+    """Validate, dedupe, and sort. Empty list is allowed (= no schedule)."""
+    seen = set()
+    out  = []
+    for t in (times or []):
+        v = _validate_run_time(t)
+        if v not in seen:
+            seen.add(v)
+            out.append(v)
+    out.sort()
+    if len(out) > _MAX_RUN_TIMES:
+        raise ValueError(f"at most {_MAX_RUN_TIMES} run-times allowed")
+    return out
+
+
+def _local_to_utc_hhmm(time_local: str, tz_name: str) -> str:
+    """Convert a local HH:MM (in `tz_name`) to today's HH:MM in UTC. The
+    `schedule` library only accepts UTC strings; we convert once at scheduling
+    time. DST transitions between scheduling and firing are accepted as a
+    rare known limitation — the AST default has no DST anyway."""
     import zoneinfo
     from datetime import datetime
-    from scheduler import run_trading_job
+    tz_local = zoneinfo.ZoneInfo(tz_name)
+    tz_utc   = zoneinfo.ZoneInfo("UTC")
+    today    = datetime.now(tz_local).date()
+    h, m     = map(int, time_local.split(":"))
+    dt_local = datetime(today.year, today.month, today.day, h, m, tzinfo=tz_local)
+    return dt_local.astimezone(tz_utc).strftime("%H:%M")
 
-    tz_et  = zoneinfo.ZoneInfo("America/New_York")
-    tz_utc = zoneinfo.ZoneInfo("UTC")
 
-    today = datetime.now(tz_et).date()
-    h, m  = map(int, time_et.split(":"))
-    dt_et = datetime(today.year, today.month, today.day, h, m, tzinfo=tz_et)
-    time_utc = dt_et.astimezone(tz_utc).strftime("%H:%M")
+def _run_trade_for_user(user_id: int) -> dict:
+    """Run one full trading cycle synchronously for a single user.
+
+    Mirrors the per-user pipeline used by /api/run (4 analysts in parallel +
+    Meta, then trading_manager which actually places the trade on the user's
+    Binance wallet). Used by the scheduler's fan-out so each opted-in user
+    gets their own decision + trade at each scheduled slot. Errors are
+    caught per-stage so one user's API failure never aborts the rest of
+    the sweep — caller is expected to wrap individual users in try/except too."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from graph.market_node    import market_analysis_node
+    from graph.news_node      import news_analysis_node
+    from graph.economic_node  import economic_analysis_node
+    from graph.onchain_node   import onchain_analysis_node
+    from graph.meta_manager_node import meta_manager_node
+    from graph.manager_node      import trading_manager_node
+
+    state = {
+        "market_signal": None,   "market_confidence": None,   "market_reasons": None,
+        "news_signal": None,     "news_confidence": None,     "news_reasons": None,
+        "economic_signal": None, "economic_confidence": None, "economic_reasons": None,
+        "onchain_signal": None,  "onchain_confidence": None,  "onchain_reasons": None,
+        "btc_price_at_decision": None,
+        "agent_weights": None,   "position_size": None,
+        "position_size_reasoning": None, "volatility_regime": None,
+        "agent_lessons": None,   "meta_report": None,
+        "combined_score": None,  "action": None, "action_confidence": None,
+        "action_reason": None,   "execution_status": None,    "execution_details": None,
+    }
+
+    jobs = {
+        "market":   lambda: market_analysis_node(state),
+        "news":     lambda: news_analysis_node(state),
+        "economic": lambda: economic_analysis_node(state),
+        "onchain":  lambda: onchain_analysis_node(state),
+        "meta":     lambda: meta_manager_node(state, user_id),
+    }
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        futures = {pool.submit(fn): name for name, fn in jobs.items()}
+        for fut in as_completed(futures):
+            name = futures[fut]
+            try:
+                result = fut.result()
+                if isinstance(result, dict):
+                    state.update(result)
+            except Exception as e:
+                print(f"[scheduler-fanout] user={user_id} agent={name} failed: {e}")
+
+    try:
+        state = trading_manager_node(state, user_id)
+    except Exception as e:
+        print(f"[scheduler-fanout] user={user_id} manager failed: {e}")
+        state["execution_status"] = "error"
+        state["execution_details"] = {"error": str(e)}
+
+    return state
+
+
+def _run_trading_slot(slot: str) -> None:
+    """Fan-out: at scheduled tick `slot`, find every user who opted in and
+    run their per-user pipeline. Per-user errors are isolated."""
+    from memory.trading_memory import list_users_opted_into_slot
+    try:
+        users = list_users_opted_into_slot(slot)
+    except Exception as e:
+        print(f"[scheduler] slot={slot} could not load opted-in users: {e}")
+        return
+    print(f"[scheduler] slot={slot} firing for {len(users)} user(s)")
+    for u in users:
+        try:
+            _run_trade_for_user(u["id"])
+        except Exception as e:
+            print(f"[scheduler] slot={slot} user={u['id']} CRASHED: {e}")
+
+
+def _start_scheduler(times: list[str], tz_name: str = _SCHEDULER_TZ) -> list[str]:
+    """Start the daily scheduler with one or more local-time slots.
+
+    `times` are HH:MM strings in `tz_name` (default Asia/Riyadh, AST = UTC+3).
+    Returns the normalised+sorted list that's actually scheduled. Empty list
+    is treated as "stop" — no jobs are registered."""
+    import functools
 
     schedule.clear()
-    schedule.every().day.at(time_utc).do(run_trading_job)
+    times_norm = _normalise_run_times(times)
+
+    if not times_norm:
+        _scheduler_state["active"]  = False
+        _scheduler_state["times"]   = []
+        _scheduler_state["tz_name"] = tz_name
+        _scheduler_state["thread"]  = None
+        return []
+
+    for t in times_norm:
+        time_utc = _local_to_utc_hhmm(t, tz_name)
+        # functools.partial binds the slot string into the scheduled callable
+        # so each fired job knows which user-list to fan out to. Without this
+        # all jobs would share one slot identity and we couldn't route.
+        schedule.every().day.at(time_utc).do(functools.partial(_run_trading_slot, t))
 
     _scheduler_state["active"]  = True
-    _scheduler_state["time_et"] = time_et
-    _scheduler_state["thread"]  = threading.Thread(target=_scheduler_loop, daemon=True)
-    _scheduler_state["thread"].start()
+    _scheduler_state["times"]   = times_norm
+    _scheduler_state["tz_name"] = tz_name
+    if not _is_thread_alive(_scheduler_state):
+        _scheduler_state["thread"] = threading.Thread(target=_scheduler_loop, daemon=True)
+        _scheduler_state["thread"].start()
+    return times_norm
 
 
-def _stop_scheduler():
-    """Stop the scheduler."""
+def _stop_scheduler() -> None:
+    """Stop the scheduler. The background thread exits at its next tick when
+    it sees active=False; we don't join() so callers don't block on a 30s
+    sleep cycle."""
     _scheduler_state["active"] = False
+    _scheduler_state["times"]  = []
     schedule.clear()
     _scheduler_state["thread"] = None
 
@@ -375,6 +527,29 @@ def _stop_risk_monitor() -> None:
     _risk_monitor_state["thread"] = None
 
 
+@app.on_event("startup")
+def _autostart_daily_scheduler() -> None:
+    """Restore the admin's saved schedule on boot. If no admin times have ever
+    been saved (fresh install / pre-multi-time install) we do NOT autostart —
+    silently firing on a hardcoded default would surprise users. Admin saves
+    times via /api/scheduler/times, which both persists and restarts."""
+    if not _BG_TASKS_ENABLED:
+        print("[scheduler] disabled via RUN_BACKGROUND_TASKS=0")
+        return
+    if _scheduler_state["active"]:
+        return
+    try:
+        from memory.trading_memory import get_admin_run_times
+        times = get_admin_run_times()
+        if not times:
+            print("[scheduler] no admin run-times saved — staying off until configured")
+            return
+        scheduled = _start_scheduler(times, _SCHEDULER_TZ)
+        print(f"[scheduler] auto-started with {scheduled} ({_SCHEDULER_TZ})")
+    except Exception as e:
+        print(f"[scheduler] auto-start failed: {e}")
+
+
 # ── Weekly meta-retrain (every Friday 04:30 UTC) ────────────────────────────
 
 def _meta_retrain_once() -> None:
@@ -484,10 +659,18 @@ async def settings_page(request: Request):
     return _render(request, "settings.html", "settings")
 
 
+@app.get("/admin/users", response_class=HTMLResponse)
+async def admin_users_page(request: Request):
+    # Page-level access is open; the page is hidden from non-admins via the
+    # `admin-only` CSS class on the nav link, and every API endpoint it calls
+    # enforces AdminUser server-side.
+    return _render(request, "admin_users.html", "admin-users")
+
+
 # ── Settings (Binance keys) ─────────────────────────────────────────────────
 
 @app.get("/api/settings/binance")
-async def settings_get_binance(user: AdminUser):
+async def settings_get_binance(user: CurrentUser):
     """Return whether the current user has Binance keys, plus a masked preview."""
     from memory.trading_memory import get_binance_keys
     from auth.security import decrypt_secret
@@ -508,7 +691,7 @@ async def settings_get_binance(user: AdminUser):
 
 
 @app.post("/api/settings/binance")
-async def settings_save_binance(payload: dict, user: AdminUser):
+async def settings_save_binance(payload: dict, user: CurrentUser):
     """
     Save (or update) the current user's Binance credentials.
 
@@ -565,7 +748,7 @@ async def settings_save_binance(payload: dict, user: AdminUser):
 
 
 @app.get("/api/settings/binance/test")
-async def settings_test_binance(user: AdminUser):
+async def settings_test_binance(user: CurrentUser):
     """Test the saved Binance keys by hitting the /account endpoint."""
     from memory.trading_memory import get_binance_keys
     from auth.security import decrypt_secret
@@ -611,7 +794,7 @@ async def settings_test_binance(user: AdminUser):
 
 
 @app.delete("/api/settings/binance")
-async def settings_delete_binance(user: AdminUser):
+async def settings_delete_binance(user: CurrentUser):
     """Remove the current user's stored Binance credentials."""
     from memory.trading_memory import delete_binance_keys
     delete_binance_keys(user["id"])
@@ -650,68 +833,13 @@ async def system_mode(user: CurrentUser):
     return {"mode": "live" if live else "testnet", "from_db": from_db, "ok": True}
 
 
-# ── Settings (Trading Limits — daily loss, max trades, cooldown) ────────────
-
-@app.get("/api/settings/limits")
-async def settings_get_limits(user: CurrentUser):
-    """Return the user's trading limits + today's usage."""
-    from memory.trading_memory import get_trading_limits, load_history
-    from datetime import datetime, timezone
-
-    limits = get_trading_limits(user["id"])
-
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    rows = load_history(user["id"])
-    todays_trades = [r for r in rows if r.get("date") == today and r.get("execution_status") == "executed"]
-    todays_loss   = sum(min(0.0, float(r.get("pnl_usdt") or 0)) for r in todays_trades)
-
-    # Consecutive losses ending at the most recent executed trade
-    executed = [r for r in rows if r.get("execution_status") == "executed" and r.get("action") in ("BUY", "SELL")]
-    streak = 0
-    for r in reversed(executed):
-        if float(r.get("pnl_usdt") or 0) < 0:
-            streak += 1
-        else:
-            break
-
-    return {
-        **limits,
-        "today_trades_count": len(todays_trades),
-        "today_loss_usdt":    round(todays_loss, 2),
-        "loss_streak":        streak,
-    }
-
-
-@app.post("/api/settings/limits")
-async def settings_save_limits(payload: dict, user: CurrentUser):
-    from memory.trading_memory import update_trading_limits
-
-    def _clamp(v, lo, hi):
-        try:    return max(lo, min(hi, float(v)))
-        except: return None
-
-    max_daily   = _clamp(payload.get("max_daily_loss_usdt"), 1, 100000)
-    max_pos     = _clamp(payload.get("max_position_pct"),   0.01, 1.0)
-    max_trades  = _clamp(payload.get("max_trades_per_day"), 1, 100)
-    cooldown    = _clamp(payload.get("cooldown_after_losses"), 0, 20)
-
-    update_trading_limits(
-        user["id"],
-        max_daily_loss_usdt   = max_daily,
-        max_position_pct      = max_pos,
-        max_trades_per_day    = int(max_trades) if max_trades is not None else None,
-        cooldown_after_losses = int(cooldown)   if cooldown   is not None else None,
-    )
-    return {"ok": True}
-
-
 # ── Settings (Risk management — drawdown stop-loss) ─────────────────────────
 
-def _current_portfolio_usd() -> float | None:
-    """Best-effort live portfolio value in USDT terms."""
+def _current_portfolio_usd(user_id: int | None = None) -> float | None:
+    """Best-effort live portfolio value in USDT terms for the given user."""
     try:
         from wallet.binance_executor import get_balances
-        bal = get_balances()
+        bal = get_balances(user_id)
         r = httpx.get(
             "https://api.binance.com/api/v3/ticker/price",
             params={"symbol": "BTCUSDT"}, timeout=5,
@@ -728,7 +856,7 @@ async def settings_get_risk(user: CurrentUser):
     """Return the user's risk settings + live drawdown."""
     from memory.trading_memory import get_risk_settings
     s = get_risk_settings(user["id"])
-    current = _current_portfolio_usd()
+    current = _current_portfolio_usd(user["id"])
     peak    = s["peak_portfolio"]
     drawdown_pct = None
     if current is not None and peak and peak > 0:
@@ -769,7 +897,7 @@ async def settings_save_risk(payload: dict, user: CurrentUser):
     # Seed peak with current portfolio when first enabling, so "peak" is meaningful.
     s = get_risk_settings(user["id"])
     if s["enabled"] and (s["peak_portfolio"] is None or reset_peak):
-        cur = _current_portfolio_usd()
+        cur = _current_portfolio_usd(user["id"])
         if cur is not None:
             update_risk_settings(user["id"], peak_portfolio=cur)
 
@@ -997,6 +1125,424 @@ async def backtest(user: CurrentUser, days: int = 90):
         return {"error": str(e)}
 
 
+# ── Admin: cross-user performance metrics ───────────────────────────────────
+
+def _user_performance(rows: list[dict]) -> dict | None:
+    """Compute CR / annualized AR / max drawdown / vs-BTC alpha from a single
+    user's trades table rows (already ordered by date ASC).
+
+    All values are anchored to the trade-table snapshots: V_start is the very
+    first trade's `portfolio_before` and V_end is the last trade's
+    `portfolio_after`. We deliberately do NOT call the live wallet here —
+    iterating Binance balances for every user from the admin endpoint would be
+    slow, would require their API keys, and would tie the metric to a moving
+    BTC mid-price instead of a stable per-trade snapshot.
+    """
+    if not rows:
+        return None
+
+    first = rows[0]
+    last  = rows[-1]
+    v_start = float(first.get("portfolio_before") or first.get("portfolio_after") or 0)
+    v_end   = float(last.get("portfolio_after")   or 0)
+    if v_start <= 0 or v_end <= 0:
+        return None
+
+    # CR (cumulative return %) is the textbook formula from §1.1.2.
+    cr = (v_end - v_start) / v_start * 100.0
+
+    # Annualized AR scales CR to a 1-year horizon. We use the date span between
+    # the first and last trade rows; a single-day span falls back to days=1 so
+    # we don't divide by zero. Fewer than ~30 days of history makes AR very
+    # noisy, but we still surface it — the UI can flag a low-confidence badge.
+    from datetime import datetime
+    def _parse(d):
+        try:
+            return datetime.strptime(str(d)[:10], "%Y-%m-%d")
+        except (ValueError, TypeError):
+            return None
+    d0, d1 = _parse(first.get("date")), _parse(last.get("date"))
+    days_active = max(1, (d1 - d0).days) if (d0 and d1) else 1
+    try:
+        ar = ((v_end / v_start) ** (365.0 / days_active) - 1.0) * 100.0
+    except (ValueError, ZeroDivisionError, OverflowError):
+        ar = None
+
+    # Max drawdown: largest peak-to-trough drop on the realised equity curve.
+    # We walk `portfolio_after` left-to-right, track the running high-water
+    # mark, and keep the worst (peak − trough) / peak ratio seen.
+    max_dd = 0.0
+    peak   = v_start
+    for r in rows:
+        v = float(r.get("portfolio_after") or 0)
+        if v <= 0:
+            continue
+        if v > peak:
+            peak = v
+        elif peak > 0:
+            dd = (peak - v) / peak
+            if dd > max_dd:
+                max_dd = dd
+    drawdown_pct = max_dd * 100.0
+
+    # vs BTC alpha: compares the user's CR to a pure buy-and-hold of BTC over
+    # the same window. We use the trade rows' own `btc_price` snapshots so the
+    # comparison is apples-to-apples (same start/end timestamps).
+    btc_start = float(first.get("btc_price") or 0)
+    btc_end   = float(last.get("btc_price")  or 0)
+    if btc_start > 0 and btc_end > 0:
+        btc_return = (btc_end - btc_start) / btc_start * 100.0
+        vs_btc     = cr - btc_return
+    else:
+        btc_return = None
+        vs_btc     = None
+
+    return {
+        "v_start":      round(v_start, 2),
+        "v_end":        round(v_end, 2),
+        "days_active":  days_active,
+        "trades":       len(rows),
+        "cr":           round(cr, 2),
+        "ar":           round(ar, 2) if ar is not None else None,
+        "drawdown_pct": round(drawdown_pct, 2),
+        "btc_return":   round(btc_return, 2) if btc_return is not None else None,
+        "vs_btc":       round(vs_btc, 2)     if vs_btc     is not None else None,
+        "first_date":   str(first.get("date") or ""),
+        "last_date":    str(last.get("date")  or ""),
+    }
+
+
+@app.get("/api/admin/performance")
+def admin_performance(user: AdminUser):
+    """System- and per-user performance metrics for the admin dashboard.
+
+    Per user: cumulative return (CR), annualized return (AR), max drawdown,
+    and CR-vs-BTC alpha. The system row aggregates by summing every user's
+    starting capital and final portfolio so a small user can't skew the
+    result the way a simple average of percentages would.
+    """
+    from memory.trading_memory import list_users_with_trades, load_history
+
+    users_out = []
+    sum_start = 0.0
+    sum_end   = 0.0
+    earliest_start = None
+    latest_end     = None
+    btc_start_overall = None
+    btc_end_overall   = None
+
+    for u in list_users_with_trades():
+        try:
+            rows = load_history(u["id"])
+        except Exception:
+            continue
+        perf = _user_performance(rows)
+        if not perf:
+            continue
+
+        users_out.append({
+            "user_id":   u["id"],
+            "email":     u.get("email") or "",
+            "full_name": u.get("full_name") or "",
+            "is_admin":  bool(u.get("is_admin")),
+            **perf,
+        })
+        sum_start += perf["v_start"]
+        sum_end   += perf["v_end"]
+
+        # Track the widest date span across all users for the system AR.
+        if earliest_start is None or perf["first_date"] < earliest_start:
+            earliest_start = perf["first_date"]
+            # Pair the system BTC start with whoever started the earliest so
+            # the system "vs BTC" line uses the same anchor.
+            if rows[0].get("btc_price"):
+                btc_start_overall = float(rows[0]["btc_price"])
+        if latest_end is None or perf["last_date"] > latest_end:
+            latest_end = perf["last_date"]
+            if rows[-1].get("btc_price"):
+                btc_end_overall = float(rows[-1]["btc_price"])
+
+    system: dict = {
+        "users":     len(users_out),
+        "v_start":   round(sum_start, 2),
+        "v_end":     round(sum_end, 2),
+        "cr":        None,
+        "ar":        None,
+        "btc_return": None,
+        "vs_btc":    None,
+        "first_date": earliest_start,
+        "last_date":  latest_end,
+    }
+    if sum_start > 0 and sum_end > 0:
+        system["cr"] = round((sum_end - sum_start) / sum_start * 100.0, 2)
+        if earliest_start and latest_end:
+            from datetime import datetime
+            try:
+                d0 = datetime.strptime(earliest_start[:10], "%Y-%m-%d")
+                d1 = datetime.strptime(latest_end[:10],     "%Y-%m-%d")
+                days = max(1, (d1 - d0).days)
+                system["ar"] = round(((sum_end / sum_start) ** (365.0 / days) - 1.0) * 100.0, 2)
+            except (ValueError, OverflowError):
+                pass
+    if btc_start_overall and btc_end_overall:
+        btc_ret = (btc_end_overall - btc_start_overall) / btc_start_overall * 100.0
+        system["btc_return"] = round(btc_ret, 2)
+        if system["cr"] is not None:
+            system["vs_btc"] = round(system["cr"] - btc_ret, 2)
+
+    return {"system": system, "users": users_out}
+
+
+@app.get("/api/admin/system_health")
+def admin_system_health(user: AdminUser):
+    """Operational pulse for the admin System-Health strip on the dashboard.
+
+    Aggregates four signals across all users so the operator can see at a
+    glance whether the pipeline is alive and behaving:
+      - last_run     : most recent trade row (date + action + execution_status)
+      - scheduler    : in-process scheduler thread + next scheduled run
+      - errors_last30: count of execution_status='error' in the last 30 trades
+      - last_meta    : most recent meta_runs row (run_at + triggered_by)
+
+    All fields tolerate empty datasets (returns nulls rather than 500ing) so
+    a fresh install renders sensibly without a single trade in the DB.
+    """
+    from memory.trading_memory import _get_conn
+
+    out: dict = {
+        "last_run":      None,
+        "scheduler":     None,
+        "errors_last30": None,
+        "last_meta":     None,
+    }
+
+    # --- Last trade row (across all users)
+    try:
+        conn = _get_conn()
+        try:
+            row = conn.execute(
+                "SELECT date, action, execution_status, action_reason "
+                "FROM trades ORDER BY date DESC LIMIT 1"
+            ).fetchone()
+            out["last_run"] = dict(row) if row else None
+
+            # Errors in the last 30 trades, regardless of user
+            err_row = conn.execute(
+                "SELECT COUNT(*) AS c FROM ("
+                "  SELECT execution_status FROM trades "
+                "  ORDER BY date DESC LIMIT 30"
+                ") WHERE execution_status = 'error'"
+            ).fetchone()
+            total_row = conn.execute(
+                "SELECT COUNT(*) AS c FROM ("
+                "  SELECT 1 FROM trades ORDER BY date DESC LIMIT 30"
+                ")"
+            ).fetchone()
+            out["errors_last30"] = {
+                "errors": err_row["c"] if err_row else 0,
+                "total":  total_row["c"] if total_row else 0,
+            }
+
+            # Last meta-manager re-tune (across all users)
+            meta_row = conn.execute(
+                "SELECT run_at, triggered_by FROM meta_runs "
+                "ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            out["last_meta"] = dict(meta_row) if meta_row else None
+        finally:
+            conn.close()
+    except Exception as e:
+        out["error"] = str(e)
+
+    # --- Scheduler state (in-process — no DB lookup)
+    try:
+        next_run = schedule.next_run()
+        out["scheduler"] = {
+            "active":   _scheduler_state["active"],
+            "time":     _scheduler_state["time_et"],
+            "tz_name":  _scheduler_state.get("tz_name", "Asia/Riyadh"),
+            "next_run": next_run.strftime("%Y-%m-%d %H:%M UTC") if next_run else None,
+        }
+    except Exception as e:
+        out["scheduler"] = {"active": False, "error": str(e)}
+
+    return out
+
+
+# ── Admin: Users page ───────────────────────────────────────────────────────
+
+def _user_status(u: dict) -> str:
+    """One-word status for the admin Users table. Order matters — admin
+    suspension wins over stop-loss, which wins over the user's own toggle."""
+    if u.get("admin_suspended"):
+        return "suspended"
+    if u.get("risk_paused"):
+        return "stopped_out"
+    if u.get("auto_trade_enabled"):
+        return "active"
+    return "inactive"
+
+
+def _mask_email(email: str | None) -> str:
+    """Server-side email mask. The full address never leaves /api/admin/users
+    by default; revealing it goes through /reveal which writes an audit row.
+    Defense-in-depth: a malicious admin (or a stolen JWT) inspecting the
+    network panel only sees masked addresses."""
+    if not email or "@" not in email:
+        return email or ""
+    name, _, domain = email.partition("@")
+    if len(name) <= 2:
+        masked = name
+    else:
+        masked = name[0] + "***" + name[-1]
+    return f"{masked}@{domain}"
+
+
+@app.get("/api/admin/users")
+def admin_users_list(user: AdminUser):
+    """Full user roster for the admin Users page. One row per user (including
+    those with zero trades), enriched with current portfolio value, recent
+    activity, and lightweight performance metrics. Heavier metrics (CR, AR,
+    drawdown, vs-BTC) are reused from `_user_performance` so the leaderboard
+    on /dashboard and this page stay numerically consistent."""
+    from memory.trading_memory import list_all_users_with_metrics, load_history
+
+    out = []
+    for u in list_all_users_with_metrics():
+        rows = []
+        try:
+            rows = load_history(u["id"])
+        except Exception:
+            rows = []
+
+        perf = _user_performance(rows) if rows else None
+
+        # Sparkline: last 30 portfolio_after points, or empty if no trades.
+        spark = []
+        if rows:
+            tail = rows[-30:]
+            spark = [round(float(r.get("portfolio_after") or 0.0), 2) for r in tail]
+
+        # Current portfolio value = last_portfolio if it exists, else fall back
+        # to last_usdt + last_btc * last_btc_price (covers users with stale rows).
+        portfolio_now = u.get("last_portfolio")
+        if portfolio_now is None and u.get("last_usdt") is not None:
+            usdt = float(u.get("last_usdt") or 0)
+            btc  = float(u.get("last_btc")  or 0)
+            px   = float(u.get("last_btc_price") or 0)
+            portfolio_now = round(usdt + btc * px, 2) if px else None
+
+        out.append({
+            "user_id":         u["id"],
+            "email":           _mask_email(u.get("email")),
+            "full_name":       u.get("full_name") or "",
+            "is_admin":        bool(u.get("is_admin")),
+            "created_at":      u.get("created_at"),
+            "has_keys":        bool(u.get("has_keys")),
+            "use_testnet":     bool(u.get("use_testnet")),
+            "auto_enabled":    bool(u.get("auto_trade_enabled")),
+            "admin_suspended": bool(u.get("admin_suspended")),
+            "risk_paused":     bool(u.get("risk_paused")),
+            "status":          _user_status(u),
+            "trade_count":     int(u.get("trade_count") or 0),
+            "last_trade_date": u.get("last_trade_date"),
+            "portfolio_now":   portfolio_now,
+            "btc_position":    float(u.get("last_btc") or 0.0),
+            "sparkline":       spark,
+            "cr":              perf["cr"]            if perf else None,
+            "ar":              perf["ar"]            if perf else None,
+            "drawdown_pct":    perf["drawdown_pct"]  if perf else None,
+            "vs_btc":          perf["vs_btc"]        if perf else None,
+        })
+
+    # System aggregates for the KPI strip.
+    total_aum = sum(u["portfolio_now"] or 0 for u in out)
+    active_24h = sum(
+        1 for u in out
+        if u["last_trade_date"] and u["last_trade_date"] >= _yyyy_mm_dd_offset(-1)
+    )
+    return {
+        "users": out,
+        "totals": {
+            "count":       len(out),
+            "active_24h":  active_24h,
+            "total_aum":   round(total_aum, 2),
+            "with_keys":   sum(1 for u in out if u["has_keys"]),
+            "suspended":   sum(1 for u in out if u["admin_suspended"]),
+        },
+    }
+
+
+def _yyyy_mm_dd_offset(days: int) -> str:
+    from datetime import datetime, timedelta, timezone
+    return (datetime.now(timezone.utc) + timedelta(days=days)).strftime("%Y-%m-%d")
+
+
+def _request_fingerprint(request: Request) -> tuple[str | None, str | None]:
+    """Pull (ip, user_agent) for audit rows. The IP comes from the first
+    X-Forwarded-For hop if present so we get the real client behind a proxy,
+    otherwise the direct peer."""
+    xff = request.headers.get("x-forwarded-for")
+    ip = (xff.split(",")[0].strip() if xff else None) or (
+        request.client.host if request.client else None
+    )
+    return ip, request.headers.get("user-agent")
+
+
+@app.post("/api/admin/users/{target_id}/suspend")
+def admin_user_suspend(
+    target_id: int, request: Request, user: AdminUser, body: dict = Body(...)
+):
+    """Toggle admin suspension on a user. Body: {"suspended": bool}.
+    Suspending also clears auto_trade_enabled so the scheduler stops picking
+    them up; un-suspending does NOT re-enable auto-trading — that's intentionally
+    on the user to opt back in. Every flip writes an audit_log row."""
+    from memory.trading_memory import set_user_suspended, get_user_by_id, append_audit
+
+    if int(target_id) == int(user["id"]):
+        return {"ok": False, "error": "You can't suspend your own admin account."}
+
+    target = get_user_by_id(target_id)
+    if not target:
+        return {"ok": False, "error": "User not found."}
+
+    suspended = bool(body.get("suspended"))
+    set_user_suspended(target_id, suspended, admin_id=user["id"])
+
+    ip, ua = _request_fingerprint(request)
+    append_audit(
+        actor_id=user["id"],
+        action="user.suspend" if suspended else "user.unsuspend",
+        target_id=target_id,
+        metadata={"target_email": target.get("email")},
+        ip=ip, user_agent=ua,
+    )
+    return {"ok": True, "user_id": target_id, "suspended": suspended}
+
+
+@app.post("/api/admin/users/{target_id}/reveal")
+def admin_user_reveal_email(
+    target_id: int, request: Request, user: AdminUser
+):
+    """Return the full email for one user and record the access in audit_log.
+    The list endpoint masks every email by default; admins must explicitly
+    reveal each one, and that reveal leaves a trail."""
+    from memory.trading_memory import get_user_by_id, append_audit
+
+    target = get_user_by_id(target_id)
+    if not target:
+        return {"ok": False, "error": "User not found."}
+
+    ip, ua = _request_fingerprint(request)
+    append_audit(
+        actor_id=user["id"],
+        action="user.email_reveal",
+        target_id=target_id,
+        ip=ip, user_agent=ua,
+    )
+    return {"ok": True, "user_id": target_id, "email": target.get("email") or ""}
+
+
 # ── Data preview endpoints (real agent inputs) ──────────────────────────────
 
 @app.get("/api/preview/market")
@@ -1046,43 +1592,6 @@ def preview_onchain(user: AdminUser):
 
 # ── Confirm trade (step 2 of execution) ─────────────────────────────────────
 
-def _check_trading_limits(user: dict) -> str | None:
-    """Pre-flight checks before placing a trade. Returns an error message, or None if ok."""
-    from datetime import datetime, timezone
-    from memory.trading_memory import get_trading_limits, load_history
-
-    limits = get_trading_limits(user["id"])
-    today  = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    rows   = load_history(user["id"])
-
-    # 1) Max trades per day
-    todays_executed = [r for r in rows
-                       if r.get("date") == today and r.get("execution_status") == "executed"]
-    if len(todays_executed) >= limits["max_trades_per_day"]:
-        return (f"Daily trade limit reached ({len(todays_executed)} / "
-                f"{limits['max_trades_per_day']}). Try again tomorrow or raise the limit in Settings.")
-
-    # 2) Max daily loss
-    todays_loss = sum(min(0.0, float(r.get("pnl_usdt") or 0)) for r in todays_executed)
-    if abs(todays_loss) >= limits["max_daily_loss_usdt"]:
-        return (f"Daily loss limit hit (${abs(todays_loss):.2f} ≥ ${limits['max_daily_loss_usdt']:.2f}). "
-                f"Trading paused for today.")
-
-    # 3) Cooldown after consecutive losses
-    executed = [r for r in rows if r.get("execution_status") == "executed"
-                                 and r.get("action") in ("BUY", "SELL")]
-    streak = 0
-    for r in reversed(executed):
-        if float(r.get("pnl_usdt") or 0) < 0:
-            streak += 1
-        else:
-            break
-    if limits["cooldown_after_losses"] > 0 and streak >= limits["cooldown_after_losses"]:
-        return (f"Cooldown active — {streak} consecutive losing trades "
-                f"(limit {limits['cooldown_after_losses']}). Resolve in Settings to resume.")
-
-    return None
-
 
 class ConfirmTradeIn(BaseModel):
     """Body schema for /api/confirm_trade."""
@@ -1115,7 +1624,7 @@ def _maybe_run_friday_review(user_id: int) -> None:
 
 
 @app.post("/api/confirm_trade")
-def confirm_trade(user: AdminUser, body: ConfirmTradeIn = Body(default_factory=ConfirmTradeIn)):
+def confirm_trade(user: CurrentUser, body: ConfirmTradeIn = Body(default_factory=ConfirmTradeIn)):
     """
     Execute a trade using the latest analysis state.
 
@@ -1129,9 +1638,10 @@ def confirm_trade(user: AdminUser, body: ConfirmTradeIn = Body(default_factory=C
     confirm_live    = body.confirm_live or ""
 
     # Server-side live-mode gate: refuse the trade unless the caller typed LIVE.
+    # Check the *caller's* keys, not the env fallback.
     try:
         from wallet.binance_executor import _get_credentials, LIVE_BASE
-        _, _, base = _get_credentials()
+        _, _, base = _get_credentials(user["id"])
         is_live = (base == LIVE_BASE)
     except Exception:
         is_live = False
@@ -1146,16 +1656,7 @@ def confirm_trade(user: AdminUser, body: ConfirmTradeIn = Body(default_factory=C
     popped = _take_analysis(user["id"])
     if not popped:
         return {"error": "No analysis available. Run analysis first."}
-    analysis_state, analysis_ts = popped
-
-    blocked = _check_trading_limits(user)
-    if blocked:
-        # Re-stash with the ORIGINAL timestamp so the TTL keeps counting down
-        # — otherwise a user could sit on a stale analysis indefinitely by
-        # bouncing off a limit and confirming much later against very different
-        # market data.
-        _store_analysis(user["id"], analysis_state, ts=analysis_ts)
-        return {"error": blocked, "blocked_by_limits": True}
+    analysis_state, _ = popped
 
     try:
         from graph.manager_node import trading_manager_node
@@ -1181,10 +1682,20 @@ def confirm_trade(user: AdminUser, body: ConfirmTradeIn = Body(default_factory=C
             "reason":           state.get("action_reason"),
             "execution_status": state.get("execution_status"),
             "order_id":         details.get("order_id"),
+            "side":             details.get("side"),
+            "symbol":           details.get("symbol"),
             "amount":           details.get("amount"),
             "balance_before":   details.get("balance_before"),
             "balance_after":    details.get("balance_after"),
             "position_pct":     details.get("position_pct"),
+            # Surfaced so the post-trade panel can reassure the user with
+            # "we'll auto-sell at $X". Shape: {order_id, stop_price,
+            # avg_fill, qty, stop_pct} on success or {error, ...} on a
+            # failed-then-rolled-back BUY.
+            "stop_loss":        details.get("stop_loss"),
+            # On error path the manager packs an "error" string under
+            # execution_details so we can show it to the admin/user.
+            "error_detail":     details.get("error"),
         }
     except Exception as e:
         return {"error": str(e)}
@@ -1228,7 +1739,12 @@ async def meta(user: CurrentUser):
             agent_scores = {n: {"score": 0, "wins": 0, "losses": 0, "skips": 0, "trades": 0}
                            for n in ("market", "news", "economic", "onchain")}
 
-        # Active weights = latest meta_run (what next trade will use), else last trade row, else equal.
+        # Active weights = latest meta_run (what next trade will use). When
+        # meta_runs is empty (e.g. fresh install or admin reset) we fall back
+        # straight to EQUAL weights — we deliberately do NOT inherit weights
+        # from historical trade rows. The mental model surfaced in the UI is
+        # "no Meta runs = equal trust", so making the API echo that keeps the
+        # /api/meta response truthful after a reset.
         latest_run = load_latest_meta_run(user["id"])
         if latest_run and latest_run.get("market_weight") is not None:
             weights = {
@@ -1245,13 +1761,13 @@ async def meta(user: CurrentUser):
                     "onchain":  float(latest_run["onchain_weight_prev"]),
                 }
             changes = (latest_run.get("weight_changes") or "").split(" | ") if latest_run.get("weight_changes") else _weight_changes(prev_weights, weights)
-        elif prev_weights:
-            weights = prev_weights
-            changes = ["No active meta run — reusing last trade weights."]
         else:
             weights = {"market":   _EQUAL_WEIGHT, "news":    _EQUAL_WEIGHT,
                        "economic": _EQUAL_WEIGHT, "onchain": _EQUAL_WEIGHT}
-            changes = ["Equal weights — insufficient data"]
+            # Make delta = 0pp on every chip after a reset (matches reality:
+            # there's no "previous" run to compare against).
+            prev_weights = dict(weights)
+            changes = ["Equal weights — no active Meta run yet."]
 
         # Recent-history stats. Win rate is the simple "fraction of executed
         # trades that closed in profit" over the lookback window. The volatility
@@ -1424,31 +1940,126 @@ async def meta_page(request: Request):
 
 @app.get("/api/scheduler/status")
 async def scheduler_status(user: CurrentUser):
+    """Return the current scheduler state. `times` is the admin-configured
+    list (one entry = one daily slot). Non-admins receive the same payload
+    so the UI can show "system schedule" alongside their per-user opt-in."""
     next_run = schedule.next_run()
     return {
-        "active":   _scheduler_state["active"],
-        "time_et":  _scheduler_state["time_et"],
-        "next_run": next_run.strftime("%Y-%m-%d %H:%M UTC") if next_run else None,
+        "active":     _scheduler_state["active"],
+        "times":      list(_scheduler_state.get("times") or []),
+        "tz_name":    _scheduler_state.get("tz_name", _SCHEDULER_TZ),
+        "next_run":   next_run.strftime("%Y-%m-%d %H:%M UTC") if next_run else None,
+        "max_times":  _MAX_RUN_TIMES,
     }
 
 
-@app.post("/api/scheduler/start")
-async def scheduler_start(user: AdminUser, time_et: str = "00:00"):
+@app.post("/api/scheduler/times")
+async def scheduler_set_times(user: AdminUser, body: dict = Body(...)):
+    """Admin sets the global list of run-times (max _MAX_RUN_TIMES, HH:MM in
+    Asia/Riyadh). Empty list stops the scheduler. Each save also auto-prunes
+    user opt-ins so nobody has stale slots referencing times the admin just
+    removed — the alternative (silent decay) makes "I checked 06:00 but it
+    never fires" debugging miserable."""
+    from memory.trading_memory import (
+        set_admin_run_times, prune_user_run_times_to,
+    )
+
+    raw = body.get("times")
+    if raw is None:
+        return {"ok": False, "error": "Missing 'times' list."}
+    try:
+        times = _normalise_run_times(raw)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+
+    set_admin_run_times(times)
+    pruned_users = prune_user_run_times_to(times)
+
     if _scheduler_state["active"]:
         _stop_scheduler()
-    _start_scheduler(time_et)
+    if times:
+        _start_scheduler(times)
+
     next_run = schedule.next_run()
     return {
-        "status":  "started",
-        "time_et": time_et,
-        "next_run": next_run.strftime("%Y-%m-%d %H:%M UTC") if next_run else None,
+        "ok":            True,
+        "active":        _scheduler_state["active"],
+        "times":         times,
+        "tz_name":       _scheduler_state.get("tz_name", _SCHEDULER_TZ),
+        "next_run":      next_run.strftime("%Y-%m-%d %H:%M UTC") if next_run else None,
+        "users_pruned":  pruned_users,
     }
 
 
 @app.post("/api/scheduler/stop")
 async def scheduler_stop(user: AdminUser):
+    """Admin pauses the scheduler without erasing the saved times. Re-arming
+    is `POST /api/scheduler/times` with the same list."""
     _stop_scheduler()
     return {"status": "stopped"}
+
+
+# ── Per-user auto-trade controls (master toggle + opt-in slot list) ─────────
+
+@app.get("/api/me/auto_trade")
+def my_auto_trade_status(user: CurrentUser):
+    """Return everything the Settings UI needs to render the per-user
+    participation card: master toggle, the slots THIS user opted into, and
+    the admin's master schedule (so the UI can render checkboxes + show
+    times the user can pick from)."""
+    from memory.trading_memory import (
+        get_user_by_id, get_user_run_times, get_admin_run_times,
+    )
+    fresh = get_user_by_id(user["id"]) or {}
+    return {
+        "auto_enabled": bool(fresh.get("auto_trade_enabled")),
+        "user_times":   get_user_run_times(user["id"]),
+        "admin_times":  get_admin_run_times(),
+        "tz_name":      _scheduler_state.get("tz_name", _SCHEDULER_TZ),
+    }
+
+
+@app.put("/api/me/auto_trade")
+def my_auto_trade_set(user: CurrentUser, body: dict = Body(...)):
+    """Toggle the user's master auto-trade switch. When turning ON for the
+    first time (no opt-in list yet), seed the list with the full admin
+    schedule so the toggle is meaningful out of the box. The user can
+    immediately uncheck slots they don't want."""
+    from memory.trading_memory import (
+        set_user_auto_trade, get_user_run_times, get_admin_run_times,
+    )
+    enabled = bool(body.get("enabled"))
+    admin_times = get_admin_run_times()
+    set_user_auto_trade(user["id"], enabled, default_times=admin_times if enabled else None)
+    return {
+        "ok":           True,
+        "auto_enabled": enabled,
+        "user_times":   get_user_run_times(user["id"]),
+        "admin_times":  admin_times,
+    }
+
+
+@app.put("/api/me/run_times")
+def my_run_times_set(user: CurrentUser, body: dict = Body(...)):
+    """Replace the user's opt-in list. Any submitted slot not in the admin
+    schedule is dropped silently — letting users "save" non-existent slots
+    would just produce dead weight after the next admin change."""
+    from memory.trading_memory import (
+        get_admin_run_times, set_user_run_times, get_user_run_times,
+    )
+    raw = body.get("times")
+    if raw is None or not isinstance(raw, list):
+        return {"ok": False, "error": "Missing 'times' list."}
+    admin_times = set(get_admin_run_times())
+    valid = [t for t in raw if isinstance(t, str) and t in admin_times]
+    # Dedupe + sort so the stored shape matches what we'd return on read.
+    valid = sorted(set(valid))
+    set_user_run_times(user["id"], valid)
+    return {
+        "ok":         True,
+        "user_times": valid,
+        "ignored":    [t for t in raw if t not in admin_times],
+    }
 
 
 # ── SSE: run all agents and stream events ─────────────────────────────────────
@@ -1516,6 +2127,8 @@ def run_agents(mode: str = "full", ticket: str | None = None):
             yield _sse({"type": "complete"})
         return StreamingResponse(_rate_limited(), media_type="text/event-stream")
 
+    is_admin_caller = bool(user.get("is_admin"))
+
     def generate():
         import queue
         from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -1525,6 +2138,11 @@ def run_agents(mode: str = "full", ticket: str | None = None):
         from graph.economic_node import economic_analysis_node
         from graph.onchain_node import onchain_analysis_node
         from graph.meta_manager_node import meta_manager_node
+
+        def _trace_for(result: dict, key: str) -> dict | None:
+            # Admin-only debug payload: source/input/prompt/raw LLM output.
+            # Withheld from non-admins to keep prompts and raw API data private.
+            return result.get(key) if is_admin_caller else None
 
         state: TradingState = {
             "market_signal": None,   "market_confidence": None,   "market_reasons": None,
@@ -1581,6 +2199,7 @@ def run_agents(mode: str = "full", ticket: str | None = None):
                             "confidence": result.get("market_confidence"),
                             "reasons":    result.get("market_reasons") or [],
                             "btc_price":  result.get("btc_price_at_decision"),
+                            "trace":      _trace_for(result, "market_trace"),
                         }))
                     elif name == "news":
                         if result.get("news_confidence") is not None:
@@ -1589,6 +2208,7 @@ def run_agents(mode: str = "full", ticket: str | None = None):
                                 "signal":     result.get("news_signal"),
                                 "confidence": result.get("news_confidence"),
                                 "reasons":    result.get("news_reasons") or [],
+                                "trace":      _trace_for(result, "news_trace"),
                             }))
                         else:
                             events.put(_sse({"type": "agent_unavailable", "name": "news"}))
@@ -1598,6 +2218,7 @@ def run_agents(mode: str = "full", ticket: str | None = None):
                             "signal":     result.get("economic_signal"),
                             "confidence": result.get("economic_confidence"),
                             "reasons":    result.get("economic_reasons") or [],
+                            "trace":      _trace_for(result, "economic_trace"),
                         }))
                     elif name == "onchain":
                         if result.get("onchain_confidence") is not None:
@@ -1606,6 +2227,7 @@ def run_agents(mode: str = "full", ticket: str | None = None):
                                 "signal":     result.get("onchain_signal"),
                                 "confidence": result.get("onchain_confidence"),
                                 "reasons":    result.get("onchain_reasons") or [],
+                                "trace":      _trace_for(result, "onchain_trace"),
                             }))
                         else:
                             events.put(_sse({"type": "agent_unavailable", "name": "onchain"}))

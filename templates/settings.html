@@ -11,8 +11,8 @@
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
 
-  <!-- Binance Keys (admin-only — non-admins don't enter raw API keys) -->
-  <section class="admin-only lg:col-span-2 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
+  <!-- Binance Keys — every user has their own; trades execute on their wallet. -->
+  <section class="lg:col-span-2 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
     <div class="flex items-start gap-3 mb-5">
       <div class="w-10 h-10 rounded-lg bg-primary-soft dark:bg-[#3a2c00] flex items-center justify-center text-on-primary dark:text-primary">
         <span class="material-symbols-outlined text-[22px]">vpn_key</span>
@@ -25,7 +25,7 @@
     </div>
 
     <!-- Security warning moved ABOVE the form (was a quiet footer below).
-         Preventive > corrective — users should read "no withdrawal permission"
+         Preventive > corrective: users should read "no withdrawal permission"
          BEFORE pasting credentials, not after. -->
     <div class="mb-5 p-3 bg-warn-bg dark:bg-[#1a170c] border border-warn/40 rounded-lg flex items-start gap-2">
       <span class="material-symbols-outlined text-warn text-[20px] mt-0.5" style="font-variation-settings:'FILL' 1">shield</span>
@@ -36,12 +36,12 @@
 
     <form id="binance-form" class="space-y-4" autocomplete="off">
       <div>
-        <label class="block text-xs font-semibold text-ink-secondary mb-1.5" for="api-key">API Key</label>
+        <label class="block text-base font-bold text-ink-primary dark:text-on-surface mb-1.5" for="api-key">API Key</label>
         <input id="api-key" name="api_key" type="text" class="w-full font-mono text-xs"
                placeholder="paste your Binance API key here" autocomplete="off"/>
       </div>
       <div>
-        <label class="block text-xs font-semibold text-ink-secondary mb-1.5" for="api-secret">API Secret</label>
+        <label class="block text-base font-bold text-ink-primary dark:text-on-surface mb-1.5" for="api-secret">API Secret</label>
         <div class="relative">
           <input id="api-secret" name="api_secret" type="password" class="w-full font-mono text-xs pr-10"
                  placeholder="paste your Binance secret here" autocomplete="new-password"/>
@@ -109,7 +109,7 @@
       </div>
       <div>
         <h2 class="text-sm font-bold text-ink-primary dark:text-on-surface">Account</h2>
-        <p class="text-xs text-ink-secondary mt-0.5">Signed in.</p>
+        <p class="text-xs text-ink-secondary mt-0.5">Logged in.</p>
       </div>
     </div>
 
@@ -130,155 +130,111 @@
 
     <button id="btn-logout-page"
             class="mt-6 w-full py-2 bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-error hover:text-error flex items-center justify-center gap-2">
-      <span class="material-symbols-outlined text-[16px]">logout</span>Sign out
+      <span class="material-symbols-outlined text-[16px]">logout</span>Log out
     </button>
   </section>
 </div>
 
-<!-- POC notice for non-admin viewers — explains why the trading controls
-     below are hidden. After the per-user refactor each account has its own
-     Binance keys + trade history, but only the administrator can trigger
-     trades in this POC. -->
-<section class="user-only mt-4 p-4 bg-warn-bg/40 dark:bg-[#1a170c] border border-warn/30 rounded-xl flex items-start gap-3">
-  <span class="material-symbols-outlined text-warn text-[20px] mt-0.5">info</span>
-  <div class="text-xs leading-relaxed">
-    <p class="font-bold text-warn mb-0.5">Trading is admin-only in this POC</p>
-    <p class="text-ink-secondary">Auto-trade scheduling, safety limits, and the emergency stop are reserved for administrators. Your account info is below — your stored Binance keys and trade history are tied to it.</p>
-  </div>
-</section>
+<!-- Auto-trade schedule.
+     Admin sets the global list of times the system fires (max 6 per day,
+     AST). Each user opts INTO the subset of those times they want their
+     wallet to trade on. Both views live in this single card; .admin-only
+     and .user-only swap the controls based on the viewer.
 
-<!-- Daily Auto-Trade (admin-only — controls the shared trading schedule) -->
-<section class="admin-only mt-4 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
-  <div class="flex items-start gap-3 mb-5">
-    <div class="w-10 h-10 rounded-lg bg-primary-soft dark:bg-[#3a2c00] flex items-center justify-center text-on-primary dark:text-primary">
-      <span class="material-symbols-outlined text-[22px]">schedule</span>
+     Why one card instead of two: the schedule is a shared concept — admin
+     "edits the schedule", user "picks which slots include them" — and
+     separating them into stacked cards just made the page look like two
+     unrelated features. -->
+<section class="mt-4 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-5">
+  <!-- Header: icon · title · status pill -->
+  <div class="flex items-center gap-3 mb-4">
+    <div class="w-9 h-9 rounded-lg bg-primary-soft dark:bg-[#3a2c00] flex items-center justify-center text-on-primary dark:text-primary flex-shrink-0">
+      <span class="material-symbols-outlined text-[20px]">schedule</span>
     </div>
-    <div>
-      <h2 class="text-sm font-bold text-ink-primary dark:text-on-surface">Daily auto-trade</h2>
-      <p class="text-xs text-ink-secondary mt-0.5">If on, the system runs the analysis and places trades automatically every day at the time you choose. Off means you click "Run Analysis" yourself on the Trade page.</p>
+    <div class="flex-1 min-w-0">
+      <h2 class="text-sm font-bold text-ink-primary dark:text-on-surface">Auto-trade schedule</h2>
+      <p class="text-[11px] text-ink-secondary admin-only">Pick the times the system fires. Each user picks which of those slots include their wallet.</p>
+      <p class="text-[11px] text-ink-secondary user-only">Pick which scheduled runs include your wallet. The admin sets the times.</p>
     </div>
-    <span id="sched-state" class="ml-auto inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary">checking...</span>
+    <span id="sched-state" class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary tabular-nums">--</span>
   </div>
 
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+  <!-- ─────────────── ADMIN VIEW: edit the global schedule ─────────────── -->
+  <div class="admin-only space-y-4 sm:pl-12">
+    <!-- Quick presets — generate N evenly-spaced slots starting at 00:00.
+         Covers the realistic cadences without making the admin type four
+         times by hand. Custom adds below for off-hour runs. -->
     <div>
-      <label class="block text-xs font-semibold text-ink-secondary mb-1.5" for="sched-input">Run time (ET)</label>
-      <input type="time" id="sched-input" value="16:30" class="w-full"/>
-      <p class="text-[10px] text-ink-tertiary mt-1" id="sched-detail">Loading…</p>
+      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1.5">Quick presets</p>
+      <div class="flex flex-wrap gap-1.5">
+        <button type="button" data-preset="1" class="sched-preset px-2.5 py-1 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">Once daily</button>
+        <button type="button" data-preset="2" class="sched-preset px-2.5 py-1 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">Every 12h</button>
+        <button type="button" data-preset="4" class="sched-preset px-2.5 py-1 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">Every 6h</button>
+        <button type="button" data-preset="6" class="sched-preset px-2.5 py-1 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">Every 4h</button>
+      </div>
     </div>
-    <div class="flex gap-2">
-      <button id="sched-start" class="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg flex items-center gap-2">
-        <span class="material-symbols-outlined text-[16px]">play_arrow</span>Turn on
+
+    <!-- Editable chip list of run times. Chips appear sorted; remove with
+         the × on each chip. AST is fixed (DST-free) so we don't show a TZ
+         picker — only a static label. -->
+    <div>
+      <div class="flex items-baseline justify-between mb-1.5">
+        <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Run times <span class="text-ink-tertiary normal-case">(AST, max <span id="sched-max">6</span>)</span></p>
+        <span class="text-[10px] text-ink-tertiary tabular-nums" id="sched-count">0 / 6</span>
+      </div>
+      <div id="admin-time-chips" class="flex flex-wrap gap-1.5 min-h-[28px]"></div>
+      <div class="flex items-center gap-2 mt-2">
+        <input type="time" id="admin-time-add" class="w-32 tabular-nums"/>
+        <button type="button" id="admin-time-add-btn"
+                class="px-2.5 py-1.5 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface inline-flex items-center gap-1">
+          <span class="material-symbols-outlined text-[14px]">add</span>Add time
+        </button>
+      </div>
+    </div>
+
+    <p class="text-[11px] text-ink-secondary tabular-nums" id="admin-next-run">--</p>
+
+    <div class="flex flex-wrap gap-2">
+      <button type="button" id="admin-times-save"
+              class="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg flex items-center gap-2">
+        <span class="material-symbols-outlined text-[16px]">save</span>Save schedule
       </button>
-      <button id="sched-stop" class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-error hover:text-error flex items-center gap-2">
-        <span class="material-symbols-outlined text-[16px]">stop</span>Turn off
+      <button type="button" id="admin-times-stop"
+              class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-error hover:text-error flex items-center gap-2">
+        <span class="material-symbols-outlined text-[16px]">pause</span>Pause schedule
       </button>
     </div>
   </div>
+
+  <!-- ─────────────── USER VIEW: opt-in to specific slots ──────────────── -->
+  <div class="user-only space-y-4 sm:pl-12">
+    <!-- Master switch — when off, the per-slot checkboxes still render but
+         visually muted, so the user can see what they'd be opting into
+         before flipping the switch. -->
+    <div class="flex items-center gap-3">
+      <button id="user-auto-toggle" type="button" role="switch" aria-checked="false"
+              class="relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full bg-border-default dark:bg-dk-border transition-colors focus:outline-none focus:ring-2 focus:ring-primary/40">
+        <span id="user-auto-toggle-knob" class="inline-block h-5 w-5 translate-x-0.5 transform rounded-full bg-white shadow transition-transform"></span>
+      </button>
+      <div class="flex-1 min-w-0">
+        <p class="text-sm font-semibold text-ink-primary dark:text-on-surface">Include my wallet</p>
+        <p class="text-[11px] text-ink-tertiary">When on, your wallet auto-trades at the slots you check below.</p>
+      </div>
+    </div>
+
+    <div>
+      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1.5">System schedule</p>
+      <div id="user-times-list" class="space-y-1.5"></div>
+    </div>
+
+    <p class="text-[11px] text-ink-secondary tabular-nums" id="user-next-run"></p>
+  </div>
 </section>
 
-<!-- ─── A) Daily Limits — pre-trade gates. Split into its own card (was
-     sharing one section with Emergency Stop, which made the two Save
-     buttons confusing). Each section now owns its own header, intro,
-     and Save action. -->
-<section class="admin-only mt-4 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
-  <div class="flex items-start gap-3 mb-5">
-    <div class="w-10 h-10 rounded-lg bg-warn-bg dark:bg-[#1a170c] flex items-center justify-center text-warn">
-      <span class="material-symbols-outlined text-[22px]">block</span>
-    </div>
-    <div>
-      <h2 class="text-base font-bold text-ink-primary dark:text-on-surface mb-0.5">Daily Limits</h2>
-      <p class="text-xs text-ink-secondary">Pre-trade gates — they stop a trade <em>before</em> it happens (max trades, max loss, cooldown after losses, max trade size).</p>
-    </div>
-  </div>
-
-  <!-- Each rule pairs a live "today's usage" bar with the input that controls
-       its limit. Single column on small screens; two-up on desktop. -->
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
-
-    <!-- Rule 1: Max trades per day -->
-    <div>
-      <div class="flex items-baseline justify-between mb-1.5">
-        <label class="text-xs font-semibold text-ink-primary dark:text-on-surface" for="lim-max-trades">Max trades per day</label>
-        <span class="text-[10px] font-mono text-ink-secondary">
-          today: <strong id="lim-today-trades-num" class="text-ink-primary dark:text-on-surface">0</strong>
-          <span class="text-ink-tertiary">/</span>
-          <strong id="lim-today-trades-cap" class="text-ink-primary dark:text-on-surface">5</strong>
-        </span>
-      </div>
-      <div class="h-1.5 bg-surface dark:bg-dk-bg rounded-full overflow-hidden mb-2">
-        <div id="lim-trades-bar" class="h-full bg-tertiary transition-all duration-500" style="width: 0%"></div>
-      </div>
-      <input id="lim-max-trades" type="number" min="1" max="100" step="1" class="w-full"/>
-      <p class="text-[10px] text-ink-tertiary mt-1">Once today's count hits this number, no more trades until tomorrow.</p>
-    </div>
-
-    <!-- Rule 2: Max loss per day -->
-    <div>
-      <div class="flex items-baseline justify-between mb-1.5">
-        <label class="text-xs font-semibold text-ink-primary dark:text-on-surface" for="lim-max-loss">Max loss per day ($)</label>
-        <span class="text-[10px] font-mono text-ink-secondary">
-          today: <strong id="lim-today-loss-num" class="text-ink-primary dark:text-on-surface">$0</strong>
-          <span class="text-ink-tertiary">/</span>
-          <strong id="lim-today-loss-cap" class="text-ink-primary dark:text-on-surface">$50</strong>
-        </span>
-      </div>
-      <div class="h-1.5 bg-surface dark:bg-dk-bg rounded-full overflow-hidden mb-2">
-        <div id="lim-loss-bar" class="h-full bg-tertiary transition-all duration-500" style="width: 0%"></div>
-      </div>
-      <input id="lim-max-loss" type="number" min="1" step="1" class="w-full"/>
-      <p class="text-[10px] text-ink-tertiary mt-1">Once today's losses reach this dollar amount, trading pauses for the rest of the day.</p>
-    </div>
-
-    <!-- Rule 3: Losing-streak cooldown -->
-    <div>
-      <div class="flex items-baseline justify-between mb-1.5">
-        <label class="text-xs font-semibold text-ink-primary dark:text-on-surface" for="lim-cooldown">Pause after losses in a row</label>
-        <span class="text-[10px] font-mono text-ink-secondary">
-          streak: <strong id="lim-streak-num" class="text-ink-primary dark:text-on-surface">0</strong>
-          <span class="text-ink-tertiary">/</span>
-          <strong id="lim-streak-cap" class="text-ink-primary dark:text-on-surface">2</strong>
-        </span>
-      </div>
-      <div class="h-1.5 bg-surface dark:bg-dk-bg rounded-full overflow-hidden mb-2">
-        <div id="lim-streak-bar" class="h-full bg-tertiary transition-all duration-500" style="width: 0%"></div>
-      </div>
-      <input id="lim-cooldown" type="number" min="0" max="20" step="1" class="w-full"/>
-      <p class="text-[10px] text-ink-tertiary mt-1">After this many losing trades in a row, skip the next day to cool off. Set to <strong>0</strong> to disable cooldowns entirely.</p>
-    </div>
-
-    <!-- Rule 4: Max position size (no live "today's usage" — it's a per-trade cap) -->
-    <div>
-      <div class="flex items-baseline justify-between mb-1.5">
-        <label class="text-xs font-semibold text-ink-primary dark:text-on-surface" for="lim-max-pos">Max trade size</label>
-        <span class="text-[10px] font-mono text-ink-secondary">% of portfolio</span>
-      </div>
-      <!-- Spacer to align with the bars in rules 1–3 -->
-      <div class="h-1.5 mb-2"></div>
-      <div class="relative">
-        <input id="lim-max-pos" type="number" min="1" max="100" step="1" class="w-full pr-8"/>
-        <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-tertiary font-mono pointer-events-none">%</span>
-      </div>
-      <p class="text-[10px] text-ink-tertiary mt-1">The largest a single trade can be, as a % of your portfolio. Smaller = safer.</p>
-    </div>
-
-  </div>
-
-
-  <div class="mt-4">
-    <button id="lim-save"
-            class="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg flex items-center gap-2">
-      <span class="material-symbols-outlined text-[16px]">save</span>Save daily limits
-    </button>
-  </div>
-
-
-</section>
 
 <!-- ─── B) Emergency Stop — hourly drawdown circuit breaker. Now its own
-     card so the Save button is unambiguous (was sharing a section with
-     Daily Limits which had its own Save). -->
-<section class="admin-only mt-4 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
+     card so the Save button is unambiguous. -->
+<section class="mt-4 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
   <div class="flex items-start gap-3 mb-5">
     <div class="w-10 h-10 rounded-lg bg-error-bg dark:bg-[#1a0c0c] flex items-center justify-center text-error">
       <span class="material-symbols-outlined text-[22px]">emergency</span>
@@ -288,23 +244,16 @@
         <h2 class="text-base font-bold text-ink-primary dark:text-on-surface">Emergency Stop</h2>
         <span id="risk-state" class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary">checking...</span>
       </div>
-      <p class="text-xs text-ink-secondary">Every hour we check the portfolio. If it drops by the % you pick from its highest balance, we sell <strong>all BTC</strong> and stop trading. Safety net for the daily limits above.</p>
+      <p class="text-xs text-ink-secondary">By default we sell <strong>all your BTC</strong> and stop trading if your portfolio drops <strong>50%</strong> from its highest balance. You can lower this threshold below.</p>
     </div>
   </div>
 
-  <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">
-    <div class="p-3 bg-surface dark:bg-dk-bg rounded-lg">
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Highest balance ever<span class="help-icon" data-tip="The most money you've had at any point. Used as the high-water mark for the safety net.">?</span></p>
-      <p class="text-base font-bold font-mono text-ink-primary dark:text-on-surface" id="risk-peak">--</p>
-    </div>
-    <div class="p-3 bg-surface dark:bg-dk-bg rounded-lg">
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Right now</p>
-      <p class="text-base font-bold font-mono text-ink-primary dark:text-on-surface" id="risk-current">--</p>
-    </div>
-    <div class="p-3 bg-surface dark:bg-dk-bg rounded-lg">
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide">How far you've dropped<span class="help-icon" data-tip="How much your money has dropped from your highest balance.">?</span></p>
-      <p class="text-base font-bold font-mono" id="risk-drawdown">--</p>
-    </div>
+  <!-- Hidden placeholders — JS still writes to these IDs (peak/current/
+       drawdown). The visible 3-column stats card was removed by request. -->
+  <div class="hidden" aria-hidden="true">
+    <span id="risk-peak">--</span>
+    <span id="risk-current">--</span>
+    <span id="risk-drawdown">--</span>
   </div>
 
   <div class="space-y-4">
@@ -316,9 +265,9 @@
     <div>
       <div class="flex justify-between text-xs mb-2">
         <span class="text-ink-secondary font-semibold">Sell everything if my money drops by</span>
-        <span class="font-bold text-ink-primary dark:text-on-surface" id="risk-pct-display">10%</span>
+        <span class="font-bold text-ink-primary dark:text-on-surface" id="risk-pct-display">50%</span>
       </div>
-      <input id="risk-pct" type="range" min="1" max="50" step="1" value="10" class="w-full accent-error"/>
+      <input id="risk-pct" type="range" min="1" max="50" step="1" value="50" class="w-full accent-error"/>
       <div class="flex justify-between text-[10px] text-ink-tertiary mt-1">
         <span>1%</span><span>10%</span><span>25%</span><span>50%</span>
       </div>
@@ -418,11 +367,11 @@ function setKeyState(state) {
 // Practice = warn-yellow filled pill, Live = error-red filled pill. The
 // off-pill goes neutral so only one mode is ever visually active.
 function paintModePills() {
+  const isPractice = $('use-testnet').checked;
   const practice = $('mode-practice');
   const live     = $('mode-live');
   const hint     = $('mode-hint');
   if (!practice || !live) return;
-  const isPractice = $('use-testnet').checked;
   if (isPractice) {
     practice.className = 'py-2.5 px-3 rounded-md text-sm font-bold flex items-center justify-center gap-2 transition-colors bg-warn-bg dark:bg-[#1a170c] text-warn border border-warn/40 shadow-sm';
     live.className     = 'py-2.5 px-3 rounded-md text-sm font-bold flex items-center justify-center gap-2 transition-colors text-ink-tertiary border border-transparent hover:text-ink-secondary';
@@ -433,10 +382,8 @@ function paintModePills() {
     if (hint) hint.innerHTML = '<span class="text-error font-bold">⚠ Real money is at risk.</span> Trades execute on the live Binance exchange.';
   }
 }
-const _modeP = $('mode-practice');
-const _modeL = $('mode-live');
-if (_modeP) _modeP.addEventListener('click', () => { $('use-testnet').checked = true;  paintModePills(); });
-if (_modeL) _modeL.addEventListener('click', () => { $('use-testnet').checked = false; paintModePills(); });
+$('mode-practice').addEventListener('click', () => { $('use-testnet').checked = true;  paintModePills(); });
+$('mode-live').addEventListener('click',     () => { $('use-testnet').checked = false; paintModePills(); });
 
 async function loadKeyState() {
   setKeyState('check');
@@ -544,6 +491,7 @@ $('binance-form').addEventListener('submit', async (e) => {
       // another tab or the confirmation dialog was dismissed.
       Toast.show("Live mode needs typed confirmation. Try again.", 'warn');
       $('use-testnet').checked = true;
+      paintModePills();
       return;
     }
     if (r.error) { Toast.show(r.error, 'error'); return; }
@@ -553,6 +501,10 @@ $('binance-form').addEventListener('submit', async (e) => {
     $('api-secret').value = '';
     $('api-key').value    = '';
     loadKeyState();
+    // Refresh the cached user so has_binance_keys flips to true and the
+    // keys-gated nav links (Dashboard, Meta Agent) become visible without a
+    // full page reload.
+    Auth.refreshMe();
   } catch (e) {
     Toast.show('Save failed: ' + e.message, 'error');
   } finally {
@@ -738,131 +690,74 @@ $('risk-check-now').addEventListener('click', async () => {
 //   * a coloured progress bar (green → warn → red as usage approaches cap)
 //   * the input that controls the cap itself
 //
-// Bar color rules: green < 50% of cap, warn 50–99%, red ≥ 100%.
-async function loadLimits() {
-  try {
-    const r = await fetch('/api/settings/limits', { headers: Auth.headers() }).then(r => r.json());
-    if (r.error) return;
-
-    // Inputs
-    $('lim-max-loss').value   = r.max_daily_loss_usdt;
-    $('lim-max-pos').value    = Math.round((r.max_position_pct || 0.10) * 100);
-    $('lim-max-trades').value = r.max_trades_per_day;
-    $('lim-cooldown').value   = r.cooldown_after_losses;
-
-    // Helper — paint a usage bar with a colour based on % of cap.
-    const paintBar = (barId, used, cap) => {
-      const el = $(barId);
-      if (!el) return;
-      const pct = cap > 0 ? Math.min(100, (used / cap) * 100) : 0;
-      const color = pct >= 100 ? 'bg-error'
-                  : pct >= 50  ? 'bg-warn'
-                  :              'bg-tertiary';
-      el.className = `h-full transition-all duration-500 ${color}`;
-      el.style.width = pct.toFixed(1) + '%';
-    };
-
-    // Rule 1 — Trades today / max per day
-    const tradesUsed = r.today_trades_count || 0;
-    const tradesCap  = r.max_trades_per_day || 0;
-    $('lim-today-trades-num').textContent = tradesUsed;
-    $('lim-today-trades-cap').textContent = tradesCap;
-    paintBar('lim-trades-bar', tradesUsed, tradesCap);
-
-    // Rule 2 — Loss today / daily loss cap (loss is a positive USDT magnitude here)
-    const lossUsed = Math.abs(r.today_loss_usdt || 0);
-    const lossCap  = Number(r.max_daily_loss_usdt) || 0;
-    $('lim-today-loss-num').textContent = '$' + lossUsed.toFixed(2);
-    $('lim-today-loss-cap').textContent = '$' + lossCap.toFixed(0);
-    paintBar('lim-loss-bar', lossUsed, lossCap);
-
-    // Rule 3 — Losing streak / cooldown threshold
-    const streakUsed = r.loss_streak || 0;
-    const streakCap  = r.cooldown_after_losses || 0;
-    $('lim-streak-num').textContent = streakUsed;
-    $('lim-streak-cap').textContent = streakCap || '∞';   // 0 = disabled
-    paintBar('lim-streak-bar', streakUsed, streakCap || 1);
-  } catch (e) {}
-}
-
-$('lim-save').addEventListener('click', async () => {
-  $('lim-save').disabled = true;
-  try {
-    const body = {
-      max_daily_loss_usdt:   parseFloat($('lim-max-loss').value),
-      max_position_pct:      parseInt($('lim-max-pos').value, 10) / 100,
-      max_trades_per_day:    parseInt($('lim-max-trades').value, 10),
-      cooldown_after_losses: parseInt($('lim-cooldown').value, 10),
-    };
-    const r = await fetch('/api/settings/limits', {
-      method:  'POST',
-      headers: { ...Auth.headers(), 'Content-Type': 'application/json' },
-      body:    JSON.stringify(body),
-    }).then(r => r.json());
-    if (r.error) Toast.show(r.error, 'error');
-    else        { Toast.show('Limits saved.', 'success'); loadLimits(); }
-  } catch (e) {
-    Toast.show('Save failed: ' + e.message, 'error');
-  } finally {
-    $('lim-save').disabled = false;
-  }
-});
-
 // ── Daily Auto-Trade (scheduler) ───────────────────────────────────────
-function setSchedState(state) {
-  const el = $('sched-state');
-  const map = {
-    on:    ['On',          'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary'],
-    off:   ['Off',         'bg-surface dark:bg-dk-bg text-ink-secondary'],
-    check: ['Checking...', 'bg-surface dark:bg-dk-bg text-ink-secondary'],
-  };
-  const [text, cls] = map[state] || map.check;
-  el.textContent = text;
-  el.className = 'ml-auto inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ' + cls;
+// Single toggle replaces the prior start/stop button pair. The toggle's
+// visual state is the source of truth for "is the schedule on?" — no
+// separate status pill needed.
+let _schedOn = false;
+let _schedBusy = false;
+
+function paintSchedToggle(on) {
+  _schedOn = !!on;
+  const sw   = $('sched-toggle');
+  const knob = $('sched-toggle-knob');
+  if (!sw || !knob) return;
+  sw.setAttribute('aria-checked', _schedOn ? 'true' : 'false');
+  sw.className = 'relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary/40 ' +
+    (_schedOn ? 'bg-tertiary' : 'bg-border-default dark:bg-dk-border');
+  knob.className = 'inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ' +
+    (_schedOn ? 'translate-x-[22px]' : 'translate-x-0.5');
 }
 
 async function loadSched() {
-  setSchedState('check');
   try {
     const d = await fetch('/api/scheduler/status', { headers: Auth.headers() }).then(r => r.json());
+    // Pretty timezone tag — strip the "Continent/" prefix and underscores so
+    // "Asia/Riyadh" → "Riyadh". Falls back to the raw tz_name (or "local").
+    const tzShort = (d.tz_name || '').split('/').pop().replace(/_/g, ' ') || 'local';
+    paintSchedToggle(!!d.active);
     if (d.active) {
-      setSchedState('on');
       $('sched-detail').textContent = d.next_run
-        ? 'Runs daily at ' + d.time_et + ' ET. Next: ' + d.next_run
-        : 'Runs daily at ' + d.time_et + ' ET';
+        ? `${d.next_run} (${d.time_et} ${tzShort} daily)`
+        : `Daily at ${d.time_et} ${tzShort}`;
       if (d.time_et) $('sched-input').value = d.time_et;
     } else {
-      setSchedState('off');
-      $('sched-detail').textContent = 'Off — you trigger each run manually from the Trade page.';
+      $('sched-detail').textContent = 'Off — runs trigger manually from the Trade page.';
     }
   } catch (e) {
-    setSchedState('off');
+    paintSchedToggle(false);
     $('sched-detail').textContent = 'Status unavailable.';
   }
 }
 
-$('sched-start').addEventListener('click', async () => {
-  const time = $('sched-input').value || '16:30';
+$('sched-toggle').addEventListener('click', async () => {
+  if (_schedBusy) return;
+  _schedBusy = true;
+  // Optimistic flip so the click feels instant; loadSched() reconciles.
+  const wasOn = _schedOn;
+  paintSchedToggle(!wasOn);
   try {
-    await fetch('/api/scheduler/start?time_et=' + encodeURIComponent(time), {
-      method: 'POST', headers: Auth.headers(),
-    });
+    if (wasOn) {
+      await fetch('/api/scheduler/stop', { method: 'POST', headers: Auth.headers() });
+      Toast.show('Auto-trading off', 'info');
+    } else {
+      const time = $('sched-input').value || '00:00';
+      const r = await fetch('/api/scheduler/start?time_et=' + encodeURIComponent(time), {
+        method: 'POST', headers: Auth.headers(),
+      }).then(r => r.json());
+      const tzShort = (r && r.tz_name || '').split('/').pop().replace(/_/g, ' ') || 'local';
+      Toast.show(`Auto-trading on at ${time} ${tzShort}`, 'success');
+    }
+  } catch (e) {
+    Toast.show(wasOn ? 'Failed to stop scheduler' : 'Failed to start scheduler', 'error');
+  } finally {
+    _schedBusy = false;
     loadSched();
-    Toast.show('Auto-trading on at ' + time + ' ET', 'success');
-  } catch (e) { Toast.show('Failed to start scheduler', 'error'); }
-});
-
-$('sched-stop').addEventListener('click', async () => {
-  try {
-    await fetch('/api/scheduler/stop', { method: 'POST', headers: Auth.headers() });
-    loadSched();
-    Toast.show('Auto-trading off', 'info');
-  } catch (e) { Toast.show('Failed to stop scheduler', 'error'); }
+  }
 });
 
 loadKeyState();
 loadRiskState();
-loadLimits();
 loadSched();
 </script>
 {% endblock %}

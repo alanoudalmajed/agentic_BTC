@@ -3,7 +3,7 @@ Trading Manager — LangGraph node.
 
 INPUT  (from TradingState): signals from all 4 agents + dynamic weights from Meta-Manager
 PROCESS:
-  1. Risk gates           — drawdown, daily loss, daily trade cap, loss cooldown
+  1. Risk gate            — cumulative-drawdown floor
   2. Conflict detection   — detect strong agent disagreement, flag as HOLD (Conflict)
   3. Combine signals      — weighted score using Meta-Manager weights
   4. Decide              — BUY / SELL / HOLD
@@ -290,16 +290,13 @@ def trading_manager_node(state: TradingState, user_id: int, override: dict | Non
                   {"action": "BUY", "position_pct": 0.15}
     """
 
-    # ── Step 1: Risk gates (drawdown / daily loss / trade cap / cooldown) ──
+    # ── Step 1: Risk gate — cumulative drawdown floor ──
     passed, gate_reason, gate_summary = check_risk_gates(user_id)
     if not passed:
         reason = f"HOLD — Risk gate triggered. {gate_reason}"
         print(f"\n=== MANAGER: RISK GATE TRIGGERED ===")
-        print(f"  Cumulative P&L     : ${gate_summary['cumulative_pnl']:,.2f}")
-        print(f"  Today's P&L        : ${gate_summary['today_pnl']:,.2f}")
-        print(f"  Trades today       : {gate_summary['today_trade_count']}")
-        print(f"  Consecutive losses : {gate_summary['consecutive_losses']}")
-        print(f"  Reason             : {gate_reason}")
+        print(f"  Cumulative P&L : ${gate_summary['cumulative_pnl']:,.2f}")
+        print(f"  Reason         : {gate_reason}")
 
         result = {
             **state,

@@ -43,11 +43,9 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
-# Risk gate (used by graph/risk_gate.py)
+# Risk gate (used by graph/risk_gate.py). Per-user daily limits were removed;
+# the only remaining hard floor is the cumulative-drawdown gate.
 DRAWDOWN_LIMIT_USDT   = _env_float("DRAWDOWN_LIMIT_USDT",   -300.0)
-DAILY_LOSS_LIMIT_USDT = _env_float("DAILY_LOSS_LIMIT_USDT", -100.0)
-MAX_TRADES_PER_DAY    = _env_int("MAX_TRADES_PER_DAY",      1)
-LOSS_COOLDOWN_TRADES  = _env_int("LOSS_COOLDOWN_TRADES",    2)
 STOP_LOSS_PCT         = _env_float("STOP_LOSS_PCT",         0.03)
 
 # Trading manager thresholds (used by graph/manager_node.py)
@@ -86,14 +84,53 @@ def call_claude(prompt: str, max_tokens: int = DEFAULT_MAX_TOKENS) -> str:
     SDK-specific extraction of the first text block so call sites stay
     short and identical to each other.
     """
-    client   = get_anthropic_client()
+    text, _ = call_claude_with_meta(prompt, max_tokens)
+    return text
+
+
+def call_claude_with_meta(
+    prompt: str, max_tokens: int = DEFAULT_MAX_TOKENS
+) -> tuple[str, dict]:
+    """
+    Same call as `call_claude`, but also returns operational metadata captured
+    around the SDK round-trip. Lets the admin "Agent Inspector" surface
+    latency / model / token counts without callers having to instrument every
+    site themselves.
+
+    Returns (text, meta) where meta = {
+        "model": "claude-opus-4-7",
+        "latency_ms": 1234,
+        "tokens_in":  321,
+        "tokens_out": 145,
+        "max_tokens": 1024,
+        "stop_reason": "end_turn"  # whatever the SDK emits
+    }
+    """
+    import time
+    client = get_anthropic_client()
+    t0 = time.perf_counter()
     response = client.messages.create(
         model      = MODEL_NAME,
         max_tokens = max_tokens,
         messages   = [{"role": "user", "content": prompt}],
     )
-    # `content` is a list of typed blocks; pick the first text one.
+    latency_ms = int((time.perf_counter() - t0) * 1000)
+
+    text = ""
     for block in response.content:
         if block.type == "text":
-            return block.text
-    return ""
+            text = block.text
+            break
+
+    # `usage` and `model` are guaranteed by the Anthropic SDK; wrap in getattr
+    # to stay tolerant of future SDK shape changes (e.g. mock responses in tests).
+    usage = getattr(response, "usage", None)
+    meta = {
+        "model":       getattr(response, "model", MODEL_NAME),
+        "latency_ms":  latency_ms,
+        "tokens_in":   getattr(usage, "input_tokens", None)  if usage else None,
+        "tokens_out":  getattr(usage, "output_tokens", None) if usage else None,
+        "max_tokens":  max_tokens,
+        "stop_reason": getattr(response, "stop_reason", None),
+    }
+    return text, meta
