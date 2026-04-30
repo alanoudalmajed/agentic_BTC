@@ -135,168 +135,151 @@
   </section>
 </div>
 
-<!-- Auto-trade schedule.
-     Admin sets the global list of times the system fires (max 6 per day,
-     AST). Each user opts INTO the subset of those times they want their
-     wallet to trade on. Both views live in this single card; .admin-only
-     and .user-only swap the controls based on the viewer.
+<!-- Auto-trade schedule + Portfolio Stop-Loss sit side-by-side on desktop because
+     they're conceptually paired (proactive trading cadence + reactive safety
+     net). On mobile they stack. Cards inside are tightened (p-4, smaller
+     icons, shorter button labels) so each fits comfortably at half-width. -->
+<div class="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
 
-     Why one card instead of two: the schedule is a shared concept — admin
-     "edits the schedule", user "picks which slots include them" — and
-     separating them into stacked cards just made the page look like two
-     unrelated features. -->
-<section class="mt-4 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-5">
-  <!-- Header: icon · title · status pill -->
-  <div class="flex items-center gap-3 mb-4">
-    <div class="w-9 h-9 rounded-lg bg-primary-soft dark:bg-[#3a2c00] flex items-center justify-center text-on-primary dark:text-primary flex-shrink-0">
-      <span class="material-symbols-outlined text-[20px]">schedule</span>
-    </div>
-    <div class="flex-1 min-w-0">
-      <h2 class="text-sm font-bold text-ink-primary dark:text-on-surface">Auto-trade schedule</h2>
-      <p class="text-[11px] text-ink-secondary admin-only">Pick the times the system fires. Each user picks which of those slots include their wallet.</p>
-      <p class="text-[11px] text-ink-secondary user-only">Pick which scheduled runs include your wallet. The admin sets the times.</p>
-    </div>
-    <span id="sched-state" class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary tabular-nums">--</span>
-  </div>
-
-  <!-- ─────────────── ADMIN VIEW: edit the global schedule ─────────────── -->
-  <div class="admin-only space-y-4 sm:pl-12">
-    <!-- Quick presets — generate N evenly-spaced slots starting at 00:00.
-         Covers the realistic cadences without making the admin type four
-         times by hand. Custom adds below for off-hour runs. -->
-    <div>
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1.5">Quick presets</p>
-      <div class="flex flex-wrap gap-1.5">
-        <button type="button" data-preset="1" class="sched-preset px-2.5 py-1 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">Once daily</button>
-        <button type="button" data-preset="2" class="sched-preset px-2.5 py-1 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">Every 12h</button>
-        <button type="button" data-preset="4" class="sched-preset px-2.5 py-1 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">Every 6h</button>
-        <button type="button" data-preset="6" class="sched-preset px-2.5 py-1 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">Every 4h</button>
+  <!-- ─────────── A) Auto-trade schedule ─────────── -->
+  <section class="bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-4">
+    <div class="flex items-center gap-2.5 mb-3">
+      <div class="w-9 h-9 rounded-lg bg-primary-soft dark:bg-[#3a2c00] flex items-center justify-center text-on-primary dark:text-primary flex-shrink-0">
+        <span class="material-symbols-outlined text-[20px]">schedule</span>
       </div>
+      <div class="flex-1 min-w-0">
+        <h2 class="text-sm font-bold text-ink-primary dark:text-on-surface">Auto-trade schedule</h2>
+        <p class="text-[11px] text-ink-secondary admin-only">Set when the system fires. Each user picks which slots include their wallet.</p>
+        <p class="text-[11px] text-ink-secondary user-only">Pick which scheduled runs include your wallet.</p>
+      </div>
+      <span id="sched-state" class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary tabular-nums">--</span>
     </div>
 
-    <!-- Editable chip list of run times. Chips appear sorted; remove with
-         the × on each chip. AST is fixed (DST-free) so we don't show a TZ
-         picker — only a static label. -->
-    <div>
-      <div class="flex items-baseline justify-between mb-1.5">
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Run times <span class="text-ink-tertiary normal-case">(AST, max <span id="sched-max">6</span>)</span></p>
-        <span class="text-[10px] text-ink-tertiary tabular-nums" id="sched-count">0 / 6</span>
+    <!-- ADMIN VIEW -->
+    <div class="admin-only space-y-3">
+      <!-- Presets row — inline label + buttons in one line to save vertical space. -->
+      <div class="flex items-center flex-wrap gap-1.5">
+        <span class="text-[10px] text-ink-secondary uppercase tracking-wide mr-1">Presets:</span>
+        <button type="button" data-preset="1" class="sched-preset px-2 py-0.5 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">1×</button>
+        <button type="button" data-preset="2" class="sched-preset px-2 py-0.5 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">2×</button>
+        <button type="button" data-preset="4" class="sched-preset px-2 py-0.5 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">4×</button>
+        <button type="button" data-preset="6" class="sched-preset px-2 py-0.5 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">6×</button>
+        <span class="text-[10px] text-ink-tertiary tabular-nums ml-auto" id="sched-count">0 / 6</span>
       </div>
-      <div id="admin-time-chips" class="flex flex-wrap gap-1.5 min-h-[28px]"></div>
-      <div class="flex items-center gap-2 mt-2">
-        <input type="time" id="admin-time-add" class="w-32 tabular-nums"/>
-        <button type="button" id="admin-time-add-btn"
-                class="px-2.5 py-1.5 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface inline-flex items-center gap-1">
-          <span class="material-symbols-outlined text-[14px]">add</span>Add time
+
+      <!-- Run-time chips. AST fixed (DST-free) so no TZ picker. -->
+      <div>
+        <div id="admin-time-chips" class="flex flex-wrap gap-1.5 min-h-[28px] mb-2"></div>
+        <div class="flex items-center gap-1.5">
+          <input type="time" id="admin-time-add" class="!py-1 w-28 text-xs tabular-nums"/>
+          <button type="button" id="admin-time-add-btn"
+                  class="px-2 py-1 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface inline-flex items-center gap-1">
+            <span class="material-symbols-outlined text-[14px]">add</span>Add
+          </button>
+          <span class="text-[10px] text-ink-tertiary ml-1">AST · max <span id="sched-max">6</span></span>
+        </div>
+      </div>
+
+      <p class="text-[11px] text-ink-secondary tabular-nums" id="admin-next-run">--</p>
+
+      <div class="flex gap-1.5">
+        <button type="button" id="admin-times-save"
+                class="px-3 py-1.5 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg inline-flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[14px]">save</span>Save
+        </button>
+        <button type="button" id="admin-times-stop"
+                class="px-3 py-1.5 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-error hover:text-error inline-flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[14px]">pause</span>Pause
         </button>
       </div>
     </div>
 
-    <p class="text-[11px] text-ink-secondary tabular-nums" id="admin-next-run">--</p>
+    <!-- USER VIEW -->
+    <div class="user-only space-y-3">
+      <div class="flex items-center gap-2.5">
+        <button id="user-auto-toggle" type="button" role="switch" aria-checked="false"
+                class="relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full bg-border-default dark:bg-dk-border transition-colors focus:outline-none focus:ring-2 focus:ring-primary/40">
+          <span id="user-auto-toggle-knob" class="inline-block h-5 w-5 translate-x-0.5 transform rounded-full bg-white shadow transition-transform"></span>
+        </button>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-semibold text-ink-primary dark:text-on-surface">Include my wallet</p>
+          <p class="text-[11px] text-ink-tertiary">Auto-trades at the slots you check.</p>
+        </div>
+      </div>
 
-    <div class="flex flex-wrap gap-2">
-      <button type="button" id="admin-times-save"
-              class="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg flex items-center gap-2">
-        <span class="material-symbols-outlined text-[16px]">save</span>Save schedule
-      </button>
-      <button type="button" id="admin-times-stop"
-              class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-error hover:text-error flex items-center gap-2">
-        <span class="material-symbols-outlined text-[16px]">pause</span>Pause schedule
-      </button>
+      <div>
+        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1.5">System schedule</p>
+        <div id="user-times-list" class="space-y-1"></div>
+      </div>
+
+      <p class="text-[11px] text-ink-secondary tabular-nums" id="user-next-run"></p>
     </div>
-  </div>
+  </section>
 
-  <!-- ─────────────── USER VIEW: opt-in to specific slots ──────────────── -->
-  <div class="user-only space-y-4 sm:pl-12">
-    <!-- Master switch — when off, the per-slot checkboxes still render but
-         visually muted, so the user can see what they'd be opting into
-         before flipping the switch. -->
-    <div class="flex items-center gap-3">
-      <button id="user-auto-toggle" type="button" role="switch" aria-checked="false"
-              class="relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full bg-border-default dark:bg-dk-border transition-colors focus:outline-none focus:ring-2 focus:ring-primary/40">
-        <span id="user-auto-toggle-knob" class="inline-block h-5 w-5 translate-x-0.5 transform rounded-full bg-white shadow transition-transform"></span>
-      </button>
+
+  <!-- ─────────── B) Portfolio Stop-Loss — drawdown circuit breaker ─────────── -->
+  <section class="bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-4">
+    <div class="flex items-center gap-2.5 mb-3">
+      <div class="w-9 h-9 rounded-lg bg-error-bg dark:bg-[#1a0c0c] flex items-center justify-center text-error flex-shrink-0">
+        <span class="material-symbols-outlined text-[20px]">emergency</span>
+      </div>
       <div class="flex-1 min-w-0">
-        <p class="text-sm font-semibold text-ink-primary dark:text-on-surface">Include my wallet</p>
-        <p class="text-[11px] text-ink-tertiary">When on, your wallet auto-trades at the slots you check below.</p>
+        <h2 class="text-sm font-bold text-ink-primary dark:text-on-surface">Portfolio Stop-Loss</h2>
+        <p class="text-[11px] text-ink-secondary">Sell all BTC + stop trading if portfolio drops past your threshold.</p>
+      </div>
+      <span id="risk-state" class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary">--</span>
+    </div>
+
+    <!-- Hidden placeholders — JS still writes peak/current/drawdown to these. -->
+    <div class="hidden" aria-hidden="true">
+      <span id="risk-peak">--</span>
+      <span id="risk-current">--</span>
+      <span id="risk-drawdown">--</span>
+    </div>
+
+    <div class="space-y-3">
+      <label class="flex items-center gap-2 text-sm">
+        <input id="risk-enabled" type="checkbox" class="!w-4 !h-4 !p-0 accent-primary"/>
+        <span class="text-ink-primary dark:text-on-surface font-semibold">Turn on auto-sell</span>
+      </label>
+
+      <div>
+        <div class="flex justify-between text-[11px] mb-1.5">
+          <span class="text-ink-secondary font-semibold">Sell if money drops by</span>
+          <span class="font-bold text-ink-primary dark:text-on-surface tabular-nums" id="risk-pct-display">50%</span>
+        </div>
+        <input id="risk-pct" type="range" min="1" max="50" step="1" value="50" class="w-full accent-error"/>
+        <div class="flex justify-between text-[10px] text-ink-tertiary mt-0.5 tabular-nums">
+          <span>1%</span><span>10%</span><span>25%</span><span>50%</span>
+        </div>
+      </div>
+
+      <p class="text-[10px] text-ink-tertiary">
+        Last check: <span id="risk-last-check" class="font-mono">never</span>
+      </p>
+
+      <div class="flex flex-wrap gap-1.5">
+        <button id="risk-save"
+                class="px-3 py-1.5 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg inline-flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[14px]">save</span>Save
+        </button>
+        <button id="risk-check-now" type="button"
+                class="px-3 py-1.5 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-primary inline-flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[14px]">bolt</span>Check now
+        </button>
+        <button id="risk-reset-peak" type="button"
+                class="px-3 py-1.5 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-primary inline-flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[14px]">restart_alt</span>Reset peak
+        </button>
+        <button id="risk-unpause" type="button"
+                class="ml-auto px-3 py-1.5 bg-warn-bg dark:bg-[#1a170c] text-warn font-bold text-xs rounded-lg hover:bg-warn/20 inline-flex items-center gap-1.5 hidden">
+          <span class="material-symbols-outlined text-[14px]">play_arrow</span>Resume
+        </button>
       </div>
     </div>
+  </section>
 
-    <div>
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1.5">System schedule</p>
-      <div id="user-times-list" class="space-y-1.5"></div>
-    </div>
-
-    <p class="text-[11px] text-ink-secondary tabular-nums" id="user-next-run"></p>
-  </div>
-</section>
-
-
-<!-- ─── B) Emergency Stop — hourly drawdown circuit breaker. Now its own
-     card so the Save button is unambiguous. -->
-<section class="mt-4 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
-  <div class="flex items-start gap-3 mb-5">
-    <div class="w-10 h-10 rounded-lg bg-error-bg dark:bg-[#1a0c0c] flex items-center justify-center text-error">
-      <span class="material-symbols-outlined text-[22px]">emergency</span>
-    </div>
-    <div class="flex-1 min-w-0">
-      <div class="flex items-center gap-2 mb-0.5">
-        <h2 class="text-base font-bold text-ink-primary dark:text-on-surface">Emergency Stop</h2>
-        <span id="risk-state" class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary">checking...</span>
-      </div>
-      <p class="text-xs text-ink-secondary">By default we sell <strong>all your BTC</strong> and stop trading if your portfolio drops <strong>50%</strong> from its highest balance. You can lower this threshold below.</p>
-    </div>
-  </div>
-
-  <!-- Hidden placeholders — JS still writes to these IDs (peak/current/
-       drawdown). The visible 3-column stats card was removed by request. -->
-  <div class="hidden" aria-hidden="true">
-    <span id="risk-peak">--</span>
-    <span id="risk-current">--</span>
-    <span id="risk-drawdown">--</span>
-  </div>
-
-  <div class="space-y-4">
-    <label class="flex items-center gap-2 text-sm">
-      <input id="risk-enabled" type="checkbox" class="!w-4 !h-4 !p-0 accent-primary"/>
-      <span class="text-ink-primary dark:text-on-surface font-semibold">Turn on the emergency auto-sell</span>
-    </label>
-
-    <div>
-      <div class="flex justify-between text-xs mb-2">
-        <span class="text-ink-secondary font-semibold">Sell everything if my money drops by</span>
-        <span class="font-bold text-ink-primary dark:text-on-surface" id="risk-pct-display">50%</span>
-      </div>
-      <input id="risk-pct" type="range" min="1" max="50" step="1" value="50" class="w-full accent-error"/>
-      <div class="flex justify-between text-[10px] text-ink-tertiary mt-1">
-        <span>1%</span><span>10%</span><span>25%</span><span>50%</span>
-      </div>
-    </div>
-
-    <p class="text-[11px] text-ink-tertiary">
-      Last check: <span id="risk-last-check" class="font-mono">never</span>
-    </p>
-
-    <div class="flex flex-wrap gap-2 pt-1">
-      <button id="risk-save"
-              class="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg flex items-center gap-2">
-        <span class="material-symbols-outlined text-[16px]">save</span>Save
-      </button>
-      <button id="risk-check-now" type="button"
-              class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-primary flex items-center gap-2">
-        <span class="material-symbols-outlined text-[16px]">bolt</span>Run safety check now
-      </button>
-      <button id="risk-reset-peak" type="button"
-              class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-primary flex items-center gap-2">
-        <span class="material-symbols-outlined text-[16px]">restart_alt</span>Reset peak to current
-      </button>
-      <button id="risk-unpause" type="button"
-              class="ml-auto px-4 py-2 bg-warn-bg dark:bg-[#1a170c] text-warn font-bold text-xs rounded-lg hover:bg-warn/20 flex items-center gap-2 hidden">
-        <span class="material-symbols-outlined text-[16px]">play_arrow</span>Resume monitoring
-      </button>
-    </div>
-  </div>
-</section>
+</div>
 
 <!-- Live-mode confirmation modal — replaces window.prompt() so the warning
      can be styled, RTL-friendly, and the typed-LIVE gate is keyboard-accessible.
@@ -656,7 +639,7 @@ $('risk-unpause').addEventListener('click', () => {
 });
 
 // Manual safety check — runs `_risk_check_once()` now instead of waiting for
-// the hourly background sweep. Useful for verifying the Emergency Stop
+// the hourly background sweep. Useful for verifying the Portfolio Stop-Loss
 // actually fires when configured. The button is disabled while in flight to
 // prevent double-clicks slamming the BTC price endpoint.
 $('risk-check-now').addEventListener('click', async () => {

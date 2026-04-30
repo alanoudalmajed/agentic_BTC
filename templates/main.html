@@ -106,43 +106,46 @@
 <!-- ─── 0b) ADMIN ONLY — Cross-user aggregates. Where the operator's eye
      should land first: total deployed capital and how the system is doing
      against BTC buy-and-hold. Sourced from /api/admin/performance. -->
-<section class="admin-only mb-4 border-l-2 border-admin/40 pl-4">
-  <div class="flex items-center gap-2 mb-2">
+<section class="admin-only mb-4 bg-white dark:bg-dk-card border border-l-2 border-admin/40 border-r border-y border-r-border-default border-y-border-default dark:border-r-dk-border dark:border-y-dk-border rounded-xl p-4">
+  <div class="flex items-center gap-2 mb-3">
+    <p class="text-sm font-bold text-ink-primary dark:text-on-surface">Across All Users</p>
     <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-admin-bg text-admin border border-admin/40">
       <span class="material-symbols-outlined text-[12px]">shield_person</span>Admin
     </span>
-    <p class="text-[10px] font-bold text-ink-secondary uppercase tracking-widest">Across all users</p>
   </div>
   <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-    <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
+    <div>
       <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Total Deployed</p>
-      <p class="text-xl font-bold text-ink-primary dark:text-on-surface" id="agg-deployed">--</p>
-      <p class="text-[10px] text-ink-tertiary mt-1" id="agg-deployed-detail">--</p>
+      <p class="text-xl font-bold text-ink-primary dark:text-on-surface tabular-nums" id="agg-deployed">--</p>
+      <p class="text-[10px] text-ink-tertiary mt-0.5" id="agg-deployed-detail">--</p>
     </div>
-    <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
+    <div>
       <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Active Users</p>
-      <p class="text-xl font-bold text-ink-primary dark:text-on-surface" id="agg-users">--</p>
-      <p class="text-[10px] text-ink-tertiary mt-1">at least one trade</p>
+      <p class="text-xl font-bold text-ink-primary dark:text-on-surface tabular-nums" id="agg-users">--</p>
+      <p class="text-[10px] text-ink-tertiary mt-0.5">at least one trade</p>
     </div>
-    <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
+    <div>
       <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">System Return</p>
-      <p class="text-xl font-bold" id="agg-cr">--</p>
-      <p class="text-[10px] text-ink-tertiary mt-1" id="agg-ar">-- annualised</p>
+      <p class="text-xl font-bold tabular-nums" id="agg-cr">--</p>
+      <p class="text-[10px] text-ink-tertiary mt-0.5" id="agg-ar">-- annualised</p>
     </div>
-    <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
+    <div>
       <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">vs BTC Buy-and-Hold</p>
-      <p class="text-xl font-bold" id="agg-vsbtc">--</p>
-      <p class="text-[10px] text-ink-tertiary mt-1" id="agg-vsbtc-detail">--</p>
+      <p class="text-xl font-bold tabular-nums" id="agg-vsbtc">--</p>
+      <p class="text-[10px] text-ink-tertiary mt-0.5" id="agg-vsbtc-detail">--</p>
     </div>
   </div>
 </section>
 
-<!-- ─── 1) WALLET + PERFORMANCE STRIP — 6 metrics in one row on desktop:
-     state (Cash / BTC / Portfolio / Allocation) and performance (Total
-     Profit / Profitable Trades). On lg+ they sit side-by-side; on smaller
-     viewports the grid wraps to 2-3 columns gracefully. -->
+<!-- ─── 1) WALLET + PERFORMANCE STRIP — state (Cash / BTC / Portfolio)
+     and performance (Total Profit / Profitable Trades). On lg+ all five
+     sit in one row; on smaller viewports the grid wraps gracefully. -->
 <section class="mb-4 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
-  <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-3 gap-x-6 gap-y-5">
+  <div class="flex items-center gap-2 mb-4">
+    <span class="material-symbols-outlined text-primary text-[18px]">account_balance_wallet</span>
+    <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">Your Wallet & Performance</h3>
+  </div>
+  <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-x-6 gap-y-5">
     <div>
       <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Cash (USDT)<span class="help-icon" data-tip="Free USDT balance available for new BUY orders.">?</span></p>
       <p class="text-2xl font-bold text-ink-primary dark:text-on-surface tabular-nums" id="stat-cash">
@@ -163,21 +166,6 @@
         <span class="skeleton inline-block h-7 w-28"></span>
       </p>
       <p class="text-[10px] text-ink-tertiary mt-0.5" id="stat-portfolio-detail">USDT cash + BTC</p>
-    </div>
-    <div>
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-2">Allocation<span class="help-icon" data-tip="How your portfolio is split between USDT cash and BTC right now.">?</span></p>
-      <!-- Stacked 2-segment bar: cash (green) | BTC (gold). Two contrast
-           colours instead of a single-segment bar make the split readable
-           at a glance, even without the text below. Both segments start at
-           0% — the painter sets real widths once /api/wallet returns. -->
-      <div class="flex h-2.5 rounded-full overflow-hidden border border-border-default dark:border-dk-border bg-surface dark:bg-dk-bg">
-        <div id="alloc-cash-bar" class="bg-tertiary transition-all duration-700" style="width: 0%"></div>
-        <div id="alloc-btc-bar"  class="bg-primary   transition-all duration-700" style="width: 0%"></div>
-      </div>
-      <p class="text-[11px] text-ink-secondary mt-1.5" id="alloc-detail">
-        <span class="text-tertiary font-bold">-- cash</span> ·
-        <span class="text-primary  font-bold">-- BTC</span>
-      </p>
     </div>
     <div>
       <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Total Profit<span class="help-icon" data-tip="Live portfolio − starting capital. Includes UNREALIZED gains/losses on BTC you currently hold.">?</span></p>
@@ -818,31 +806,6 @@ function renderHeroReason(action, score, originalText) {
 function _setText(id, txt) { const el = $(id); if (el) el.textContent = txt; }
 function _setHTML(id, html) { const el = $(id); if (el) el.innerHTML  = html; }
 
-// Helper: paint the allocation bar + caption. When the wallet is empty
-// (no keys yet, or zero-balance account) we deliberately show 0% / 0% with
-// a "no balance" caption — the previous 50/50 default implied a fake split
-// and confused first-time users.
-function _paintAllocation(cashUsd, btcUsd) {
-  const total = cashUsd + btcUsd;
-  const cb = $('alloc-cash-bar');
-  const bb = $('alloc-btc-bar');
-
-  if (!(total > 0)) {
-    if (cb) cb.style.width = '0%';
-    if (bb) bb.style.width = '0%';
-    _setHTML('alloc-detail', '<span class="text-ink-tertiary">No balance yet</span>');
-    return;
-  }
-
-  const cashPct = (cashUsd / total) * 100;
-  const btcPct  = (btcUsd  / total) * 100;
-  if (cb) cb.style.width = cashPct + '%';
-  if (bb) bb.style.width = btcPct  + '%';
-  _setHTML('alloc-detail',
-    `<span class="text-tertiary font-bold">${Math.round(cashPct)}% cash</span> · ` +
-    `<span class="text-primary font-bold">${Math.round(btcPct)}% BTC</span>`);
-}
-
 // New-user (no API keys yet) → show zeros, NOT a red error. The error
 // state is reserved for actual failures (network, Binance down). Zeros
 // are honest for an empty wallet and feel less hostile to first-time users.
@@ -854,7 +817,6 @@ function _showWalletEmpty() {
   _setText('stat-cash-detail',      'no keys connected yet');
   _setText('stat-btc-amount',       '0.000000');
   _setText('stat-btc-usd',          '≈ $0.00');
-  _paintAllocation(0, 0);
 }
 
 // Hard error — keys exist but the wallet call actually failed (network,
@@ -912,9 +874,6 @@ async function fetchWallet() {
     // BTC card under the new layout shows quantity (big) + USD value (small).
     _setText('stat-btc-amount', btcQty.toFixed(6));
     _setText('stat-btc-usd',    '≈ $' + fmt(btcUsd));
-
-    // Allocation bar — split between cash and BTC value at current price.
-    _paintAllocation(usdt, btcUsd);
 
     window._livePortfolio = portfolio;
     _renderLiveProfit(portfolio);

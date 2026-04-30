@@ -63,10 +63,16 @@
       <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Annualized Return<span class="help-icon" data-tip="((ΣV_end/ΣV_start)^(365/days) − 1) × 100, where days spans the earliest first-trade to the latest last-trade.">?</span></p>
       <p class="text-xl font-bold" id="sys-ar"><span class="skeleton inline-block h-6 w-20"></span></p>
     </div>
+    <!-- Alpha vs passive BTC — the existential question for any active strategy.
+         Renamed from "vs BTC Buy-and-Hold" (jargon) to "Better than BTC" so the
+         direction is obvious at a glance. The footer line ALWAYS shows both
+         legs of the comparison once data is available — "You +18% · BTC +12%"
+         — instead of just BTC alone, so the reader doesn't have to mentally
+         add the alpha back to figure out their own return. -->
     <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border text-center">
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">vs BTC Buy-and-Hold<span class="help-icon" data-tip="System CR minus BTC's own return over the same window. Positive = the agent beat passive BTC.">?</span></p>
+      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Better than BTC<span class="help-icon" data-tip="How much the strategy beat (or trailed) a simple BTC buy-and-hold over the same window. +5% = the strategy made 5 percentage points more than passive HODL.">?</span></p>
       <p class="text-xl font-bold" id="sys-vs-btc"><span class="skeleton inline-block h-6 w-20"></span></p>
-      <p class="text-[10px] text-ink-tertiary mt-0.5" id="sys-btc-detail">&nbsp;</p>
+      <p class="text-[10px] text-ink-tertiary mt-0.5 tabular-nums" id="sys-btc-detail">&nbsp;</p>
     </div>
     <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border text-center">
       <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Active Users<span class="help-icon" data-tip="Users with at least one recorded trade. Inactive accounts are not counted.">?</span></p>
@@ -275,16 +281,16 @@
 
 <!-- Distribution row: action mix + signal mix -->
 <div class="grid grid-cols-1 md:grid-cols-12 gap-3 mb-4">
-  <section class="md:col-span-4 bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border">
+  <section class="md:col-span-4 bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border flex flex-col">
     <div class="flex items-baseline justify-between mb-4">
       <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">Buy / Sell / Wait Mix</h3>
       <span class="text-[11px] text-ink-tertiary"><span id="action-total" class="tabular-nums font-semibold text-ink-secondary">--</span> decisions</span>
     </div>
 
     <!-- Stacked proportion bar — single visual showing the share of each
-         action. Replaces the prior horizontal bar chart + redundant number
-         row (which displayed the same counts twice). -->
-    <div class="relative h-2.5 rounded-full overflow-hidden border border-border-default dark:border-dk-border bg-surface dark:bg-dk-bg">
+         action. Bumped to h-3 so the bar reads as a real chart element
+         rather than a hairline. -->
+    <div class="relative h-3 rounded-full overflow-hidden border border-border-default dark:border-dk-border bg-surface dark:bg-dk-bg">
       <div class="absolute inset-0 skeleton rounded-full" id="action-loading"></div>
       <div class="flex h-full">
         <div id="action-bar-buy"  class="bg-tertiary transition-all duration-700" style="width: 0%"></div>
@@ -293,31 +299,45 @@
       </div>
     </div>
 
-    <!-- Three KPI tiles with count + share. Shows absolute and relative in
-         one place so the user gets both reads at a glance. -->
-    <div class="mt-4 grid grid-cols-3 gap-2 text-center">
+    <!-- Three KPI tiles with count + share. Color dots before the labels
+         tie each tile back to the bar above without relying on color memory.
+         flex-1 + center keeps the trio balanced when the chart card next
+         to us renders taller. -->
+    <div class="mt-5 grid grid-cols-3 gap-2 text-center flex-1 content-center">
       <div>
         <p class="text-2xl font-bold text-tertiary tabular-nums leading-none" id="action-buy">--</p>
-        <p class="text-[11px] text-ink-secondary mt-1">Buy <span id="action-buy-pct" class="text-ink-tertiary tabular-nums">--</span></p>
+        <p class="text-[11px] text-ink-secondary mt-1.5 inline-flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+          Buy <span id="action-buy-pct" class="text-ink-tertiary tabular-nums">--</span>
+        </p>
       </div>
       <div>
         <p class="text-2xl font-bold text-error tabular-nums leading-none" id="action-sell">--</p>
-        <p class="text-[11px] text-ink-secondary mt-1">Sell <span id="action-sell-pct" class="text-ink-tertiary tabular-nums">--</span></p>
+        <p class="text-[11px] text-ink-secondary mt-1.5 inline-flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-error"></span>
+          Sell <span id="action-sell-pct" class="text-ink-tertiary tabular-nums">--</span>
+        </p>
       </div>
       <div>
         <p class="text-2xl font-bold text-warn tabular-nums leading-none" id="action-hold">--</p>
-        <p class="text-[11px] text-ink-secondary mt-1">Wait <span id="action-hold-pct" class="text-ink-tertiary tabular-nums">--</span></p>
+        <p class="text-[11px] text-ink-secondary mt-1.5 inline-flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-warn"></span>
+          Wait <span id="action-hold-pct" class="text-ink-tertiary tabular-nums">--</span>
+        </p>
       </div>
     </div>
   </section>
 
   <section class="md:col-span-8 bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border">
-    <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface mb-3">How each AI voted (over time)</h3>
+    <div class="flex items-baseline justify-between mb-3">
+      <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">How each AI voted (over time)</h3>
+      <span class="text-[11px] text-ink-tertiary"><span id="sigmix-total" class="tabular-nums font-semibold text-ink-secondary">--</span> checks</span>
+    </div>
     <div class="h-48 relative">
       <div class="absolute inset-0 skeleton rounded-lg" id="sigmix-loading"></div>
       <canvas id="sigmix-chart"></canvas>
     </div>
-    <p class="text-[10px] text-ink-tertiary mt-2">How often each Agent voted Up vs Down across all checks.</p>
+    <p class="text-[10px] text-ink-tertiary mt-2">How often each Agent voted Bullish vs Bearish across all checks.</p>
   </section>
 </div>
 
@@ -652,7 +672,7 @@ async function loadAll(forceRefresh = true) {
     ['action-bar-buy','action-bar-sell','action-bar-hold'].forEach(id => {
       const el = $(id); if (el) el.style.width = '0%';
     });
-    ['action-total','action-buy','action-sell','action-hold','action-buy-pct','action-sell-pct','action-hold-pct'].forEach(id => {
+    ['action-total','action-buy','action-sell','action-hold','action-buy-pct','action-sell-pct','action-hold-pct','sigmix-total'].forEach(id => {
       const el = $(id); if (el) el.textContent = '--';
     });
     _renderChartEmptyStates(filteredOut);
@@ -1029,6 +1049,7 @@ function renderActionMix(rows) {
 
 function renderSignalMix(rows) {
   $('sigmix-loading').style.display = 'none';
+  $('sigmix-total').textContent = rows.length;
   const sources = ['market', 'news', 'economic', 'onchain'];
   const labels  = ['Market', 'News', 'Economy', 'On-Chain'];
   const tally = sources.map(s => ({ bullish: 0, bearish: 0, neutral: 0 }));
@@ -1277,9 +1298,21 @@ async function loadAdminPerformance() {
   $('sys-cr').className   = 'text-xl font-bold ' + _signClass(sys.cr);
   $('sys-ar').textContent = _pct(sys.ar);
   $('sys-ar').className   = 'text-xl font-bold ' + _signClass(sys.ar);
-  $('sys-vs-btc').textContent = _pct(sys.vs_btc);
-  $('sys-vs-btc').className   = 'text-xl font-bold ' + _signClass(sys.vs_btc);
-  $('sys-btc-detail').textContent = sys.btc_return == null ? '' : `BTC: ${_pct(sys.btc_return)}`;
+  // "Better than BTC" card — empty state is explicit ("Need trade history…")
+  // instead of a silent "--" so an admin opening a fresh window doesn't think
+  // the metric is broken. When data is present, the footer shows BOTH legs
+  // (You / BTC) so the alpha number ties back to a concrete comparison.
+  if (sys.vs_btc == null) {
+    $('sys-vs-btc').textContent = '—';
+    $('sys-vs-btc').className   = 'text-xl font-bold text-ink-tertiary';
+    $('sys-btc-detail').textContent = 'Need trade history to compare';
+  } else {
+    $('sys-vs-btc').textContent = _pct(sys.vs_btc);
+    $('sys-vs-btc').className   = 'text-xl font-bold ' + _signClass(sys.vs_btc);
+    const youPart = sys.cr         != null ? `You ${_pct(sys.cr)}`         : '';
+    const btcPart = sys.btc_return != null ? `BTC ${_pct(sys.btc_return)}` : '';
+    $('sys-btc-detail').textContent = [youPart, btcPart].filter(Boolean).join(' · ') || ' ';
+  }
   $('sys-users').textContent = sys.users ?? '--';
   $('sys-window').textContent = (sys.first_date && sys.last_date) ? `${sys.first_date} → ${sys.last_date}` : '';
 
