@@ -156,7 +156,10 @@ def _save_hold_safely(result: dict, user_id: int) -> dict:
     If today already has an executed BUY/SELL on record for this user we skip
     the save (would otherwise overwrite via INSERT OR REPLACE). Otherwise we
     snapshot the current wallet so cumulative P&L stays anchored to a real
-    portfolio value rather than zero balances.
+    portfolio value rather than zero balances. We also backfill a live BTC
+    price when the upstream agents didn't populate one — Meta's directional
+    scorer skips rows with no price, so a missing price would silently keep
+    the HOLD signals out of the trust-weight retune.
     """
     from datetime import datetime, timezone
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -182,6 +185,22 @@ def _save_hold_safely(result: dict, user_id: int) -> dict:
         except Exception as bal_err:
             print(f"  WARNING: balance fetch failed ({bal_err}) — saving without snapshot.")
         result = {**result, "execution_details": details}
+
+    # Backfill BTC price if the agents didn't set one (e.g. market node failed
+    # to fetch candles). Without this, the row's btc_price is NULL and Meta's
+    # scorer drops it from the directional-accuracy review.
+    if not result.get("btc_price_at_decision"):
+        try:
+            import httpx
+            r = httpx.get(
+                "https://api.binance.com/api/v3/ticker/price",
+                params={"symbol": "BTCUSDT"}, timeout=5,
+            )
+            r.raise_for_status()
+            result = {**result, "btc_price_at_decision": float(r.json()["price"])}
+        except Exception as price_err:
+            print(f"  WARNING: BTC price fetch failed ({price_err}) — "
+                  f"row will be saved without a price (Meta will skip it).")
 
     save_trade(result, user_id)
     return result
