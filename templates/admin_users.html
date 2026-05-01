@@ -6,16 +6,16 @@
 
 <header class="flex flex-col sm:flex-row sm:items-end justify-between mb-6 gap-3">
   <div>
-    <p class="text-[10px] font-semibold text-ink-secondary uppercase tracking-widest mb-1">Admin · User management</p>
-    <h1 class="text-2xl font-bold text-ink-primary dark:text-on-surface tracking-tight">Users</h1>
+    <p class="text-micro uppercase text-ink-secondary tracking-wider mb-1">Admin · User management</p>
+    <h1 class="text-display text-ink-primary dark:text-on-surface">Users</h1>
   </div>
   <div class="flex items-center gap-2">
-    <span class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-admin-bg text-admin border border-admin/40">
+    <span class="inline-flex items-center gap-1 px-3 py-2 rounded-md text-micro uppercase tracking-wider bg-admin-bg text-admin border border-admin/40">
       <span class="material-symbols-outlined text-[14px]">shield_person</span>
       Admin only
     </span>
-    <button id="btn-refresh" class="px-3 py-1.5 text-xs font-semibold rounded-md bg-white dark:bg-dk-card border border-border-default dark:border-dk-border hover:border-primary transition-colors text-ink-primary dark:text-on-surface disabled:opacity-50 disabled:cursor-not-allowed">
-      <span id="btn-refresh-icon" class="material-symbols-outlined text-[14px] align-middle mr-1">refresh</span><span id="btn-refresh-label">Refresh</span>
+    <button id="btn-refresh" class="btn-control bg-white dark:bg-dk-card border border-border-default dark:border-dk-border hover:border-primary transition-colors text-ink-primary dark:text-on-surface disabled:opacity-50 disabled:cursor-not-allowed">
+      <span id="btn-refresh-icon" class="material-symbols-outlined text-[14px]">refresh</span><span id="btn-refresh-label">Refresh</span>
     </button>
   </div>
 </header>
@@ -23,8 +23,8 @@
 <!-- ── Forbidden state (rendered when /api/admin/users returns 401/403) ───── -->
 <div id="forbidden-state" class="hidden bg-error-bg dark:bg-[#1a0c0c] border border-error/40 rounded-xl p-6 text-center">
   <span class="material-symbols-outlined text-error text-[32px]">lock</span>
-  <p class="text-sm font-semibold text-error mt-2">Admin access required</p>
-  <p class="text-xs text-ink-secondary mt-1">Sign in with an admin account to view this page.</p>
+  <p class="text-body font-semibold text-error mt-2">Admin access required</p>
+  <p class="text-label text-ink-secondary mt-1">Sign in with an admin account to view this page.</p>
 </div>
 
 <!-- All content below is hidden as a unit when the API returns 403 so non-
@@ -34,24 +34,24 @@
 <!-- ── KPI strip ──────────────────────────────────────────────────────────── -->
 <div id="kpi-strip" class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
   <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border">
-    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Total Users</p>
-    <p class="text-xl font-bold text-ink-primary dark:text-on-surface" id="kpi-total"><span class="skeleton inline-block h-6 w-10"></span></p>
+    <p class="text-micro uppercase text-ink-secondary mb-1">Total Users</p>
+    <p class="text-display tabular text-ink-primary dark:text-on-surface" id="kpi-total"><span class="skeleton inline-block h-6 w-10"></span></p>
   </div>
   <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border">
-    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Active (24h)<span class="help-icon" data-tip="Users with at least one trade in the last 24 hours.">?</span></p>
-    <p class="text-xl font-bold text-tertiary" id="kpi-active"><span class="skeleton inline-block h-6 w-10"></span></p>
+    <p class="text-micro uppercase text-ink-secondary mb-1">Active (24h)<span class="help-icon" data-tip="Users with at least one trade in the last 24 hours.">?</span></p>
+    <p class="text-display tabular text-tertiary" id="kpi-active"><span class="skeleton inline-block h-6 w-10"></span></p>
   </div>
   <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border">
-    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Total AUM<span class="help-icon" data-tip="Sum of every user's most recent portfolio value (USDT cash + BTC at last recorded price).">?</span></p>
-    <p class="text-xl font-bold text-ink-primary dark:text-on-surface" id="kpi-aum"><span class="skeleton inline-block h-6 w-24"></span></p>
+    <p class="text-micro uppercase text-ink-secondary mb-1">Total AUM<span class="help-icon" data-tip="Sum of every user's most recent portfolio value (USDT cash + BTC at last recorded price).">?</span></p>
+    <p class="text-display tabular text-ink-primary dark:text-on-surface" id="kpi-aum"><span class="skeleton inline-block h-6 w-24"></span></p>
   </div>
   <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border">
-    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">With Keys<span class="help-icon" data-tip="Users who have configured Binance API keys. Without keys the agent can analyze but not place trades.">?</span></p>
-    <p class="text-xl font-bold text-ink-primary dark:text-on-surface" id="kpi-keys"><span class="skeleton inline-block h-6 w-10"></span></p>
+    <p class="text-micro uppercase text-ink-secondary mb-1">With Keys<span class="help-icon" data-tip="Users who have configured Binance API keys. Without keys the agent can analyze but not place trades.">?</span></p>
+    <p class="text-display tabular text-ink-primary dark:text-on-surface" id="kpi-keys"><span class="skeleton inline-block h-6 w-10"></span></p>
   </div>
   <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border">
-    <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Suspended</p>
-    <p class="text-xl font-bold text-error" id="kpi-suspended"><span class="skeleton inline-block h-6 w-10"></span></p>
+    <p class="text-micro uppercase text-ink-secondary mb-1">Suspended</p>
+    <p class="text-display tabular text-error" id="kpi-suspended"><span class="skeleton inline-block h-6 w-10"></span></p>
   </div>
 </div>
 
@@ -60,10 +60,10 @@
   <div class="relative flex-1">
     <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-ink-tertiary text-[18px]">search</span>
     <input id="filter-search" type="search" placeholder="Search by email or name…"
-           class="w-full pl-9 pr-3 py-2 text-sm rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface focus:outline-none focus:border-primary"/>
+           class="w-full pl-9"/>
   </div>
 
-  <div class="flex items-center gap-1 bg-surface dark:bg-dk-bg rounded-md p-1 border border-border-default dark:border-dk-border" role="tablist" aria-label="Status filter">
+  <div class="inline-flex items-stretch h-9 gap-1 bg-surface dark:bg-dk-bg rounded-md p-1 border border-border-default dark:border-dk-border" role="tablist" aria-label="Status filter">
     {% set status_tabs = [
       ('all',         'All'),
       ('active',      'Active'),
@@ -72,16 +72,16 @@
       ('suspended',   'Suspended'),
     ] %}
     {% for key, label in status_tabs %}
-      <button data-status="{{ key }}" class="status-tab px-2.5 py-1 text-[11px] font-semibold rounded text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface">{{ label }}</button>
+      <button data-status="{{ key }}" class="status-tab px-3 text-micro uppercase rounded-md text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface">{{ label }}</button>
     {% endfor %}
   </div>
 
-  <label class="flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold text-ink-secondary cursor-pointer select-none whitespace-nowrap">
-    <input id="filter-has-activity" type="checkbox" class="w-3.5 h-3.5 rounded border-border-default focus:ring-primary" checked/>
+  <label class="flex items-center gap-2 px-2 py-1 text-label font-semibold text-ink-secondary cursor-pointer select-none whitespace-nowrap">
+    <input id="filter-has-activity" type="checkbox" class="w-4 h-4 rounded-md border-border-default focus:ring-primary" checked/>
     Has trades
   </label>
 
-  <select id="filter-sort" class="px-3 py-2 text-xs font-medium rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface focus:outline-none focus:border-primary">
+  <select id="filter-sort" class="px-3 py-2">
     <option value="aum_desc">Sort: AUM ↓</option>
     <option value="aum_asc">Sort: AUM ↑</option>
     <option value="cr_desc">Sort: Return ↓</option>
@@ -94,29 +94,28 @@
 
 <!-- ── Table ──────────────────────────────────────────────────────────────── -->
 <div class="bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border overflow-hidden">
-  <div class="px-5 py-3 border-b border-border-default dark:border-dk-border flex items-center justify-between">
-    <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">User roster</h3>
-    <span class="text-xs text-ink-secondary" id="row-count">--</span>
+  <div class="px-4 py-3 border-b border-border-default dark:border-dk-border flex items-center justify-between">
+    <h3 class="text-body font-semibold text-ink-primary dark:text-on-surface">User roster</h3>
+    <span class="text-label text-ink-secondary" id="row-count">--</span>
   </div>
 
   <div class="overflow-x-auto">
     <table class="w-full text-left">
       <thead>
-        <tr class="text-[10px] font-bold text-ink-secondary uppercase tracking-wide bg-surface dark:bg-dk-bg">
+        <tr class="text-micro uppercase text-ink-secondary bg-surface dark:bg-dk-bg">
           <th class="px-4 py-3 w-8"></th>
           <th class="px-4 py-3">User</th>
           <th class="px-4 py-3 text-right">AUM</th>
           <th class="px-4 py-3 w-32">Trend (30)</th>
           <th class="px-4 py-3 text-right">Return<span class="help-icon" data-tip="Cumulative return — total % gain since this user's first trade.">?</span></th>
-          <th class="px-4 py-3 text-right">vs BTC<span class="help-icon" data-tip="User return minus BTC buy-and-hold over the same window.">?</span></th>
           <th class="px-4 py-3 text-right">Max DD<span class="help-icon" data-tip="Largest peak-to-trough drop on the user's equity curve.">?</span></th>
           <th class="px-4 py-3 text-right">Trades</th>
           <th class="px-4 py-3">Last trade</th>
           <th class="px-4 py-3">Status</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-border-default dark:divide-dk-border text-xs" id="users-body">
-        <tr><td class="px-4 py-6 text-center text-ink-secondary" colspan="10">
+      <tbody class="divide-y divide-border-default dark:divide-dk-border text-label" id="users-body">
+        <tr><td class="px-4 py-6 text-center text-ink-secondary" colspan="9">
           <span class="skeleton inline-block h-4 w-32"></span>
         </td></tr>
       </tbody>
@@ -134,13 +133,13 @@
         <span class="material-symbols-outlined text-error">block</span>
       </div>
       <div class="flex-1">
-        <h3 class="text-base font-bold text-ink-primary dark:text-on-surface" id="suspend-title">Suspend user?</h3>
-        <p class="text-xs text-ink-secondary mt-1" id="suspend-body">This will turn off auto-trading for this account. Manual trades and login are unaffected.</p>
+        <h3 class="text-heading text-ink-primary dark:text-on-surface" id="suspend-title">Suspend user?</h3>
+        <p class="text-label text-ink-secondary mt-1" id="suspend-body">This will turn off auto-trading for this account. Manual trades and login are unaffected.</p>
       </div>
     </div>
     <div class="flex justify-end gap-2 mt-4">
-      <button id="suspend-cancel" class="px-3 py-1.5 text-xs font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface hover:border-primary">Cancel</button>
-      <button id="suspend-confirm" class="px-3 py-1.5 text-xs font-bold rounded-md bg-error text-white hover:bg-error/90">Confirm</button>
+      <button id="suspend-cancel" class="px-3 py-2 text-label font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface hover:border-primary">Cancel</button>
+      <button id="suspend-confirm" class="px-3 py-2 text-label font-semibold rounded-md bg-error text-white hover:bg-error/90">Confirm</button>
     </div>
   </div>
 </div>
@@ -163,7 +162,7 @@
   // Inline SVG sparkline. ~120×28 viewbox, polyline only — keeps DOM light at 100 rows.
   const sparkline = (points) => {
     if (!points || points.length < 2) {
-      return '<span class="text-[10px] text-ink-tertiary">no trades</span>';
+      return '<span class="text-micro text-ink-tertiary">no trades</span>';
     }
     const w = 120, h = 28, pad = 2;
     const min = Math.min(...points), max = Math.max(...points);
@@ -190,9 +189,9 @@
     };
     const [label, cls] = map[status] || map.inactive;
     const adminBadge = isAdmin
-      ? '<span class="ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-admin-bg text-admin border border-admin/40">Admin</span>'
+      ? '<span class="ml-1 px-2 py-1 rounded-md text-micro uppercase bg-admin-bg text-admin border border-admin/40">Admin</span>'
       : '';
-    return `<span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ${cls}">${label}</span>${adminBadge}`;
+    return `<span class="inline-block px-2 py-1 rounded-md text-micro uppercase ${cls}">${label}</span>${adminBadge}`;
   };
 
   const relativeDate = (iso) => {
@@ -253,8 +252,8 @@
         <td class="px-4 py-3">
           <div class="font-semibold text-ink-primary dark:text-on-surface">${escape(u.full_name || '—')}</div>
           <div class="flex items-center gap-1">
-            <span class="text-[11px] text-ink-secondary font-mono">${escape(state.revealed.get(u.user_id) || u.email)}</span>
-            <button class="reveal-btn p-0.5 rounded hover:bg-border-default dark:hover:bg-dk-border text-ink-tertiary"
+            <span class="text-label text-ink-secondary tabular">${escape(state.revealed.get(u.user_id) || u.email)}</span>
+            <button class="reveal-btn p-1 rounded-md hover:bg-border-default dark:hover:bg-dk-border text-ink-tertiary"
                     data-id="${u.user_id}"
                     aria-label="${state.revealed.has(u.user_id) ? 'Hide email' : 'Reveal email'}"
                     title="${state.revealed.has(u.user_id) ? 'Hide email' : 'Reveal full email (logged)'}">
@@ -265,7 +264,6 @@
         <td class="px-4 py-3 text-right font-semibold text-ink-primary dark:text-on-surface">${fmtUsd(u.portfolio_now)}</td>
         <td class="px-4 py-3">${sparkline(u.sparkline)}</td>
         <td class="px-4 py-3 text-right font-semibold ${sign(u.cr)}">${fmtPct(u.cr)}</td>
-        <td class="px-4 py-3 text-right font-semibold ${sign(u.vs_btc)}">${fmtPct(u.vs_btc)}</td>
         <td class="px-4 py-3 text-right text-ink-secondary">${u.drawdown_pct == null ? '—' : '−' + Number(u.drawdown_pct).toFixed(1) + '%'}</td>
         <td class="px-4 py-3 text-right text-ink-secondary">${u.trade_count}</td>
         <td class="px-4 py-3 text-ink-secondary">${relativeDate(u.last_trade_date)}</td>
@@ -276,39 +274,39 @@
 
     const detail = `
       <tr class="bg-surface/50 dark:bg-dk-bg/50">
-        <td colspan="10" class="px-6 py-4">
-          <div class="grid grid-cols-2 md:grid-cols-5 gap-4 text-xs">
+        <td colspan="9" class="px-6 py-4">
+          <div class="grid grid-cols-2 md:grid-cols-5 gap-4 text-label">
             <div>
-              <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">BTC position</p>
+              <p class="text-micro uppercase text-ink-secondary mb-1">BTC position</p>
               <p class="font-semibold text-ink-primary dark:text-on-surface">${fmtBtc(u.btc_position)}</p>
             </div>
             <div>
-              <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Annualized</p>
+              <p class="text-micro uppercase text-ink-secondary mb-1">Annualized</p>
               <p class="font-semibold ${sign(u.ar)}">${fmtPct(u.ar)}</p>
             </div>
             <div>
-              <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Auto-trade</p>
+              <p class="text-micro uppercase text-ink-secondary mb-1">Auto-trade</p>
               <p class="font-semibold ${u.auto_enabled ? 'text-tertiary' : 'text-ink-secondary'}">
                 ${u.auto_enabled ? 'Enabled' : 'Off'}
               </p>
             </div>
             <div>
-              <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Binance</p>
+              <p class="text-micro uppercase text-ink-secondary mb-1">Binance</p>
               <p class="font-semibold ${u.has_keys ? 'text-ink-primary dark:text-on-surface' : 'text-ink-tertiary'}">
                 ${u.has_keys ? (u.use_testnet ? 'Testnet' : 'Live') : 'No keys'}
               </p>
             </div>
             <div>
-              <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Joined</p>
+              <p class="text-micro uppercase text-ink-secondary mb-1">Joined</p>
               <p class="font-semibold text-ink-primary dark:text-on-surface">${relativeDate(u.created_at)}</p>
             </div>
           </div>
           <div class="mt-3 flex justify-end gap-2 border-t border-border-default dark:border-dk-border pt-3">
             ${u.admin_suspended
-              ? `<button class="suspend-btn px-3 py-1.5 text-xs font-semibold rounded-md bg-tertiary-soft text-tertiary border border-tertiary/30 hover:border-tertiary" data-id="${u.user_id}" data-suspend="false">
+              ? `<button class="suspend-btn px-3 py-2 text-label font-semibold rounded-md bg-tertiary-soft text-tertiary border border-tertiary/30 hover:border-tertiary" data-id="${u.user_id}" data-suspend="false">
                    <span class="material-symbols-outlined text-[14px] align-middle mr-1">restart_alt</span>Lift suspension
                  </button>`
-              : `<button class="suspend-btn px-3 py-1.5 text-xs font-semibold rounded-md bg-error-bg text-error border border-error/30 hover:border-error" data-id="${u.user_id}" data-suspend="true" ${u.is_admin ? 'disabled' : ''}>
+              : `<button class="suspend-btn px-3 py-2 text-label font-semibold rounded-md bg-error-bg text-error border border-error/30 hover:border-error" data-id="${u.user_id}" data-suspend="true" ${u.is_admin ? 'disabled' : ''}>
                    <span class="material-symbols-outlined text-[14px] align-middle mr-1">block</span>Suspend
                  </button>`}
           </div>
@@ -324,7 +322,7 @@
       const msg = state.users.length === 0
         ? 'No users yet.'
         : 'No users match these filters.';
-      body.innerHTML = `<tr><td colspan="10" class="px-4 py-8 text-center text-ink-secondary">${msg}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="9" class="px-4 py-6 text-center text-ink-secondary">${msg}</td></tr>`;
     } else {
       body.innerHTML = rows.map(renderRow).join('');
     }
@@ -375,7 +373,7 @@
       render();
     } catch (e) {
       console.error('admin/users load failed', e);
-      $('users-body').innerHTML = `<tr><td colspan="10" class="px-4 py-6 text-center text-error">Failed to load: ${escape(e.message || e)}</td></tr>`;
+      $('users-body').innerHTML = `<tr><td colspan="9" class="px-4 py-6 text-center text-error">Failed to load: ${escape(e.message || e)}</td></tr>`;
     } finally {
       setLoading(false);
     }

@@ -11,42 +11,42 @@
   </div>
 
   <!-- Card -->
-  <section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-7 shadow-sm">
+  <section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-6 shadow-sm">
     <div class="text-center mb-5">
-      <h1 id="form-title" class="text-2xl font-bold tracking-tight">Welcome back</h1>
-      <p id="form-subtitle" class="text-sm text-ink-secondary mt-1">Log in to continue to your account</p>
+      <h1 id="form-title" class="text-display">Welcome back</h1>
+      <p id="form-subtitle" class="text-label text-ink-secondary mt-1">Log in to continue to your account</p>
     </div>
 
     <!-- Login/Register tabs (equal weight, clear active state) -->
     <div id="action-tabs" role="tablist"
-         class="grid grid-cols-2 gap-1 mb-5 bg-surface dark:bg-dk-bg rounded-lg p-1 border border-border-default dark:border-dk-border">
+         class="grid grid-cols-2 gap-1 mb-5 bg-surface dark:bg-dk-bg rounded-md p-1 border border-border-default dark:border-dk-border">
       <button id="tab-login" role="tab" aria-selected="true" type="button"
               onclick="switchAction('login')"
-              class="py-2 text-sm font-semibold rounded-md transition-colors">Log in</button>
+              class="py-2 text-label font-semibold rounded-md transition-colors">Log in</button>
       <button id="tab-register" role="tab" aria-selected="false" type="button"
               onclick="switchAction('register')"
-              class="py-2 text-sm font-semibold rounded-md transition-colors">Sign up</button>
+              class="py-2 text-label font-semibold rounded-md transition-colors">Sign up</button>
     </div>
 
     <form id="auth-form" onsubmit="submitForm(event)" class="space-y-4" novalidate>
       <div id="name-row" style="display:none">
-        <label for="name" class="block text-base font-bold text-ink-primary dark:text-on-surface mb-1.5">Full name</label>
+        <label for="name" class="block text-label font-semibold text-ink-primary dark:text-on-surface mb-2">Full name</label>
         <input id="name" type="text" placeholder="Your name" autocomplete="name" class="w-full"/>
       </div>
 
       <div>
-        <label for="email" class="block text-base font-bold text-ink-primary dark:text-on-surface mb-1.5">Email</label>
+        <label for="email" class="block text-label font-semibold text-ink-primary dark:text-on-surface mb-2">Email</label>
         <input id="email" type="email" required placeholder="you@example.com"
                autocomplete="email" autofocus
                aria-describedby="email-error" class="w-full"/>
-        <p id="email-error" class="text-xs text-error mt-1 hidden"></p>
+        <p id="email-error" class="text-label text-error mt-1 hidden"></p>
       </div>
 
       <div>
-        <div class="flex items-baseline justify-between mb-1.5">
-          <label for="password" class="text-base font-bold text-ink-primary dark:text-on-surface">Password</label>
+        <div class="flex items-baseline justify-between mb-2">
+          <label for="password" class="text-label font-semibold text-ink-primary dark:text-on-surface">Password</label>
           <a id="forgot-link" href="#" onclick="forgotPassword(event)"
-             class="text-xs text-ink-secondary hover:text-primary">Forgot password?</a>
+             class="text-label text-ink-secondary hover:text-primary">Forgot password?</a>
         </div>
         <div class="relative">
           <input id="password" type="password" required minlength="8"
@@ -65,42 +65,42 @@
         <!-- Strength meter (register only) -->
         <div id="pw-strength" class="mt-2" style="display:none">
           <div class="flex gap-1">
-            <div data-bar="1" class="h-1 flex-1 rounded bg-border-default dark:bg-dk-border"></div>
-            <div data-bar="2" class="h-1 flex-1 rounded bg-border-default dark:bg-dk-border"></div>
-            <div data-bar="3" class="h-1 flex-1 rounded bg-border-default dark:bg-dk-border"></div>
-            <div data-bar="4" class="h-1 flex-1 rounded bg-border-default dark:bg-dk-border"></div>
+            <div data-bar="1" class="h-1 flex-1 rounded-md bg-border-default dark:bg-dk-border"></div>
+            <div data-bar="2" class="h-1 flex-1 rounded-md bg-border-default dark:bg-dk-border"></div>
+            <div data-bar="3" class="h-1 flex-1 rounded-md bg-border-default dark:bg-dk-border"></div>
+            <div data-bar="4" class="h-1 flex-1 rounded-md bg-border-default dark:bg-dk-border"></div>
           </div>
-          <p id="pw-strength-label" class="text-xs text-ink-secondary mt-1.5">Password strength</p>
+          <p id="pw-strength-label" class="text-label text-ink-secondary mt-2">Password strength</p>
         </div>
 
         <!-- Requirements (register only) -->
-        <ul id="pw-help" class="text-xs text-ink-secondary mt-2 space-y-1" style="display:none">
-          <li id="rule-len"   class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px]">radio_button_unchecked</span>Minimum 8 characters</li>
-          <li id="rule-upper" class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px]">radio_button_unchecked</span>Includes an uppercase letter</li>
-          <li id="rule-num"   class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px]">radio_button_unchecked</span>Includes a numeric digit</li>
+        <ul id="pw-help" class="text-label text-ink-secondary mt-2 space-y-1" style="display:none">
+          <li id="rule-len"   class="flex items-center gap-2"><span class="material-symbols-outlined text-[14px]">radio_button_unchecked</span>Minimum 8 characters</li>
+          <li id="rule-upper" class="flex items-center gap-2"><span class="material-symbols-outlined text-[14px]">radio_button_unchecked</span>Includes an uppercase letter</li>
+          <li id="rule-num"   class="flex items-center gap-2"><span class="material-symbols-outlined text-[14px]">radio_button_unchecked</span>Includes a numeric digit</li>
         </ul>
       </div>
 
       <!-- Terms (register only) -->
-      <label id="terms-row" class="flex items-start gap-2 text-xs text-ink-secondary" style="display:none">
-        <input id="terms" type="checkbox" class="mt-0.5"/>
+      <label id="terms-row" class="flex items-start gap-2 text-label text-ink-secondary" style="display:none">
+        <input id="terms" type="checkbox" class="mt-1"/>
         <span>I agree to the <a href="/terms" class="text-primary hover:underline">Terms</a>
               and <a href="/privacy" class="text-primary hover:underline">Privacy Policy</a>.</span>
       </label>
 
       <button id="submit-btn" type="submit"
-              class="w-full py-3 bg-primary hover:bg-primary-hover text-on-primary font-bold text-sm rounded-lg shadow-sm flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">
+              class="w-full py-3 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-body rounded-md shadow-sm flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">
         <span id="submit-icon" class="material-symbols-outlined text-[18px]">login</span>
         <span id="submit-label">Log in</span>
       </button>
 
-      <p class="text-[11px] text-ink-tertiary text-center flex items-center justify-center gap-1">
+      <p class="text-label text-ink-tertiary text-center flex items-center justify-center gap-1">
         <span class="material-symbols-outlined text-[12px]">lock</span>
         Encrypted connection. We never store your exchange API keys in plaintext.
       </p>
     </form>
 
-    <div id="msg" class="mt-4 text-sm text-center min-h-[20px]"></div>
+    <div id="msg" class="mt-4 text-label text-center min-h-[20px]"></div>
   </section>
 </div>
 {% endblock %}
@@ -114,8 +114,8 @@ if (Auth.token() && Auth.user()) {
   location.replace("/");
 }
 
-const TAB_ACTIVE   = "py-2 text-sm font-semibold rounded-md transition-colors bg-white dark:bg-dk-card text-ink-primary dark:text-on-surface shadow-sm";
-const TAB_INACTIVE = "py-2 text-sm font-semibold rounded-md transition-colors text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface";
+const TAB_ACTIVE   = "py-2 text-label font-semibold rounded-md transition-colors bg-white dark:bg-dk-card text-ink-primary dark:text-on-surface shadow-sm";
+const TAB_INACTIVE = "py-2 text-label font-semibold rounded-md transition-colors text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface";
 
 function switchAction(newAction) {
   action = newAction;
@@ -187,15 +187,15 @@ function onPasswordInput() {
   const colors = ["bg-error", "bg-warn", "bg-warn", "bg-tertiary"];
   const labels = ["Too weak", "Weak", "Okay", "Strong"];
   bars.forEach((b, i) => {
-    b.className = "h-1 flex-1 rounded " + (i < score ? colors[Math.max(0, score - 1)] : "bg-border-default dark:bg-dk-border");
+    b.className = "h-1 flex-1 rounded-md " + (i < score ? colors[Math.max(0, score - 1)] : "bg-border-default dark:bg-dk-border");
   });
   const lbl = $("pw-strength-label");
   if (!v) {
     lbl.textContent = "Password strength";
-    lbl.className   = "text-xs text-ink-secondary mt-1.5";
+    lbl.className   = "text-label text-ink-secondary mt-2";
   } else {
     lbl.textContent = labels[Math.max(0, score - 1)] || "Too weak";
-    lbl.className   = "text-xs mt-1.5 " + (score >= 3 ? "text-tertiary" : score === 2 ? "text-warn" : "text-error");
+    lbl.className   = "text-label mt-2 " + (score >= 3 ? "text-tertiary" : score === 2 ? "text-warn" : "text-error");
   }
 }
 

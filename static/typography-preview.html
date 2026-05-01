@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Typography Preview — MetaBTC</title>
+
+<!-- Tailwind -->
+<script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+<script>
+tailwind.config = {
+  darkMode: "class",
+  theme: { extend: {
+    colors: {
+      "primary":        "#F3BA2F",
+      "primary-soft":   "#fef6df",
+      "on-primary":     "#1E2329",
+      "surface":        "#f8f9fa",
+      "border-default": "#EAECEF",
+      "tertiary":       "#006d41",
+      "tertiary-soft":  "#dff7ec",
+      "error":          "#ba1a1a",
+      "error-bg":       "#ffdad6",
+      "ink-primary":    "#1E2329",
+      "ink-secondary":  "#707A8A",
+      "ink-tertiary":   "#848E9C",
+      "dk-bg":          "#0c0e11",
+      "dk-card":        "#161a1f",
+      "dk-border":      "#2a2f3a",
+      "on-surface":     "#e0e6f1",
+    },
+    fontFamily: {
+      // Old vs new — kept both available so the page can show comparison
+      old:  ["Inter", "sans-serif"],
+      body: ["'IBM Plex Sans'", "'IBM Plex Sans Arabic'", "system-ui", "sans-serif"],
+      mono: ["'IBM Plex Mono'", "ui-monospace", "monospace"],
+    },
+    fontSize: {
+      // NEW SCALE — 5 semantic sizes + 2 numeric variants
+      "display":     ["22px", { lineHeight: "1.2",  letterSpacing: "-0.01em", fontWeight: "600" }],
+      "heading":     ["15px", { lineHeight: "1.35", letterSpacing: "-0.005em", fontWeight: "600" }],
+      "body":        ["13px", { lineHeight: "1.5",  fontWeight: "400" }],
+      "label":       ["11px", { lineHeight: "1.4",  fontWeight: "500" }],
+      "micro":       ["10px", { lineHeight: "1.3",  letterSpacing: "0.04em", fontWeight: "500" }],
+      "numeric-lg":  ["20px", { lineHeight: "1.2",  fontWeight: "600" }],
+      "numeric":     ["13px", { lineHeight: "1.4",  fontWeight: "500" }],
+    },
+  }}
+};
+</script>
+
+<!-- Fonts: IBM Plex Sans (Latin + Arabic) + Mono for tabular numbers -->
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+
+<style>
+  body {
+    font-family: 'IBM Plex Sans', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.5;
+    color: #1E2329;
+    background: #f8f9fa;
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .old-style { font-family: 'Inter', sans-serif; }
+  /* Side-by-side compare cards */
+  .compare-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .compare-label {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 3px;
+  }
+  .label-old { background: #ffdad6; color: #ba1a1a; }
+  .label-new { background: #dff7ec; color: #006d41; }
+  .compare-card { position: relative; }
+  /* Force OLD column to use Inter */
+  .old-col, .old-col * { font-family: 'Inter', sans-serif !important; }
+  /* Ruler */
+  .ruler {
+    border-left: 1px dashed #d3c5ad;
+    padding-left: 12px;
+  }
+</style>
+</head>
+
+<body class="text-ink-primary">
+
+<header class="max-w-[1280px] mx-auto px-6 py-8 border-b border-border-default">
+  <p class="text-micro uppercase text-ink-secondary mb-2">Internal · Design System</p>
+  <h1 class="text-display text-ink-primary">Typography Preview</h1>
+  <p class="text-body text-ink-secondary mt-2 max-w-2xl">
+    Side-by-side comparison of the current type system (Inter, mixed sizes) vs. the proposed system
+    (IBM Plex Sans, 5-token scale). Nothing in the live app has changed yet — this page is standalone.
+  </p>
+</header>
+
+<main class="max-w-[1280px] mx-auto px-6 py-8 space-y-12">
+
+  <!-- ─────────────────────────────────────────────────────────────────
+       SECTION 1 — Type scale reference
+       ───────────────────────────────────────────────────────────────── -->
+  <section>
+    <h2 class="text-heading text-ink-primary mb-4">1 · The new scale</h2>
+    <div class="bg-white border border-border-default rounded-xl overflow-hidden">
+      <table class="w-full">
+        <thead class="bg-surface border-b border-border-default">
+          <tr class="text-label uppercase text-ink-secondary text-left">
+            <th class="px-4 py-3">Token</th>
+            <th class="px-4 py-3">Size / Weight</th>
+            <th class="px-4 py-3">Sample</th>
+            <th class="px-4 py-3">Use for</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border-default">
+          <tr>
+            <td class="px-4 py-4 font-mono text-label text-ink-secondary">text-display</td>
+            <td class="px-4 py-4 text-label text-ink-secondary tabular">22px / 600</td>
+            <td class="px-4 py-4"><span class="text-display">My Results</span></td>
+            <td class="px-4 py-4 text-label text-ink-secondary">Page title (one per page)</td>
+          </tr>
+          <tr>
+            <td class="px-4 py-4 font-mono text-label text-ink-secondary">text-heading</td>
+            <td class="px-4 py-4 text-label text-ink-secondary tabular">15px / 600</td>
+            <td class="px-4 py-4"><span class="text-heading">Performance Overview</span></td>
+            <td class="px-4 py-4 text-label text-ink-secondary">Card / section titles</td>
+          </tr>
+          <tr>
+            <td class="px-4 py-4 font-mono text-label text-ink-secondary">text-body</td>
+            <td class="px-4 py-4 text-label text-ink-secondary tabular">13px / 400</td>
+            <td class="px-4 py-4"><span class="text-body">The system has executed 47 trades over the last 30 days.</span></td>
+            <td class="px-4 py-4 text-label text-ink-secondary">Default body text</td>
+          </tr>
+          <tr>
+            <td class="px-4 py-4 font-mono text-label text-ink-secondary">text-label</td>
+            <td class="px-4 py-4 text-label text-ink-secondary tabular">11px / 500</td>
+            <td class="px-4 py-4"><span class="text-label">Last updated 2 minutes ago</span></td>
+            <td class="px-4 py-4 text-label text-ink-secondary">Form labels, captions, meta</td>
+          </tr>
+          <tr>
+            <td class="px-4 py-4 font-mono text-label text-ink-secondary">text-micro</td>
+            <td class="px-4 py-4 text-label text-ink-secondary tabular">10px / 500 uppercase</td>
+            <td class="px-4 py-4"><span class="text-micro uppercase text-ink-secondary tracking-wide">Live · Mainnet</span></td>
+            <td class="px-4 py-4 text-label text-ink-secondary">Tags, badges, tickers</td>
+          </tr>
+          <tr class="bg-tertiary-soft/30">
+            <td class="px-4 py-4 font-mono text-label text-tertiary">text-numeric-lg</td>
+            <td class="px-4 py-4 text-label text-tertiary tabular">20px / 600 tabular</td>
+            <td class="px-4 py-4"><span class="text-numeric-lg tabular text-ink-primary">$67,234.21</span></td>
+            <td class="px-4 py-4 text-label text-ink-secondary">KPI numbers (portfolio, PnL)</td>
+          </tr>
+          <tr class="bg-tertiary-soft/30">
+            <td class="px-4 py-4 font-mono text-label text-tertiary">text-numeric</td>
+            <td class="px-4 py-4 text-label text-tertiary tabular">13px / 500 tabular</td>
+            <td class="px-4 py-4"><span class="text-numeric tabular text-ink-primary">+0.42%</span></td>
+            <td class="px-4 py-4 text-label text-ink-secondary">Table cell numbers</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ─────────────────────────────────────────────────────────────────
+       SECTION 2 — Font comparison
+       ───────────────────────────────────────────────────────────────── -->
+  <section>
+    <h2 class="text-heading text-ink-primary mb-4">2 · Font: Inter vs. IBM Plex Sans</h2>
+    <div class="compare-grid">
+      <div class="compare-card bg-white border border-border-default rounded-xl p-6 old-col">
+        <span class="compare-label label-old">Current · Inter</span>
+        <p class="text-xs uppercase text-ink-secondary tracking-widest mb-2">Portfolio Value</p>
+        <p class="text-2xl font-bold tabular-nums text-ink-primary">$12,847.32</p>
+        <p class="text-xs text-ink-tertiary mt-1">+$842.10 (+7.0%) · 30d</p>
+        <hr class="my-4 border-border-default"/>
+        <p class="text-sm text-ink-primary">The 1234567890 0OQ Il1 numerals can look ambiguous in Inter at small sizes — note the rounded zero and the narrow "1".</p>
+      </div>
+      <div class="compare-card bg-white border border-border-default rounded-xl p-6">
+        <span class="compare-label label-new">Proposed · IBM Plex</span>
+        <p class="text-micro uppercase text-ink-secondary tracking-wide mb-2">Portfolio Value</p>
+        <p class="text-numeric-lg tabular text-ink-primary">$12,847.32</p>
+        <p class="text-label text-ink-tertiary mt-1 tabular">+$842.10 (+7.0%) · 30d</p>
+        <hr class="my-4 border-border-default"/>
+        <p class="text-body text-ink-primary">The 1234567890 0OQ Il1 numerals are sharper and more terminal-feeling. Slashed zero is available; tabular figures align in tables.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─────────────────────────────────────────────────────────────────
+       SECTION 3 — Dashboard header recreation
+       ───────────────────────────────────────────────────────────────── -->
+  <section>
+    <h2 class="text-heading text-ink-primary mb-4">3 · Dashboard header (real example)</h2>
+    <div class="space-y-4">
+
+      <!-- OLD -->
+      <div class="compare-card bg-white border border-border-default rounded-xl p-6 old-col">
+        <span class="compare-label label-old">Current</span>
+        <p class="text-xs font-semibold text-ink-secondary uppercase tracking-widest mb-1">How you've been doing</p>
+        <h1 class="text-base font-bold text-ink-primary tracking-tight">My Results</h1>
+        <p class="text-sm text-ink-tertiary mt-1">Last updated 2 minutes ago</p>
+      </div>
+
+      <!-- NEW -->
+      <div class="compare-card bg-white border border-border-default rounded-xl p-6">
+        <span class="compare-label label-new">Proposed</span>
+        <p class="text-micro uppercase text-ink-secondary mb-1">How you've been doing</p>
+        <h1 class="text-display text-ink-primary">My Results</h1>
+        <p class="text-label text-ink-tertiary mt-1">Last updated 2 minutes ago</p>
+      </div>
+
+    </div>
+    <p class="text-label text-ink-secondary mt-3">
+      Notice: the proposed version has a clearer step from supporting label → page title → meta line.
+      Current uses <code class="text-label font-mono">text-base font-bold</code> for the page title (16px), which competes with KPI numbers below.
+    </p>
+  </section>
+
+  <!-- ─────────────────────────────────────────────────────────────────
+       SECTION 4 — KPI cards comparison
+       ───────────────────────────────────────────────────────────────── -->
+  <section>
+    <h2 class="text-heading text-ink-primary mb-4">4 · KPI cards</h2>
+
+    <p class="text-label uppercase text-ink-secondary tracking-wide mb-3">Current</p>
+    <div class="grid grid-cols-4 gap-4 mb-6 old-col">
+      <div class="bg-white border border-border-default rounded-xl p-5">
+        <p class="text-xs text-ink-secondary uppercase tracking-wide mb-1">Portfolio Value</p>
+        <p class="text-2xl font-bold text-ink-primary tabular-nums">$12,847.32</p>
+      </div>
+      <div class="bg-white border border-border-default rounded-xl p-5">
+        <p class="text-xs text-ink-secondary uppercase tracking-wide mb-1">Total Profit</p>
+        <p class="text-2xl font-bold text-tertiary tabular-nums">+$842.10</p>
+        <p class="text-xs text-ink-tertiary mt-1">unrealized + realized</p>
+      </div>
+      <div class="bg-white border border-border-default rounded-xl p-5">
+        <p class="text-xs text-ink-secondary uppercase tracking-wide mb-1">Total Return</p>
+        <p class="text-2xl font-bold text-tertiary tabular-nums">+7.0%</p>
+      </div>
+      <div class="bg-white border border-border-default rounded-xl p-5">
+        <p class="text-xs text-ink-secondary uppercase tracking-wide mb-1">Win Rate</p>
+        <p class="text-2xl font-bold text-tertiary tabular-nums">63%</p>
+        <p class="text-xs text-ink-tertiary mt-1">29 / 47 trades</p>
+      </div>
+    </div>
+
+    <p class="text-label uppercase text-tertiary tracking-wide mb-3">Proposed</p>
+    <div class="grid grid-cols-4 gap-4">
+      <div class="bg-white border border-border-default rounded-xl p-5">
+        <p class="text-micro uppercase text-ink-secondary mb-1">Portfolio Value</p>
+        <p class="text-numeric-lg tabular text-ink-primary">$12,847.32</p>
+      </div>
+      <div class="bg-white border border-border-default rounded-xl p-5">
+        <p class="text-micro uppercase text-ink-secondary mb-1">Total Profit</p>
+        <p class="text-numeric-lg tabular text-tertiary">+$842.10</p>
+        <p class="text-label text-ink-tertiary mt-1">unrealized + realized</p>
+      </div>
+      <div class="bg-white border border-border-default rounded-xl p-5">
+        <p class="text-micro uppercase text-ink-secondary mb-1">Total Return</p>
+        <p class="text-numeric-lg tabular text-tertiary">+7.0%</p>
+      </div>
+      <div class="bg-white border border-border-default rounded-xl p-5">
+        <p class="text-micro uppercase text-ink-secondary mb-1">Win Rate</p>
+        <p class="text-numeric-lg tabular text-tertiary">63%</p>
+        <p class="text-label text-ink-tertiary mt-1 tabular">29 / 47 trades</p>
+      </div>
+    </div>
+
+    <p class="text-label text-ink-secondary mt-3">
+      Difference: KPI numbers shrink slightly (24px → 20px) but feel <em>more</em> prominent because the surrounding text shrinks more (12px → 10px). Hierarchy improves without raising the loudest size.
+    </p>
+  </section>
+
+  <!-- ─────────────────────────────────────────────────────────────────
+       SECTION 5 — Trades table comparison
+       ───────────────────────────────────────────────────────────────── -->
+  <section>
+    <h2 class="text-heading text-ink-primary mb-4">5 · Trades table</h2>
+
+    <p class="text-label uppercase text-ink-secondary tracking-wide mb-3">Current</p>
+    <div class="bg-white border border-border-default rounded-xl overflow-hidden mb-6 old-col">
+      <table class="w-full">
+        <thead class="bg-surface border-b border-border-default">
+          <tr class="text-xs uppercase text-ink-secondary tracking-wide text-left">
+            <th class="px-4 py-3 font-bold">Time</th>
+            <th class="px-4 py-3 font-bold">Side</th>
+            <th class="px-4 py-3 font-bold text-right">Entry</th>
+            <th class="px-4 py-3 font-bold text-right">Exit</th>
+            <th class="px-4 py-3 font-bold text-right">P&L</th>
+            <th class="px-4 py-3 font-bold text-right">Return</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border-default text-sm">
+          <tr>
+            <td class="px-4 py-3 text-ink-secondary">May 1, 14:22</td>
+            <td class="px-4 py-3"><span class="text-xs font-bold uppercase bg-tertiary-soft text-tertiary px-2 py-0.5 rounded">Long</span></td>
+            <td class="px-4 py-3 text-right tabular-nums font-semibold">$67,120.00</td>
+            <td class="px-4 py-3 text-right tabular-nums font-semibold">$67,890.50</td>
+            <td class="px-4 py-3 text-right tabular-nums font-bold text-tertiary">+$77.05</td>
+            <td class="px-4 py-3 text-right tabular-nums font-bold text-tertiary">+1.15%</td>
+          </tr>
+          <tr>
+            <td class="px-4 py-3 text-ink-secondary">May 1, 09:48</td>
+            <td class="px-4 py-3"><span class="text-xs font-bold uppercase bg-error-bg text-error px-2 py-0.5 rounded">Short</span></td>
+            <td class="px-4 py-3 text-right tabular-nums font-semibold">$67,420.00</td>
+            <td class="px-4 py-3 text-right tabular-nums font-semibold">$67,120.00</td>
+            <td class="px-4 py-3 text-right tabular-nums font-bold text-tertiary">+$30.00</td>
+            <td class="px-4 py-3 text-right tabular-nums font-bold text-tertiary">+0.45%</td>
+          </tr>
+          <tr>
+            <td class="px-4 py-3 text-ink-secondary">Apr 30, 22:11</td>
+            <td class="px-4 py-3"><span class="text-xs font-bold uppercase bg-tertiary-soft text-tertiary px-2 py-0.5 rounded">Long</span></td>
+            <td class="px-4 py-3 text-right tabular-nums font-semibold">$66,890.00</td>
+            <td class="px-4 py-3 text-right tabular-nums font-semibold">$66,540.00</td>
+            <td class="px-4 py-3 text-right tabular-nums font-bold text-error">−$35.00</td>
+            <td class="px-4 py-3 text-right tabular-nums font-bold text-error">−0.52%</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="text-label uppercase text-tertiary tracking-wide mb-3">Proposed</p>
+    <div class="bg-white border border-border-default rounded-xl overflow-hidden">
+      <table class="w-full">
+        <thead class="bg-surface border-b border-border-default">
+          <tr class="text-micro uppercase text-ink-secondary text-left">
+            <th class="px-4 py-3">Time</th>
+            <th class="px-4 py-3">Side</th>
+            <th class="px-4 py-3 text-right">Entry</th>
+            <th class="px-4 py-3 text-right">Exit</th>
+            <th class="px-4 py-3 text-right">P&L</th>
+            <th class="px-4 py-3 text-right">Return</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border-default">
+          <tr>
+            <td class="px-4 py-3 text-label text-ink-secondary tabular">May 1, 14:22</td>
+            <td class="px-4 py-3"><span class="text-micro uppercase bg-tertiary-soft text-tertiary px-2 py-0.5 rounded">Long</span></td>
+            <td class="px-4 py-3 text-right text-numeric tabular text-ink-primary">$67,120.00</td>
+            <td class="px-4 py-3 text-right text-numeric tabular text-ink-primary">$67,890.50</td>
+            <td class="px-4 py-3 text-right text-numeric tabular text-tertiary">+$77.05</td>
+            <td class="px-4 py-3 text-right text-numeric tabular text-tertiary">+1.15%</td>
+          </tr>
+          <tr>
+            <td class="px-4 py-3 text-label text-ink-secondary tabular">May 1, 09:48</td>
+            <td class="px-4 py-3"><span class="text-micro uppercase bg-error-bg text-error px-2 py-0.5 rounded">Short</span></td>
+            <td class="px-4 py-3 text-right text-numeric tabular text-ink-primary">$67,420.00</td>
+            <td class="px-4 py-3 text-right text-numeric tabular text-ink-primary">$67,120.00</td>
+            <td class="px-4 py-3 text-right text-numeric tabular text-tertiary">+$30.00</td>
+            <td class="px-4 py-3 text-right text-numeric tabular text-tertiary">+0.45%</td>
+          </tr>
+          <tr>
+            <td class="px-4 py-3 text-label text-ink-secondary tabular">Apr 30, 22:11</td>
+            <td class="px-4 py-3"><span class="text-micro uppercase bg-tertiary-soft text-tertiary px-2 py-0.5 rounded">Long</span></td>
+            <td class="px-4 py-3 text-right text-numeric tabular text-ink-primary">$66,890.00</td>
+            <td class="px-4 py-3 text-right text-numeric tabular text-ink-primary">$66,540.00</td>
+            <td class="px-4 py-3 text-right text-numeric tabular text-error">−$35.00</td>
+            <td class="px-4 py-3 text-right text-numeric tabular text-error">−0.52%</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="text-label text-ink-secondary mt-3">
+      Difference: numbers are now lighter weight (500 vs. bold 700), which lets the column structure breathe. Color (green/red) carries the signal — bold no longer needed to draw the eye.
+    </p>
+  </section>
+
+  <!-- ─────────────────────────────────────────────────────────────────
+       SECTION 6 — Color usage (no change, just clarification)
+       ───────────────────────────────────────────────────────────────── -->
+  <section>
+    <h2 class="text-heading text-ink-primary mb-4">6 · Color tokens (unchanged)</h2>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div class="bg-white border border-border-default rounded-lg p-4">
+        <div class="w-full h-10 rounded mb-2 bg-ink-primary"></div>
+        <p class="text-label text-ink-primary font-semibold">ink-primary</p>
+        <p class="text-micro text-ink-secondary tabular">#1E2329</p>
+      </div>
+      <div class="bg-white border border-border-default rounded-lg p-4">
+        <div class="w-full h-10 rounded mb-2 bg-ink-secondary"></div>
+        <p class="text-label text-ink-primary font-semibold">ink-secondary</p>
+        <p class="text-micro text-ink-secondary tabular">#707A8A</p>
+      </div>
+      <div class="bg-white border border-border-default rounded-lg p-4">
+        <div class="w-full h-10 rounded mb-2 bg-ink-tertiary"></div>
+        <p class="text-label text-ink-primary font-semibold">ink-tertiary</p>
+        <p class="text-micro text-ink-secondary tabular">#848E9C</p>
+      </div>
+      <div class="bg-white border border-border-default rounded-lg p-4">
+        <div class="w-full h-10 rounded mb-2 bg-primary"></div>
+        <p class="text-label text-ink-primary font-semibold">primary</p>
+        <p class="text-micro text-ink-secondary tabular">#F3BA2F</p>
+      </div>
+      <div class="bg-white border border-border-default rounded-lg p-4">
+        <div class="w-full h-10 rounded mb-2 bg-tertiary"></div>
+        <p class="text-label text-ink-primary font-semibold">tertiary (gain)</p>
+        <p class="text-micro text-ink-secondary tabular">#006d41</p>
+      </div>
+      <div class="bg-white border border-border-default rounded-lg p-4">
+        <div class="w-full h-10 rounded mb-2 bg-error"></div>
+        <p class="text-label text-ink-primary font-semibold">error (loss)</p>
+        <p class="text-micro text-ink-secondary tabular">#ba1a1a</p>
+      </div>
+      <div class="bg-white border border-border-default rounded-lg p-4">
+        <div class="w-full h-10 rounded mb-2 bg-warn"></div>
+        <p class="text-label text-ink-primary font-semibold">warn</p>
+        <p class="text-micro text-ink-secondary tabular">#a36800</p>
+      </div>
+      <div class="bg-white border border-border-default rounded-lg p-4">
+        <div class="w-full h-10 rounded mb-2 bg-admin"></div>
+        <p class="text-label text-ink-primary font-semibold">admin</p>
+        <p class="text-micro text-ink-secondary tabular">#7c3aed</p>
+      </div>
+    </div>
+    <p class="text-label text-ink-secondary mt-3">
+      Color palette stays the same — only the typography changes. The cleanup proposal is to stop using <code class="text-label font-mono">text-primary</code> (yellow) as a text color (it's hard to read on white); reserve the yellow for background accents and active states.
+    </p>
+  </section>
+
+</main>
+
+<footer class="max-w-[1280px] mx-auto px-6 py-8 mt-12 border-t border-border-default">
+  <p class="text-label text-ink-secondary">
+    This page is a preview only. Once approved, the same tokens will be added to <code class="text-label font-mono">base.html</code>'s Tailwind config and applied page-by-page.
+  </p>
+</footer>
+
+</body>
+</html>

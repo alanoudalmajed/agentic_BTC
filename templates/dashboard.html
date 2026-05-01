@@ -8,31 +8,31 @@
 
 {% block content %}
 
-<header class="flex flex-col sm:flex-row sm:items-end justify-between mb-6 gap-3">
+<header class="flex flex-col sm:flex-row sm:items-end justify-between mb-4 gap-4">
   <div>
-    <p class="text-[10px] font-semibold text-ink-secondary uppercase tracking-widest mb-1">How you've been doing</p>
-    <h1 class="text-2xl font-bold text-ink-primary dark:text-on-surface tracking-tight">My Results</h1>
-    <p id="last-updated" class="text-[11px] text-ink-tertiary mt-1">Loading…</p>
+    <p class="text-micro uppercase text-ink-secondary tracking-wider mb-1">Bot performance over time</p>
+    <h1 class="text-display text-ink-primary dark:text-on-surface">Trading Performance</h1>
+    <p id="last-updated" class="text-label text-ink-tertiary mt-1">Loading…</p>
   </div>
 
   <div class="flex flex-wrap items-center gap-2">
     <!-- Time period filter — affects all stats, charts, and table rows. -->
-    <div id="range-tabs" class="inline-flex bg-surface dark:bg-dk-bg rounded-lg p-1 border border-border-default dark:border-dk-border" role="tablist" aria-label="Time range">
-      <button data-range="7"    class="px-3 py-1 text-xs font-semibold rounded-md text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface">7d</button>
-      <button data-range="30"   class="px-3 py-1 text-xs font-semibold rounded-md text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface">30d</button>
-      <button data-range="90"   class="px-3 py-1 text-xs font-semibold rounded-md text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface">90d</button>
-      <button data-range="all"  class="px-3 py-1 text-xs font-semibold rounded-md text-ink-primary dark:text-on-surface bg-white dark:bg-dk-card shadow-sm">All</button>
+    <div id="range-tabs" class="inline-flex h-9 items-stretch bg-surface dark:bg-dk-bg rounded-md p-1 border border-border-default dark:border-dk-border" role="tablist" aria-label="Time range">
+      <button data-range="7"    class="px-3 text-micro uppercase rounded-md text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface">7d</button>
+      <button data-range="30"   class="px-3 text-micro uppercase rounded-md text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface">30d</button>
+      <button data-range="90"   class="px-3 text-micro uppercase rounded-md text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface">90d</button>
+      <button data-range="all"  class="px-3 text-micro uppercase rounded-md text-ink-primary dark:text-on-surface bg-white dark:bg-dk-card shadow-sm">All</button>
     </div>
 
     <button id="btn-refresh" type="button"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-lg text-xs font-semibold text-ink-primary dark:text-on-surface hover:border-primary"
+            class="btn-control bg-white dark:bg-dk-card border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface hover:border-primary"
             aria-label="Refresh data">
       <span id="btn-refresh-icon" class="material-symbols-outlined text-[16px]">refresh</span>
       <span class="hidden sm:inline">Refresh</span>
     </button>
 
     <button id="btn-export-csv" type="button"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-lg text-xs font-semibold text-ink-primary dark:text-on-surface hover:border-primary disabled:opacity-50"
+            class="btn-control bg-white dark:bg-dk-card border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface hover:border-primary disabled:opacity-50"
             aria-label="Export to CSV">
       <span class="material-symbols-outlined text-[16px]">download</span>
       <span class="hidden sm:inline">Export CSV</span>
@@ -40,335 +40,221 @@
   </div>
 </header>
 
-<!-- ── ADMIN-ONLY: System & per-user performance ─────────────────────────── -->
-<section class="admin-only mb-6 border-l-2 border-admin/40 pl-4">
-  <div class="flex items-center gap-2 mb-2">
-    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-admin-bg text-admin border border-admin/40">
-      <span class="material-symbols-outlined text-[12px]">shield_person</span>Admin
-    </span>
-    <p class="text-[10px] font-bold text-ink-secondary uppercase tracking-widest">System Performance</p>
-    <!-- Time-scope clarifier — the page-level range tabs above only apply to
-         the personal section. Admin endpoints are always all-time, so naming
-         that out loud prevents the "I clicked 7d but nothing changed up here"
-         confusion. -->
-    <span class="text-[10px] text-ink-tertiary italic">all-time</span>
-    <span id="admin-last-updated" class="ml-auto text-[10px] text-ink-tertiary"></span>
-  </div>
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
-    <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border text-center">
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Cumulative Return<span class="help-icon" data-tip="(ΣV_end − ΣV_start) / ΣV_start × 100. Aggregated across all users so big accounts dominate, the way real PnL does.">?</span></p>
-      <p class="text-xl font-bold" id="sys-cr"><span class="skeleton inline-block h-6 w-20"></span></p>
-    </div>
-    <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border text-center">
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Annualized Return<span class="help-icon" data-tip="((ΣV_end/ΣV_start)^(365/days) − 1) × 100, where days spans the earliest first-trade to the latest last-trade.">?</span></p>
-      <p class="text-xl font-bold" id="sys-ar"><span class="skeleton inline-block h-6 w-20"></span></p>
-    </div>
-    <!-- Alpha vs passive BTC — the existential question for any active strategy.
-         Renamed from "vs BTC Buy-and-Hold" (jargon) to "Better than BTC" so the
-         direction is obvious at a glance. The footer line ALWAYS shows both
-         legs of the comparison once data is available — "You +18% · BTC +12%"
-         — instead of just BTC alone, so the reader doesn't have to mentally
-         add the alpha back to figure out their own return. -->
-    <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border text-center">
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Better than BTC<span class="help-icon" data-tip="How much the strategy beat (or trailed) a simple BTC buy-and-hold over the same window. +5% = the strategy made 5 percentage points more than passive HODL.">?</span></p>
-      <p class="text-xl font-bold" id="sys-vs-btc"><span class="skeleton inline-block h-6 w-20"></span></p>
-      <p class="text-[10px] text-ink-tertiary mt-0.5 tabular-nums" id="sys-btc-detail">&nbsp;</p>
-    </div>
-    <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border text-center">
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Active Users<span class="help-icon" data-tip="Users with at least one recorded trade. Inactive accounts are not counted.">?</span></p>
-      <p class="text-xl font-bold text-ink-primary dark:text-on-surface" id="sys-users"><span class="skeleton inline-block h-6 w-10"></span></p>
-      <p class="text-[10px] text-ink-tertiary mt-0.5" id="sys-window">&nbsp;</p>
-    </div>
-  </div>
-
-  <!-- Needs Attention — surfaces the top problem cases (losing money,
-       deep drawdown) so the admin doesn't have to scan a sorted table to
-       find risk. Hidden when nothing's flagged. Populated by JS from the
-       same /api/admin/performance payload that feeds the leaderboard. -->
-  <div id="needs-attention" class="hidden mb-3 bg-warn-bg/40 dark:bg-[#1a170c] border border-warn/40 rounded-xl p-4">
-    <div class="flex items-start gap-3">
-      <span class="material-symbols-outlined text-warn text-[22px] flex-shrink-0">warning</span>
-      <div class="flex-1 min-w-0">
-        <h4 class="text-sm font-bold text-ink-primary dark:text-on-surface">Needs attention</h4>
-        <p class="text-[11px] text-ink-secondary mt-0.5 mb-2">Users at risk based on the latest performance snapshot.</p>
-        <div id="attention-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2"></div>
-      </div>
-    </div>
-  </div>
-
-  <div class="bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border overflow-hidden">
-    <div class="px-5 py-3 border-b border-border-default dark:border-dk-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-      <div class="flex items-center gap-3">
-        <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">Per-User Leaderboard</h3>
-        <span class="text-xs text-ink-secondary" id="perf-count">--</span>
-      </div>
-      <div class="relative">
-        <span class="material-symbols-outlined absolute left-2 top-1/2 -translate-y-1/2 text-ink-tertiary text-[16px] pointer-events-none">search</span>
-        <input id="perf-search" type="search" placeholder="Search by email or name…"
-               class="!w-56 !text-xs !pl-7 !py-1.5"
-               aria-label="Search users"/>
-      </div>
-    </div>
-    <div class="overflow-x-auto">
-      <table class="w-full text-left">
-        <thead>
-          <tr class="text-[10px] font-bold text-ink-secondary uppercase tracking-wide bg-surface dark:bg-dk-bg">
-            <th class="px-4 py-3 cursor-pointer select-none hover:text-ink-primary dark:hover:text-on-surface" data-sort="email">User <span class="perf-sort-ind material-symbols-outlined text-[14px] align-middle opacity-50">unfold_more</span></th>
-            <th class="px-4 py-3 cursor-pointer select-none hover:text-ink-primary dark:hover:text-on-surface" data-sort="v_start">Start <span class="perf-sort-ind material-symbols-outlined text-[14px] align-middle opacity-50">unfold_more</span></th>
-            <th class="px-4 py-3 cursor-pointer select-none hover:text-ink-primary dark:hover:text-on-surface" data-sort="v_end">Now <span class="perf-sort-ind material-symbols-outlined text-[14px] align-middle opacity-50">unfold_more</span></th>
-            <th class="px-4 py-3 cursor-pointer select-none hover:text-ink-primary dark:hover:text-on-surface" data-sort="days_active">Days <span class="perf-sort-ind material-symbols-outlined text-[14px] align-middle opacity-50">unfold_more</span></th>
-            <th class="px-4 py-3 cursor-pointer select-none hover:text-ink-primary dark:hover:text-on-surface" data-sort="trades">Trades <span class="perf-sort-ind material-symbols-outlined text-[14px] align-middle opacity-50">unfold_more</span></th>
-            <th class="px-4 py-3 cursor-pointer select-none hover:text-ink-primary dark:hover:text-on-surface" data-sort="cr">CR <span class="perf-sort-ind material-symbols-outlined text-[14px] align-middle text-primary">arrow_downward</span><span class="help-icon" data-tip="Cumulative Return — total % gain since this user's first trade.">?</span></th>
-            <th class="px-4 py-3 cursor-pointer select-none hover:text-ink-primary dark:hover:text-on-surface" data-sort="ar">AR <span class="perf-sort-ind material-symbols-outlined text-[14px] align-middle opacity-50">unfold_more</span><span class="help-icon" data-tip="Annualized Return — what their CR would compound to over a full year.">?</span></th>
-            <th class="px-4 py-3 cursor-pointer select-none hover:text-ink-primary dark:hover:text-on-surface" data-sort="drawdown_pct">Drawdown <span class="perf-sort-ind material-symbols-outlined text-[14px] align-middle opacity-50">unfold_more</span><span class="help-icon" data-tip="Largest peak-to-trough drop on the user's equity curve.">?</span></th>
-            <th class="px-4 py-3 cursor-pointer select-none hover:text-ink-primary dark:hover:text-on-surface" data-sort="vs_btc">vs BTC <span class="perf-sort-ind material-symbols-outlined text-[14px] align-middle opacity-50">unfold_more</span><span class="help-icon" data-tip="User's CR minus BTC buy-and-hold return over the same window. Positive = beat BTC.">?</span></th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-border-default dark:divide-dk-border text-xs" id="perf-body">
-          <tr><td class="px-4 py-5 text-ink-secondary text-center" colspan="9">
-            <span class="skeleton inline-block h-4 w-32"></span>
-          </td></tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
-</section>
-
-<!-- Personal-section divider. Admins see system-wide data above and their
-     own portfolio below; this header makes the switch obvious instead of
-     letting the page silently transition. Hidden for non-admins via the
-     .admin-only CSS rule (already in app.css for view-mode="user"). -->
-<div class="admin-only flex items-center gap-3 mb-3 mt-2">
-  <div class="h-px flex-1 bg-border-default dark:bg-dk-border"></div>
-  <h2 class="text-xs font-bold text-ink-secondary uppercase tracking-widest whitespace-nowrap">Your personal trading</h2>
-  <div class="h-px flex-1 bg-border-default dark:bg-dk-border"></div>
-</div>
-
-<!-- Primary stats — unified strip mirroring the Overview wallet/performance
-     panel: single bordered container, columns inside, tabular-nums for
-     vertical digit alignment. -->
-<section class="mb-4 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-5">
-    <div>
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Portfolio Value<span class="help-icon" data-tip="Your total balance right now (USDT cash + BTC value at current price).">?</span></p>
-      <p class="text-2xl font-bold text-ink-primary dark:text-on-surface tabular-nums" id="stat-portfolio">
-        <span class="skeleton inline-block h-7 w-28"></span>
-      </p>
-    </div>
-    <div>
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Total Profit<span class="help-icon" data-tip="Live portfolio − starting capital. Includes UNREALIZED gains/losses on BTC you currently hold (not just closed trades).">?</span></p>
-      <p class="text-2xl font-bold tabular-nums" id="stat-pnl"><span class="skeleton inline-block h-7 w-24"></span></p>
-      <p class="text-[10px] text-ink-tertiary mt-0.5" id="stat-pnl-detail">&nbsp;</p>
-    </div>
-    <div>
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Total Return<span class="help-icon" data-tip="Total Profit as a % of starting capital. +5% means your money grew by 5%.">?</span></p>
-      <p class="text-2xl font-bold tabular-nums" id="stat-roi"><span class="skeleton inline-block h-7 w-20"></span></p>
-      <p id="stat-roi-vs-system" class="admin-only text-[10px] text-ink-tertiary mt-0.5">&nbsp;</p>
-    </div>
-    <div>
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Win Rate (closed)<span class="help-icon" data-tip="Share of CLOSED trades that ended in profit. Open positions aren't counted (they're paper gains/losses until you sell).">?</span></p>
-      <p class="text-2xl font-bold text-tertiary tabular-nums" id="stat-winrate"><span class="skeleton inline-block h-7 w-16"></span></p>
-      <p class="text-[10px] text-ink-tertiary mt-0.5" id="stat-winrate-detail">&nbsp;</p>
-    </div>
-  </div>
-</section>
-
-<!-- Secondary stats — collapsed by default to keep the headline view clean.
-     The progressive-disclosure pattern: surface what 80% of users care about,
-     park the rest one click away rather than competing for the same eye. -->
-<details id="more-stats" class="mb-4 group">
-  <summary class="cursor-pointer select-none inline-flex items-center gap-1 text-xs font-semibold text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface mb-2">
-    <span class="material-symbols-outlined text-[16px] transition-transform group-open:rotate-180">expand_more</span>
-    More stats
-  </summary>
-  <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-    <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border text-center">
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Biggest Win<span class="help-icon" data-tip="The single trade that made the most profit.">?</span></p>
-      <p class="text-base font-bold text-tertiary" id="stat-best"><span class="skeleton inline-block h-5 w-16"></span></p>
-    </div>
-    <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border text-center">
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Biggest Loss<span class="help-icon" data-tip="The single trade that lost the most money.">?</span></p>
-      <p class="text-base font-bold text-error" id="stat-worst"><span class="skeleton inline-block h-5 w-16"></span></p>
-    </div>
-    <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border text-center">
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Current Streak<span class="help-icon" data-tip="How many wins (W) or losses (L) in a row right now.">?</span></p>
-      <p class="text-base font-bold" id="stat-streak"><span class="skeleton inline-block h-5 w-12"></span></p>
-    </div>
-    <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border text-center">
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Avg Trade Size<span class="help-icon" data-tip="On average, what percent of your money was used per trade.">?</span></p>
-      <p class="text-base font-bold text-ink-primary dark:text-on-surface" id="stat-avgpos"><span class="skeleton inline-block h-5 w-12"></span></p>
-    </div>
-    <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border text-center">
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Total Trades<span class="help-icon" data-tip="How many trades have been recorded in this view.">?</span></p>
-      <p class="text-base font-bold text-ink-primary dark:text-on-surface" id="stat-total"><span class="skeleton inline-block h-5 w-10"></span></p>
-    </div>
-    <div class="bg-white dark:bg-dk-card rounded-xl p-4 border border-border-default dark:border-dk-border text-center">
-      <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Days Active<span class="help-icon" data-tip="Distinct trading days inside this time window.">?</span></p>
-      <p class="text-base font-bold text-ink-primary dark:text-on-surface" id="stat-days"><span class="skeleton inline-block h-5 w-10"></span></p>
-    </div>
-  </div>
-</details>
-
-<!-- Charts row -->
-<div class="grid grid-cols-1 md:grid-cols-12 gap-3 mb-4">
-  <section class="md:col-span-8 bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border">
-    <div class="flex items-start justify-between mb-3 gap-2">
-      <div>
-        <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">Portfolio Growth</h3>
-        <p class="text-[11px] text-ink-secondary mt-0.5">Your bot vs simpler strategies, over the selected window.</p>
-      </div>
-      <span class="text-[10px] text-ink-secondary whitespace-nowrap tabular-nums" id="chart-range">--</span>
-    </div>
-
-    <!-- ── KPI strip — answer-first. Lifts the four numbers a user mentally
-         computes anyway (P&L $, P&L %, days, vs Buy & Hold) above the chart
-         so the headline reads in one glance, then the chart adds shape. -->
-    <div id="perf-kpi" class="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3 mb-3 pb-3 border-b border-border-default dark:border-dk-border">
-      <div>
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-0.5">P&amp;L</p>
-        <p id="perf-kpi-pnl" class="text-lg font-bold tabular-nums leading-none"><span class="skeleton inline-block h-5 w-16"></span></p>
-      </div>
-      <div>
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-0.5">Return</p>
-        <p id="perf-kpi-roi" class="text-lg font-bold tabular-nums leading-none"><span class="skeleton inline-block h-5 w-12"></span></p>
-      </div>
-      <div>
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-0.5">Window</p>
-        <p id="perf-kpi-days" class="text-lg font-bold text-ink-primary dark:text-on-surface tabular-nums leading-none"><span class="skeleton inline-block h-5 w-10"></span></p>
-      </div>
-      <div>
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-0.5">vs Buy &amp; Hold</p>
-        <p id="perf-kpi-vshodl" class="text-lg font-bold tabular-nums leading-none"><span class="skeleton inline-block h-5 w-14"></span></p>
-      </div>
-    </div>
-
-    <!-- Legend chips — kept below the KPI strip so the eye lands on numbers
-         first, then the chart's keys. -->
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2 text-[10px] text-ink-secondary">
-      <span class="flex items-center gap-1"><span class="inline-block w-3 h-0.5 bg-primary"></span> Your bot</span>
-      <span class="flex items-center gap-1"><span class="inline-block w-3 border-t-2 border-dashed border-ink-tertiary"></span> Buy &amp; Hold</span>
-      <span class="flex items-center gap-1"><span class="inline-block w-1.5 h-1.5 rounded-full bg-tertiary"></span> Buy</span>
-      <span class="flex items-center gap-1"><span class="inline-block w-1.5 h-1.5 rounded-full bg-error"></span> Sell</span>
-      <span id="legend-dca"  class="hidden flex items-center gap-1"><span class="inline-block w-3 border-t-2 border-dotted border-tertiary"></span> DCA (daily buys)</span>
-      <span id="legend-cash" class="hidden flex items-center gap-1"><span class="inline-block w-3 border-t border-dotted border-ink-tertiary"></span> Cash only</span>
-      <button id="btn-toggle-benchmarks" type="button"
-              class="inline-flex items-center gap-0.5 text-primary hover:underline font-semibold ml-auto">
-        <span id="btn-toggle-benchmarks-label">+ Compare more</span>
-      </button>
-    </div>
-
-    <div class="h-60 relative">
-      <div class="absolute inset-0 skeleton rounded-lg" id="perf-loading"></div>
-      <canvas id="perf-chart"></canvas>
-    </div>
-
-    <!-- Plain-English explanation of the gap. Built dynamically: when the
-         bot trails Buy & Hold during a rally we frame it as "capital
-         preservation"; when ahead we point at avoided losses. -->
-    <p id="perf-gap-note" class="hidden mt-3 text-[11px] text-ink-secondary leading-relaxed flex items-start gap-1.5">
-      <span class="material-symbols-outlined text-[14px] text-ink-tertiary mt-px">info</span>
-      <span id="perf-gap-text"></span>
+<!-- Wallet row — mirrors the wallet panel on the main page so the trading
+     dashboard opens with the same balance snapshot the user sees on /.
+     Same card chrome and typography tokens as the performance grid below. -->
+<section class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
+    <p class="text-micro uppercase text-ink-secondary mb-1">Total Portfolio<span class="help-icon" data-tip="Cash + BTC value at the current price.">?</span></p>
+    <p class="text-numeric-lg tabular text-ink-primary dark:text-on-surface" id="stat-wallet-portfolio">
+      <span class="skeleton inline-block h-7 w-24"></span>
     </p>
+    <p class="text-label text-ink-tertiary mt-1" id="stat-wallet-portfolio-detail">&nbsp;</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
+    <p class="text-micro uppercase text-ink-secondary mb-1">Cash (USDT)<span class="help-icon" data-tip="USDT cash balance available to trade right now.">?</span></p>
+    <p class="text-numeric-lg tabular text-ink-primary dark:text-on-surface" id="stat-cash">
+      <span class="skeleton inline-block h-7 w-24"></span>
+    </p>
+    <p class="text-label text-ink-tertiary mt-1" id="stat-cash-detail">&nbsp;</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
+    <p class="text-micro uppercase text-ink-secondary mb-1">Bitcoin<span class="help-icon" data-tip="BTC quantity you currently hold. The detail line shows USD value at the current price.">?</span></p>
+    <p class="text-numeric-lg tabular text-ink-primary dark:text-on-surface" id="stat-btc-amount">
+      <span class="skeleton inline-block h-7 w-24"></span>
+    </p>
+    <p class="text-label text-ink-tertiary mt-1 tabular" id="stat-btc-usd">&nbsp;</p>
+  </div>
+</section>
+
+<!-- Performance grid — every trading stat the page tracks, all 10 cards in
+     a single uniform 5-col grid (2-col on mobile). Same chrome, padding,
+     typography tokens, and detail line height as the wallet row above so
+     the surface reads as one consistent set. No expand/collapse. -->
+<section class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+  <!-- Row 1 — headline P&L + decision quality + activity volume. -->
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
+    <p class="text-micro uppercase text-ink-secondary mb-1">Total Profit<span class="help-icon" data-tip="Live portfolio − starting capital. Includes UNREALIZED gains/losses on BTC you currently hold (not just closed trades).">?</span></p>
+    <p class="text-numeric-lg tabular" id="stat-pnl"><span class="skeleton inline-block h-7 w-24"></span></p>
+    <p class="text-label text-ink-tertiary mt-1" id="stat-pnl-detail">&nbsp;</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
+    <p class="text-micro uppercase text-ink-secondary mb-1">Total Return<span class="help-icon" data-tip="Total Profit as a % of starting capital. +5% means your money grew by 5%.">?</span></p>
+    <p class="text-numeric-lg tabular" id="stat-roi"><span class="skeleton inline-block h-7 w-24"></span></p>
+    <p id="stat-roi-vs-system" class="admin-only text-label text-ink-tertiary mt-1">&nbsp;</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
+    <p class="text-micro uppercase text-ink-secondary mb-1">Win Rate<span class="help-icon" data-tip="Share of CLOSED trades that ended in profit. Open positions aren't counted (they're paper gains/losses until you sell).">?</span></p>
+    <p class="text-numeric-lg tabular text-tertiary" id="stat-winrate"><span class="skeleton inline-block h-7 w-24"></span></p>
+    <p class="text-label text-ink-tertiary mt-1" id="stat-winrate-detail">&nbsp;</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
+    <p class="text-micro uppercase text-ink-secondary mb-1">Current Streak<span class="help-icon" data-tip="How many wins (W) or losses (L) in a row right now.">?</span></p>
+    <p class="text-numeric-lg tabular" id="stat-streak"><span class="skeleton inline-block h-7 w-24"></span></p>
+    <p class="text-label text-ink-tertiary mt-1" id="stat-streak-detail">&nbsp;</p>
+  </div>
+
+  <!-- Row 2 — trade extremes + activity volume. -->
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
+    <p class="text-micro uppercase text-ink-secondary mb-1">Biggest Win<span class="help-icon" data-tip="The single trade that made the most profit.">?</span></p>
+    <p class="text-numeric-lg tabular text-tertiary" id="stat-best"><span class="skeleton inline-block h-7 w-24"></span></p>
+    <p class="text-label text-ink-tertiary mt-1" id="stat-best-detail">&nbsp;</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
+    <p class="text-micro uppercase text-ink-secondary mb-1">Biggest Loss<span class="help-icon" data-tip="The single trade that lost the most money.">?</span></p>
+    <p class="text-numeric-lg tabular text-error" id="stat-worst"><span class="skeleton inline-block h-7 w-24"></span></p>
+    <p class="text-label text-ink-tertiary mt-1" id="stat-worst-detail">&nbsp;</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
+    <p class="text-micro uppercase text-ink-secondary mb-1">Total Trades<span class="help-icon" data-tip="How many trades have been recorded in this view.">?</span></p>
+    <p class="text-numeric-lg tabular text-ink-primary dark:text-on-surface" id="stat-total"><span class="skeleton inline-block h-7 w-24"></span></p>
+    <p class="text-label text-ink-tertiary mt-1" id="stat-total-detail">&nbsp;</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
+    <p class="text-micro uppercase text-ink-secondary mb-1">Avg Trade Size<span class="help-icon" data-tip="On average, what percent of your money was used per trade.">?</span></p>
+    <p class="text-numeric-lg tabular text-ink-primary dark:text-on-surface" id="stat-avgpos"><span class="skeleton inline-block h-7 w-24"></span></p>
+    <p class="text-label text-ink-tertiary mt-1" id="stat-avgpos-detail">&nbsp;</p>
+  </div>
+</section>
+
+<!-- Row 1 — Portfolio Growth (full width, primary chart).
+     Pulled out of its old 8/4 split with Profit per Trade so it gets the
+     full canvas width. Profit per Trade now lives in Row 2 alongside the
+     AI insights, where its smaller footprint is appropriate. -->
+<section class="bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border mb-4">
+  <div class="flex items-center justify-between mb-4 gap-3 flex-wrap">
+    <h3 class="text-heading text-ink-primary dark:text-on-surface">Portfolio Growth</h3>
+    <!-- vs Buy & Hold pill — kept neutral on purpose. Buy & Hold is a
+         reference benchmark, not a target the bot is competing against;
+         colouring this green/red turned the dashboard into a comparison
+         scoreboard and pulled focus away from absolute performance. -->
+    <span id="perf-kpi-vshodl"
+          class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md tabular text-micro text-ink-secondary border border-border-default dark:border-dk-border">
+      <span class="uppercase tracking-wider text-ink-tertiary">vs Buy &amp; Hold</span>
+      <span id="perf-kpi-vshodl-val" class="font-semibold text-ink-secondary">—</span>
+    </span>
+  </div>
+
+  <!-- Legend chips — only the two main series; Buy/Sell point markers are
+       self-explanatory on the chart itself, no legend dot needed. -->
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2 text-label text-ink-secondary">
+    <span class="flex items-center gap-1"><span class="inline-block w-3 h-1 bg-primary"></span> Your bot</span>
+    <span class="flex items-center gap-1"><span class="inline-block w-3 border-t-2 border-dashed border-ink-tertiary"></span> Buy &amp; Hold</span>
+    <span id="legend-dca"  class="hidden flex items-center gap-1"><span class="inline-block w-3 border-t-2 border-dotted border-tertiary"></span> DCA</span>
+    <span id="legend-cash" class="hidden flex items-center gap-1"><span class="inline-block w-3 border-t border-dotted border-ink-tertiary"></span> Cash only</span>
+    <button id="btn-toggle-benchmarks" type="button"
+            class="inline-flex items-center gap-1 text-primary hover:underline font-semibold ml-auto">
+      <span id="btn-toggle-benchmarks-label">+ Compare more</span>
+    </button>
+  </div>
+
+  <div class="h-80 lg:h-96 relative">
+    <div class="absolute inset-0 skeleton rounded-md" id="perf-loading"></div>
+    <canvas id="perf-chart"></canvas>
+  </div>
+
+  <!-- One-line insight — populated by JS, no info icon, no leading-relaxed. -->
+  <p id="perf-gap-note" class="hidden mt-3 text-label text-ink-secondary">
+    <span id="perf-gap-text"></span>
+  </p>
+</section>
+
+<!-- Row 2 — Agent voting (50%) · Profit per Trade (33%) · Trade mix donut (17%).
+     Voting gets the most width because it carries the most data; P&L
+     keeps enough room for ~10 closed-trade bars without crowding; the
+     donut is a quick-glance tally and doesn't need much. -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-4">
+  <!-- Agent voting -->
+  <section class="lg:col-span-6 bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border flex flex-col">
+    <div class="flex items-baseline justify-between mb-1">
+      <h3 class="text-heading text-ink-primary dark:text-on-surface">Agent Voting</h3>
+      <span class="text-label text-ink-tertiary"><span id="sigmix-total" class="tabular-nums font-semibold text-ink-secondary">--</span> checks</span>
+    </div>
+    <!-- Insight + inline legend on a single subrow. Replaces Chart.js's
+         bottom legend so the chart itself uses the full vertical budget. -->
+    <div class="flex items-center justify-between gap-3 flex-wrap mb-3">
+      <p id="sigmix-insight" class="text-label text-ink-secondary">&nbsp;</p>
+      <div class="flex items-center gap-3 text-label text-ink-tertiary">
+        <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-tertiary"></span>Bullish</span>
+        <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-error"></span>Bearish</span>
+        <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-border-default dark:bg-dk-border"></span>No signal</span>
+      </div>
+    </div>
+    <div class="flex-1 min-h-[200px] relative">
+      <div class="absolute inset-0 skeleton rounded-md" id="sigmix-loading"></div>
+      <canvas id="sigmix-chart"></canvas>
+    </div>
   </section>
-  <section class="md:col-span-4 bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border">
-    <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface mb-3">Profit per Trade</h3>
-    <div class="h-60 relative">
-      <div class="absolute inset-0 skeleton rounded-lg" id="pnl-loading"></div>
+
+  <!-- Profit per Trade -->
+  <section class="lg:col-span-4 bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border flex flex-col">
+    <div class="flex items-baseline justify-between mb-1">
+      <h3 class="text-heading text-ink-primary dark:text-on-surface">Profit per Trade</h3>
+    </div>
+    <p id="pnl-insight" class="text-label text-ink-secondary mb-3">&nbsp;</p>
+    <div class="flex-1 min-h-[200px] relative">
+      <div class="absolute inset-0 skeleton rounded-md" id="pnl-loading"></div>
       <canvas id="pnl-chart"></canvas>
     </div>
   </section>
-</div>
 
-<!-- Distribution row: action mix + signal mix -->
-<div class="grid grid-cols-1 md:grid-cols-12 gap-3 mb-4">
-  <section class="md:col-span-4 bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border flex flex-col">
-    <div class="flex items-baseline justify-between mb-4">
-      <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">Buy / Sell / Wait Mix</h3>
-      <span class="text-[11px] text-ink-tertiary"><span id="action-total" class="tabular-nums font-semibold text-ink-secondary">--</span> decisions</span>
-    </div>
-
-    <!-- Stacked proportion bar — single visual showing the share of each
-         action. Bumped to h-3 so the bar reads as a real chart element
-         rather than a hairline. -->
-    <div class="relative h-3 rounded-full overflow-hidden border border-border-default dark:border-dk-border bg-surface dark:bg-dk-bg">
-      <div class="absolute inset-0 skeleton rounded-full" id="action-loading"></div>
-      <div class="flex h-full">
-        <div id="action-bar-buy"  class="bg-tertiary transition-all duration-700" style="width: 0%"></div>
-        <div id="action-bar-sell" class="bg-error    transition-all duration-700" style="width: 0%"></div>
-        <div id="action-bar-hold" class="bg-warn     transition-all duration-700" style="width: 0%"></div>
+  <!-- Trade mix donut — narrow card, glance-only.
+       Three numbered swatches under the donut replace the old big stat
+       tiles; together they're the entire breakdown in ~30 chars. -->
+  <section class="lg:col-span-2 bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border flex flex-col">
+    <h3 class="text-heading text-ink-primary dark:text-on-surface mb-1">Trade Mix</h3>
+    <p id="action-insight" class="text-label text-ink-secondary mb-3">&nbsp;</p>
+    <!-- Square donut wrapper — centered, capped at 180px so the chart
+         doesn't balloon when the card stretches full-width below `lg`. -->
+    <div class="flex-1 flex items-center justify-center min-h-[140px]">
+      <div class="relative w-full max-w-[180px] aspect-square">
+        <div class="absolute inset-0 skeleton rounded-md" id="action-loading"></div>
+        <canvas id="action-mix-chart"></canvas>
       </div>
     </div>
-
-    <!-- Three KPI tiles with count + share. Color dots before the labels
-         tie each tile back to the bar above without relying on color memory.
-         flex-1 + center keeps the trio balanced when the chart card next
-         to us renders taller. -->
-    <div class="mt-5 grid grid-cols-3 gap-2 text-center flex-1 content-center">
-      <div>
-        <p class="text-2xl font-bold text-tertiary tabular-nums leading-none" id="action-buy">--</p>
-        <p class="text-[11px] text-ink-secondary mt-1.5 inline-flex items-center gap-1.5">
-          <span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
-          Buy <span id="action-buy-pct" class="text-ink-tertiary tabular-nums">--</span>
-        </p>
+    <div class="mt-3 space-y-1.5 text-label">
+      <div class="flex items-center justify-between">
+        <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-tertiary"></span><span class="text-ink-secondary">Buy</span></span>
+        <span id="action-buy" class="tabular text-ink-primary dark:text-on-surface font-semibold">--</span>
       </div>
-      <div>
-        <p class="text-2xl font-bold text-error tabular-nums leading-none" id="action-sell">--</p>
-        <p class="text-[11px] text-ink-secondary mt-1.5 inline-flex items-center gap-1.5">
-          <span class="w-1.5 h-1.5 rounded-full bg-error"></span>
-          Sell <span id="action-sell-pct" class="text-ink-tertiary tabular-nums">--</span>
-        </p>
+      <div class="flex items-center justify-between">
+        <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-error"></span><span class="text-ink-secondary">Sell</span></span>
+        <span id="action-sell" class="tabular text-ink-primary dark:text-on-surface font-semibold">--</span>
       </div>
-      <div>
-        <p class="text-2xl font-bold text-warn tabular-nums leading-none" id="action-hold">--</p>
-        <p class="text-[11px] text-ink-secondary mt-1.5 inline-flex items-center gap-1.5">
-          <span class="w-1.5 h-1.5 rounded-full bg-warn"></span>
-          Wait <span id="action-hold-pct" class="text-ink-tertiary tabular-nums">--</span>
-        </p>
+      <div class="flex items-center justify-between">
+        <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-warn"></span><span class="text-ink-secondary">Hold</span></span>
+        <span id="action-hold" class="tabular text-ink-primary dark:text-on-surface font-semibold">--</span>
       </div>
     </div>
-  </section>
-
-  <section class="md:col-span-8 bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border">
-    <div class="flex items-baseline justify-between mb-3">
-      <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">How each AI voted (over time)</h3>
-      <span class="text-[11px] text-ink-tertiary"><span id="sigmix-total" class="tabular-nums font-semibold text-ink-secondary">--</span> checks</span>
-    </div>
-    <div class="h-48 relative">
-      <div class="absolute inset-0 skeleton rounded-lg" id="sigmix-loading"></div>
-      <canvas id="sigmix-chart"></canvas>
-    </div>
-    <p class="text-[10px] text-ink-tertiary mt-2">How often each Agent voted Bullish vs Bearish across all checks.</p>
   </section>
 </div>
 
 <!-- Trade history table -->
 <section class="bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border overflow-hidden">
-  <div class="px-5 py-4 border-b border-border-default dark:border-dk-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-    <div class="flex items-center gap-3">
-      <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">Past Trades</h3>
-      <span class="text-xs text-ink-secondary" id="table-count">--</span>
+  <div class="px-4 py-4 border-b border-border-default dark:border-dk-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="flex items-center gap-4">
+      <h3 class="text-heading text-ink-primary dark:text-on-surface">Past Trades</h3>
+      <span class="text-label text-ink-secondary" id="table-count">--</span>
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
       <!-- Search across visible row text. Local-only — narrows the rows
            rendered from _rows without re-fetching. -->
       <div class="relative">
-        <span class="material-symbols-outlined absolute left-2 top-1/2 -translate-y-1/2 text-ink-tertiary text-[16px] pointer-events-none">search</span>
+        <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-tertiary text-[16px] pointer-events-none">search</span>
         <input id="table-search" type="search" placeholder="Search date or text…"
-               class="!w-44 sm:!w-56 !text-xs !pl-7 !py-1.5"
+               class="!w-44 sm:!w-56"
                aria-label="Filter trades by text"/>
       </div>
 
-      <select id="table-filter-action" aria-label="Filter by action"
-              class="!w-auto !text-xs !py-1.5 !pr-7">
+      <select id="table-filter-action" aria-label="Filter by action" class="!w-auto">
         <option value="all">All actions</option>
         <option value="BUY">Buy</option>
         <option value="SELL">Sell</option>
         <option value="HOLD">Hold</option>
       </select>
 
-      <select id="table-filter-status" aria-label="Filter by status"
-              class="!w-auto !text-xs !py-1.5 !pr-7">
+      <select id="table-filter-status" aria-label="Filter by status" class="!w-auto">
         <option value="all">All statuses</option>
         <option value="executed">Done</option>
         <option value="skipped">On hold</option>
@@ -376,7 +262,7 @@
       </select>
 
       <button id="btn-clear-filters" type="button"
-              class="hidden text-[11px] text-ink-secondary hover:text-error font-semibold">
+              class="hidden text-label font-semibold text-ink-secondary hover:text-error">
         Clear
       </button>
     </div>
@@ -385,14 +271,14 @@
        Time-range tabs (top of page) re-scope charts AND stats; these
        filters only narrow the visible table rows. Without this hint, users
        would expect the Buy/Sell/Wait chart to update when they pick "BUY only". -->
-  <div id="filter-scope-hint" class="hidden px-5 py-2 border-b border-border-default dark:border-dk-border bg-surface/60 dark:bg-dk-bg/40 flex items-center gap-1.5 text-[11px] text-ink-secondary">
+  <div id="filter-scope-hint" class="hidden px-4 py-2 border-b border-border-default dark:border-dk-border bg-surface/60 dark:bg-dk-bg/40 flex items-center gap-2 text-label text-ink-secondary">
     <span class="material-symbols-outlined text-[14px] text-ink-tertiary">info</span>
     Filters narrow this table only — charts above keep showing the full time range.
   </div>
   <div class="overflow-x-auto">
     <table class="w-full text-left">
       <thead>
-        <tr class="text-[10px] font-bold text-ink-secondary uppercase tracking-wide bg-surface dark:bg-dk-bg">
+        <tr class="text-micro uppercase text-ink-secondary bg-surface dark:bg-dk-bg">
           <th class="px-4 py-3">Date</th>
           <th class="px-4 py-3">Action</th>
           <th class="px-4 py-3">BTC Price</th>
@@ -404,7 +290,7 @@
           <th class="px-4 py-3">Status</th>
         </tr>
       </thead>
-      <tbody class="divide-y divide-border-default dark:divide-dk-border text-xs" id="table-body">
+      <tbody class="divide-y divide-border-default dark:divide-dk-border text-body" id="table-body">
         {% for _ in range(4) %}
         <tr>
           {% for _ in range(9) %}<td class="px-4 py-3"><span class="skeleton inline-block h-4 w-full"></span></td>{% endfor %}
@@ -415,19 +301,103 @@
   </div>
 </section>
 
+<!-- ── ADMIN-ONLY: System & per-user performance ─────────────────────────
+     Moved to the bottom of the page so the user-mode flow (summary →
+     charts → AI insights → trades) is uninterrupted by heavy admin
+     tables. Admins still get every metric, just below their own data. -->
+<section class="admin-only mt-6 mb-4 border-l-2 border-admin/40 pl-4">
+  <div class="flex items-center gap-2 mb-4">
+    <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-micro uppercase tracking-wider bg-admin-bg text-admin border border-admin/40">
+      <span class="material-symbols-outlined text-xs">shield_person</span>Admin
+    </span>
+    <p class="text-micro uppercase text-ink-secondary tracking-wider">System Performance</p>
+    <span class="text-label text-ink-tertiary italic">all-time</span>
+    <span id="admin-last-updated" class="ml-auto text-label text-ink-tertiary"></span>
+  </div>
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+    <div class="bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border text-center">
+      <p class="text-micro uppercase text-ink-secondary mb-1">Total Return<span class="help-icon" data-tip="(ΣV_end − ΣV_start) / ΣV_start × 100. Aggregated across all users so big accounts dominate, the way real PnL does.">?</span></p>
+      <p class="text-heading tabular" id="sys-cr"><span class="skeleton inline-block h-5 w-20"></span></p>
+    </div>
+    <div class="bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border text-center">
+      <p class="text-micro uppercase text-ink-secondary mb-1">Annual Return<span class="help-icon" data-tip="((ΣV_end/ΣV_start)^(365/days) − 1) × 100, where days spans the earliest first-trade to the latest last-trade.">?</span></p>
+      <p class="text-heading tabular" id="sys-ar"><span class="skeleton inline-block h-5 w-20"></span></p>
+    </div>
+    <div class="bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border text-center">
+      <p class="text-micro uppercase text-ink-secondary mb-1">Total Trades<span class="help-icon" data-tip="Total number of completed BUY/SELL/HOLD decisions across every active user.">?</span></p>
+      <p class="text-heading text-ink-primary dark:text-on-surface" id="sys-trades"><span class="skeleton inline-block h-5 w-20"></span></p>
+      <p class="text-label text-ink-tertiary mt-1 tabular" id="sys-trades-detail">&nbsp;</p>
+    </div>
+    <div class="bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border text-center">
+      <p class="text-micro uppercase text-ink-secondary mb-1">Active Users<span class="help-icon" data-tip="Users with at least one recorded trade. Inactive accounts are not counted.">?</span></p>
+      <p class="text-heading text-ink-primary dark:text-on-surface" id="sys-users"><span class="skeleton inline-block h-5 w-10"></span></p>
+      <p class="text-label text-ink-tertiary mt-1" id="sys-window">&nbsp;</p>
+    </div>
+  </div>
+
+  <!-- Needs Attention — surfaces the top problem cases (losing money,
+       deep drawdown). Hidden when nothing's flagged. -->
+  <div id="needs-attention" class="hidden mb-4 bg-warn-bg/40 dark:bg-[#1a170c] border border-warn/40 rounded-xl p-5 sm:p-6">
+    <div class="flex items-start gap-4">
+      <span class="material-symbols-outlined text-warn text-[22px] flex-shrink-0">warning</span>
+      <div class="flex-1 min-w-0">
+        <h4 class="text-heading text-ink-primary dark:text-on-surface">Needs attention</h4>
+        <p class="text-micro uppercase text-ink-secondary mt-1 mb-2">Users at risk based on the latest performance snapshot</p>
+        <div id="attention-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border overflow-hidden">
+    <div class="px-4 py-4 border-b border-border-default dark:border-dk-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div class="flex items-center gap-4">
+        <h3 class="text-heading text-ink-primary dark:text-on-surface">Per-User Leaderboard</h3>
+        <span class="text-label text-ink-secondary" id="perf-count">--</span>
+      </div>
+      <div class="relative">
+        <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-tertiary text-[16px] pointer-events-none">search</span>
+        <input id="perf-search" type="search" placeholder="Search by email or name…"
+               class="!w-56"
+               aria-label="Search users"/>
+      </div>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left">
+        <thead>
+          <tr class="text-micro uppercase text-ink-secondary bg-surface dark:bg-dk-bg">
+            <th class="px-4 py-3 cursor-pointer select-none hover:text-ink-primary dark:hover:text-on-surface" data-sort="email">User <span class="perf-sort-ind material-symbols-outlined text-[14px] align-middle opacity-50">unfold_more</span></th>
+            <th class="px-4 py-3 cursor-pointer select-none hover:text-ink-primary dark:hover:text-on-surface" data-sort="v_start">Start <span class="perf-sort-ind material-symbols-outlined text-[14px] align-middle opacity-50">unfold_more</span></th>
+            <th class="px-4 py-3 cursor-pointer select-none hover:text-ink-primary dark:hover:text-on-surface" data-sort="v_end">Now <span class="perf-sort-ind material-symbols-outlined text-[14px] align-middle opacity-50">unfold_more</span></th>
+            <th class="px-4 py-3 cursor-pointer select-none hover:text-ink-primary dark:hover:text-on-surface" data-sort="days_active">Active days <span class="perf-sort-ind material-symbols-outlined text-[14px] align-middle opacity-50">unfold_more</span></th>
+            <th class="px-4 py-3 cursor-pointer select-none hover:text-ink-primary dark:hover:text-on-surface" data-sort="trades">Total trades <span class="perf-sort-ind material-symbols-outlined text-[14px] align-middle opacity-50">unfold_more</span></th>
+            <th class="px-4 py-3 cursor-pointer select-none hover:text-ink-primary dark:hover:text-on-surface" data-sort="cr">Total Return <span class="perf-sort-ind material-symbols-outlined text-[14px] align-middle text-primary">arrow_downward</span><span class="help-icon" data-tip="Total % gain since this user's first trade.">?</span></th>
+            <th class="px-4 py-3 cursor-pointer select-none hover:text-ink-primary dark:hover:text-on-surface" data-sort="ar">Annual Return <span class="perf-sort-ind material-symbols-outlined text-[14px] align-middle opacity-50">unfold_more</span><span class="help-icon" data-tip="What the user's Total Return would compound to over a full year.">?</span></th>
+            <th class="px-4 py-3 cursor-pointer select-none hover:text-ink-primary dark:hover:text-on-surface" data-sort="drawdown_pct">Max drawdown <span class="perf-sort-ind material-symbols-outlined text-[14px] align-middle opacity-50">unfold_more</span><span class="help-icon" data-tip="Largest peak-to-trough drop on the user's equity curve.">?</span></th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-border-default dark:divide-dk-border text-body" id="perf-body">
+          <tr><td class="px-4 py-5 text-ink-secondary text-center" colspan="8">
+            <span class="skeleton inline-block h-4 w-32"></span>
+          </td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
 <!-- Trade detail modal -->
 <div id="trade-modal" class="hidden fixed inset-0 z-[80] flex items-center justify-center p-4 modal-backdrop">
   <div class="bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border max-w-2xl w-full max-h-[85vh] overflow-y-auto shadow-2xl">
-    <div class="flex items-center justify-between px-5 py-4 border-b border-border-default dark:border-dk-border">
+    <div class="flex items-center justify-between px-4 py-4 border-b border-border-default dark:border-dk-border">
       <div>
-        <p class="text-[10px] font-semibold text-ink-secondary uppercase tracking-widest">Trade Details</p>
-        <h2 class="text-lg font-bold text-ink-primary dark:text-on-surface" id="modal-title">--</h2>
+        <p class="text-micro uppercase text-ink-secondary tracking-wider">Trade Details</p>
+        <h2 class="text-heading text-ink-primary dark:text-on-surface" id="modal-title">--</h2>
       </div>
-      <button id="modal-close" class="p-1.5 rounded hover:bg-surface dark:hover:bg-dk-bg" aria-label="Close">
+      <button id="modal-close" class="p-2 rounded-md hover:bg-surface dark:hover:bg-dk-bg" aria-label="Close">
         <span class="material-symbols-outlined text-ink-secondary">close</span>
       </button>
     </div>
-    <div class="p-5 space-y-4 text-sm" id="modal-body"></div>
+    <div class="p-4 space-y-4 text-body" id="modal-body"></div>
   </div>
 </div>
 
@@ -438,9 +408,9 @@
 if (!requireAuth()) { /* halts further code; redirect already triggered */ }
 
 function sigDot(s) {
-  if (s === 'bullish') return '<span class="text-tertiary font-bold text-[12px]">▲</span>';
-  if (s === 'bearish') return '<span class="text-error font-bold text-[12px]">▼</span>';
-  return '<span class="text-ink-tertiary text-[12px]">−</span>';
+  if (s === 'bullish') return '<span class="text-tertiary text-label">▲</span>';
+  if (s === 'bearish') return '<span class="text-error text-label">▼</span>';
+  return '<span class="text-ink-tertiary text-label">−</span>';
 }
 
 // Returns a label-color class that matches the agent's signal — applied to
@@ -553,8 +523,8 @@ function _renderRoiVsSystem(roiOverride) {
   const cls  = diff >= 0 ? 'text-tertiary' : 'text-error';
   const dir  = diff >= 0 ? 'above' : 'below';
   el.innerHTML =
-    `System avg: <span class="font-mono">${_pct(_systemCR)}</span> · ` +
-    `you're <span class="font-mono ${cls}">${sign}${diff.toFixed(2)}pp</span> ${dir}`;
+    `System avg: <span class="tabular">${_pct(_systemCR)}</span> · ` +
+    `you're <span class="tabular ${cls}">${sign}${diff.toFixed(2)}pp</span> ${dir}`;
 }
 setInterval(() => { _setLastUpdated(); _setAdminLastUpdated(); }, 30000);
 
@@ -600,11 +570,28 @@ async function loadAll(forceRefresh = true) {
     _setLastUpdated(new Date());
   }
 
-  // Wallet card (always uses the live wallet, not the filtered window).
+  // Wallet cards (always use the live wallet, not the filtered window).
+  // The trading dashboard mirrors the wallet panel from the main page —
+  // Total Portfolio + Cash (USDT) + Bitcoin (qty/USD) — and also fills the
+  // "Portfolio Value" perf-grid card with the same number for continuity.
   if (_walletData) {
-    $('stat-portfolio').textContent = '$' + fmt(_walletData.portfolio);
+    const usdt     = Number(_walletData.usdt      || 0);
+    const btcQty   = Number(_walletData.btc       || 0);
+    const btcPrice = Number(_walletData.btc_price || 0);
+    const portfolio = Number(_walletData.portfolio ?? (usdt + btcQty * btcPrice));
+    const btcUsd   = btcQty * btcPrice;
+    $('stat-wallet-portfolio').textContent = '$' + fmt(portfolio);
+    $('stat-cash').textContent             = '$' + fmt(usdt);
+    $('stat-btc-amount').textContent       = btcQty.toFixed(6);
+    $('stat-btc-usd').textContent          = '≈ $' + fmt(btcUsd);
+    const portDetail = $('stat-wallet-portfolio-detail');
+    if (portDetail) portDetail.textContent = '$' + fmt(usdt) + ' cash + ' + btcQty.toFixed(6) + ' BTC';
+    const cashDetail = $('stat-cash-detail');
+    if (cashDetail) cashDetail.textContent = 'available to trade';
   } else {
-    $('stat-portfolio').textContent = '--';
+    ['stat-wallet-portfolio','stat-cash','stat-btc-amount','stat-btc-usd'].forEach(id => {
+      const el = $(id); if (el) el.textContent = '--';
+    });
     if (forceRefresh) Toast.show('Could not load wallet data', 'warn');
   }
 
@@ -623,43 +610,48 @@ async function loadAll(forceRefresh = true) {
     $('table-body').innerHTML = filteredOut
       ? `<tr><td class="px-4 py-10" colspan="9">
           <div class="flex flex-col items-center text-center">
-            <span class="material-symbols-outlined text-3xl text-ink-tertiary mb-2">filter_list_off</span>
-            <p class="text-sm font-bold text-ink-primary dark:text-on-surface mb-1">No trades in this range</p>
-            <p class="text-xs text-ink-secondary mb-3">Try a wider time period.</p>
-            <button onclick="_setRange('all')" class="text-primary text-xs font-semibold hover:underline">Show all →</button>
+            <span class="material-symbols-outlined text-2xl text-ink-tertiary mb-2">filter_list_off</span>
+            <p class="text-heading text-ink-primary dark:text-on-surface mb-1">No trades in this range</p>
+            <p class="text-body text-ink-secondary mb-4">Try a wider time period.</p>
+            <button onclick="_setRange('all')" class="text-primary text-label font-semibold hover:underline">Show all →</button>
           </div>
         </td></tr>`
       : (Auth.isAdmin()
           ? `<tr><td class="px-4 py-10" colspan="9">
               <div class="flex flex-col items-center text-center">
-                <span class="material-symbols-outlined text-3xl text-ink-tertiary mb-2">show_chart</span>
-                <p class="text-sm font-bold text-ink-primary dark:text-on-surface mb-1">Your personal account hasn't traded yet</p>
-                <p class="text-xs text-ink-secondary mb-4">System-wide performance is shown above. Run a trade on your own wallet to populate this section.</p>
-                <a href="/execute" class="text-primary text-xs font-semibold hover:underline">Go to Trade →</a>
+                <span class="material-symbols-outlined text-2xl text-ink-tertiary mb-2">show_chart</span>
+                <p class="text-heading text-ink-primary dark:text-on-surface mb-1">Your personal account hasn't traded yet</p>
+                <p class="text-body text-ink-secondary mb-4">System-wide performance is shown above. Run a trade on your own wallet to populate this section.</p>
+                <a href="/execute" class="text-primary text-label font-semibold hover:underline">Go to Trade →</a>
               </div>
             </td></tr>`
           : `<tr><td class="px-4 py-10" colspan="9">
               <div class="flex flex-col items-center text-center">
-                <span class="material-symbols-outlined text-3xl text-ink-tertiary mb-2">show_chart</span>
-                <p class="text-sm font-bold text-ink-primary dark:text-on-surface mb-1">No trades recorded yet</p>
-                <p class="text-xs text-ink-secondary mb-4">Run your first trade to start tracking performance.</p>
-                <a href="/execute" class="text-primary text-xs font-semibold hover:underline">Go to Trade →</a>
+                <span class="material-symbols-outlined text-2xl text-ink-tertiary mb-2">show_chart</span>
+                <p class="text-heading text-ink-primary dark:text-on-surface mb-1">No trades recorded yet</p>
+                <p class="text-body text-ink-secondary mb-4">Run your first trade to start tracking performance.</p>
+                <a href="/execute" class="text-primary text-label font-semibold hover:underline">Go to Trade →</a>
               </div>
             </td></tr>`);
 
-    ['stat-pnl','stat-winrate','stat-total','stat-best','stat-worst','stat-streak','stat-avgpos','stat-days','stat-roi'].forEach(id => {
+    ['stat-pnl','stat-winrate','stat-total','stat-best','stat-worst','stat-streak','stat-avgpos','stat-roi'].forEach(id => {
       const el = $(id); if (!el) return;
       el.textContent = '--';
-      el.className   = 'text-xl font-bold text-ink-secondary';
+      // Every stat card uses the same numeric size now — Wallet row + perf
+      // grid share one chrome. Painters that run after a successful fetch
+      // reapply the proper green/red colour, but keep the same size token.
+      el.className = 'text-numeric-lg tabular text-ink-secondary';
     });
-    // Reset KPI strip above the chart so a prior range doesn't bleed through.
-    ['perf-kpi-pnl','perf-kpi-roi','perf-kpi-days','perf-kpi-vshodl'].forEach(id => {
-      const el = $(id); if (!el) return;
-      el.textContent = '--';
-      el.className   = 'text-lg font-bold tabular-nums leading-none text-ink-secondary';
+    // Wipe detail lines too so a prior range's text doesn't bleed under the empty value.
+    ['stat-pnl-detail','stat-winrate-detail','stat-total-detail','stat-best-detail','stat-worst-detail'].forEach(id => {
+      const el = $(id); if (el) el.innerHTML = '&nbsp;';
     });
+    // Reset the vs-Buy-and-Hold pill value (classes are static now —
+    // the pill is always neutral, so no class-swap is needed).
+    const _vsVal = $('perf-kpi-vshodl-val');
+    if (_vsVal) _vsVal.textContent = '—';
     const _gapNote = $('perf-gap-note'); if (_gapNote) _gapNote.classList.add('hidden');
-    $('chart-range').textContent = '--';
+    const _chartRange = $('chart-range'); if (_chartRange) _chartRange.textContent = '--';
     ['action-loading','sigmix-loading'].forEach(id => $(id) && ($(id).style.display = 'none'));
 
     // Wipe any chart instances from a prior range so they don't render
@@ -667,13 +659,12 @@ async function loadAll(forceRefresh = true) {
     if (perfChart)   { perfChart.destroy();   perfChart = null;   }
     if (pnlChart)    { pnlChart.destroy();    pnlChart = null;    }
     if (sigmixChart) { sigmixChart.destroy(); sigmixChart = null; }
-    // Action mix bar — clear widths and counts so a stale render doesn't
-    // sit behind the empty state.
-    ['action-bar-buy','action-bar-sell','action-bar-hold'].forEach(id => {
-      const el = $(id); if (el) el.style.width = '0%';
-    });
-    ['action-total','action-buy','action-sell','action-hold','action-buy-pct','action-sell-pct','action-hold-pct','sigmix-total'].forEach(id => {
+    if (mixChart)    { mixChart.destroy();    mixChart = null;    }
+    ['action-buy','action-sell','action-hold','sigmix-total'].forEach(id => {
       const el = $(id); if (el) el.textContent = '--';
+    });
+    ['action-insight','sigmix-insight','pnl-insight'].forEach(id => {
+      const el = $(id); if (el) el.innerHTML = '&nbsp;';
     });
     _renderChartEmptyStates(filteredOut);
 
@@ -699,7 +690,7 @@ async function loadAll(forceRefresh = true) {
     ? (livePortfolio - startCapEarly)
     : realisedPnl;
   $('stat-pnl').textContent = (totalProfit >= 0 ? '+' : '') + fmt(totalProfit);
-  $('stat-pnl').className   = 'text-2xl font-bold tabular-nums ' + (totalProfit >= 0 ? 'text-tertiary' : 'text-error');
+  $('stat-pnl').className   = 'text-numeric-lg tabular ' + (totalProfit >= 0 ? 'text-tertiary' : 'text-error');
 
   // Realized vs unrealized split — the unrealized portion is whatever is left
   // after subtracting the closed-trade cumulative from the live total. Surface
@@ -715,9 +706,13 @@ async function loadAll(forceRefresh = true) {
       detailEl.innerHTML = '&nbsp;';
     }
   }
-  $('stat-total').textContent = rows.length;
-
   const executed = rows.filter(r => r.execution_status === 'executed' && (r.action === 'BUY' || r.action === 'SELL'));
+  $('stat-total').textContent = rows.length;
+  const totalDetail = $('stat-total-detail');
+  if (totalDetail) {
+    const waits = rows.length - executed.length;
+    totalDetail.textContent = `${executed.length} executed${waits > 0 ? ` · ${waits} wait` : ''}`;
+  }
   // Win Rate (closed) — only count trades that actually realised a P&L.
   // Open BUY positions show mark-to-market and would otherwise let the
   // win-rate flicker every time BTC moved (no new trades, but the metric
@@ -726,7 +721,7 @@ async function loadAll(forceRefresh = true) {
   const wins    = closed.filter(r => parseFloat(r.pnl_usdt || 0) > 0);
   const wr      = closed.length ? Math.round(wins.length / closed.length * 100) : 0;
   $('stat-winrate').textContent = closed.length ? wr + '%' : '--';
-  $('stat-winrate').className   = 'text-2xl font-bold tabular-nums ' + (closed.length ? (wr >= 50 ? 'text-tertiary' : 'text-error') : 'text-ink-secondary');
+  $('stat-winrate').className   = 'text-numeric-lg tabular ' + (closed.length ? (wr >= 50 ? 'text-tertiary' : 'text-error') : 'text-ink-secondary');
   // "X of Y closed" alone hides the open positions a user might still be
   // sitting on. Tack on " · Z open" when there are executed trades that
   // haven't realised P&L yet, so a 80% win rate doesn't mask 5 underwater
@@ -748,10 +743,20 @@ async function loadAll(forceRefresh = true) {
   const pnls = rows.map(r => parseFloat(r.pnl_usdt || 0));
   const best = Math.max(...pnls);
   $('stat-best').textContent = best > 0 ? '+' + fmt(best) : '$0.00';
+  const bestDetail = $('stat-best-detail');
+  if (bestDetail) {
+    if (best > 0) bestDetail.textContent = rows[pnls.indexOf(best)]?.date || '';
+    else          bestDetail.innerHTML  = '&nbsp;';
+  }
 
   // Secondary stats
   const worst = Math.min(...pnls);
   $('stat-worst').textContent = worst < 0 ? fmt(worst) : '$0.00';
+  const worstDetail = $('stat-worst-detail');
+  if (worstDetail) {
+    if (worst < 0) worstDetail.textContent = rows[pnls.indexOf(worst)]?.date || '';
+    else           worstDetail.innerHTML  = '&nbsp;';
+  }
 
   // (stat-avg-pnl card removed from UI; computation kept out of the way)
 
@@ -767,10 +772,10 @@ async function loadAll(forceRefresh = true) {
   }
   if (streak > 0) {
     $('stat-streak').textContent = (streakSign > 0 ? 'W ' : 'L ') + streak;
-    $('stat-streak').className   = 'text-xl font-bold ' + (streakSign > 0 ? 'text-tertiary' : 'text-error');
+    $('stat-streak').className   = 'text-numeric-lg tabular ' + (streakSign > 0 ? 'text-tertiary' : 'text-error');
   } else {
     $('stat-streak').textContent = '--';
-    $('stat-streak').className   = 'text-xl font-bold text-ink-secondary';
+    $('stat-streak').className   = 'text-numeric-lg tabular text-ink-secondary';
   }
 
   // Avg position size on executed trades
@@ -783,10 +788,6 @@ async function loadAll(forceRefresh = true) {
   const avgPos = positions.length ? positions.reduce((a,b) => a+b, 0) / positions.length : 0;
   $('stat-avgpos').textContent = positions.length ? Math.round(avgPos * 100) + '%' : '--';
 
-  // Days active (unique dates)
-  const uniqueDates = new Set(rows.map(r => r.date));
-  $('stat-days').textContent = uniqueDates.size;
-
   // ── Returns + risk benchmark ────────────────────────────────────────
   // Starting capital is inferred from the first row: portfolio_before of the first trade.
   const first    = rows[0];
@@ -798,7 +799,7 @@ async function loadAll(forceRefresh = true) {
   // never disagree (live portfolio − start capital, not realised-only PnL).
   const roi = startCap > 0 ? (totalProfit / startCap) * 100 : 0;
   $('stat-roi').textContent = (roi >= 0 ? '+' : '') + roi.toFixed(2) + '%';
-  $('stat-roi').className   = 'text-2xl font-bold tabular-nums ' + (roi >= 0 ? 'text-tertiary' : 'text-error');
+  $('stat-roi').className   = 'text-numeric-lg tabular ' + (roi >= 0 ? 'text-tertiary' : 'text-error');
   _renderRoiVsSystem(roi);
 
   // (stat-vshodl and stat-mdd cards were removed from the dashboard.)
@@ -849,57 +850,48 @@ async function loadAll(forceRefresh = true) {
     ? rows.map(() => startCap)
     : null;
 
-  $('chart-range').textContent = dates[0] + ' to ' + dates[dates.length - 1];
+  const _chartRange = $('chart-range');
+  if (_chartRange) _chartRange.textContent = dates[0] + ' to ' + dates[dates.length - 1];
 
-  // ── KPI strip + gap explanation ───────────────────────────────────────
-  // Reuses already-computed totalProfit / roi / startCap / hodl. The gap
-  // explanation is a one-liner so the user understands why the bot's line
-  // sits above or below Buy & Hold without having to think about it.
+  // ── vs Buy & Hold chip + gap explanation ──────────────────────────────
+  // The header chip is the only chart-card KPI not duplicated on the main
+  // summary at the top of the page. P&L / Return / Window were removed —
+  // the JS that fed them is gone too. The gap explanation below is a
+  // one-liner so the user understands why the bot's line sits above or
+  // below Buy & Hold without having to think about it.
   const lastBot  = portfolio[portfolio.length - 1] || 0;
   const lastHodl = (hodl && hodl[hodl.length - 1]) || null;
   const hodlRoi  = (lastHodl && startCap > 0) ? ((lastHodl - startCap) / startCap) * 100 : null;
   const vsHodl   = hodlRoi != null ? roi - hodlRoi : null;
-  const days     = uniqueDates.size;
 
-  const pnlEl = $('perf-kpi-pnl');
-  pnlEl.textContent = (totalProfit >= 0 ? '+$' : '−$') + fmt(Math.abs(totalProfit));
-  pnlEl.className   = 'text-lg font-bold tabular-nums leading-none ' + (totalProfit >= 0 ? 'text-tertiary' : 'text-error');
-
-  const roiEl = $('perf-kpi-roi');
-  roiEl.textContent = (roi >= 0 ? '+' : '') + roi.toFixed(2) + '%';
-  roiEl.className   = 'text-lg font-bold tabular-nums leading-none ' + (roi >= 0 ? 'text-tertiary' : 'text-error');
-
-  $('perf-kpi-days').textContent = days + (days === 1 ? ' day' : ' days');
-
-  const vsEl = $('perf-kpi-vshodl');
-  if (vsHodl == null) {
-    vsEl.textContent = '—';
-    vsEl.className   = 'text-lg font-bold tabular-nums leading-none text-ink-secondary';
-  } else {
-    const sign = vsHodl >= 0 ? '+' : '−';
-    vsEl.textContent = sign + Math.abs(vsHodl).toFixed(2) + 'pp';
-    vsEl.className   = 'text-lg font-bold tabular-nums leading-none ' + (vsHodl >= 0 ? 'text-tertiary' : 'text-error');
+  // Pill — always neutral. Buy & Hold is a reference benchmark, not a
+  // target the bot competes against, so no green/red colouring.
+  const vsValEl = $('perf-kpi-vshodl-val');
+  if (vsValEl) {
+    if (vsHodl == null) {
+      vsValEl.textContent = '—';
+    } else {
+      const sign = vsHodl >= 0 ? '+' : '−';
+      vsValEl.textContent = sign + Math.abs(vsHodl).toFixed(2) + 'pp';
+    }
   }
 
-  // Plain-English gap note — only shown when there's a Buy & Hold line to
-  // compare against AND the gap is meaningful (>0.5pp). Frames a behind-
-  // position positively so the user doesn't panic during a rally.
+  // Decision-focused insight under the chart. Leads with absolute
+  // performance ("Up $X (+Y%)") so the user knows whether the bot worked,
+  // and only mentions Buy & Hold as a secondary clause when the gap is
+  // meaningful (>0.5pp). Always shown when we have a window to summarise.
   const noteEl = $('perf-gap-note');
   const noteTx = $('perf-gap-text');
+  const absLabel = `${totalProfit >= 0 ? 'Up' : 'Down'} $${fmt(Math.abs(totalProfit))} (${totalProfit >= 0 ? '+' : '−'}${Math.abs(roi).toFixed(1)}%)`;
+  let msg = absLabel + '.';
   if (vsHodl != null && Math.abs(vsHodl) >= 0.5) {
-    let msg;
-    if (vsHodl >= 0) {
-      msg = `Bot beats Buy & Hold by ${Math.abs(vsHodl).toFixed(1)}pp — trades helped capture upside or sidestep a drop.`;
-    } else if (hodlRoi != null && hodlRoi > 0) {
-      msg = `Bot trails Buy & Hold by ${Math.abs(vsHodl).toFixed(1)}pp during this rally — HOLD periods reduced exposure (capital preservation, not a loss).`;
-    } else {
-      msg = `Bot trails Buy & Hold by ${Math.abs(vsHodl).toFixed(1)}pp here — the strategy is meant to soften drawdowns; gap typically narrows or reverses in choppier markets.`;
-    }
-    noteTx.textContent = msg;
-    noteEl.classList.remove('hidden');
-  } else {
-    noteEl.classList.add('hidden');
+    const gap = Math.abs(vsHodl).toFixed(1);
+    if (vsHodl >= 0)                              msg = `${absLabel} · ahead of Buy & Hold by ${gap}pp.`;
+    else if (hodlRoi != null && hodlRoi > 0)      msg = `${absLabel} · Buy & Hold ran ${gap}pp further this rally; HOLD periods reduced exposure.`;
+    else                                          msg = `${absLabel} · softer drawdown than Buy & Hold by ${gap}pp.`;
   }
+  noteTx.textContent = msg;
+  noteEl.classList.remove('hidden');
 
   // Per-point markers on the strategy line so BUY/SELL events stand out:
   //   BUY  → green filled dot, SELL → red filled dot, others → invisible.
@@ -954,7 +946,7 @@ async function loadAll(forceRefresh = true) {
     datasets.push({
       label: 'Cash only (no trades)',
       data: cash,
-      borderColor: '#A4ADB8', backgroundColor: 'transparent',
+      borderColor: '#848E9C', backgroundColor: 'transparent',
       borderDash: [2, 4], tension: 0, pointRadius: 0, borderWidth: 1,
       order: 3,
     });
@@ -988,6 +980,20 @@ async function loadAll(forceRefresh = true) {
           ticks: { ...chartDefaults.scales.y.ticks, callback: v => '$' + Number(v).toLocaleString() } } } }
   });
 
+  // P&L card insight — counts only closed trades (non-zero pnl) so a row
+  // of zeros from open positions doesn't dilute the win/loss read.
+  const pnlInsightEl = $('pnl-insight');
+  if (pnlInsightEl) {
+    const closedPnls = pnls.filter(v => v !== 0);
+    if (!closedPnls.length) {
+      pnlInsightEl.textContent = 'No closed trades yet.';
+    } else {
+      const wins = closedPnls.filter(v => v > 0).length;
+      const losses = closedPnls.length - wins;
+      pnlInsightEl.textContent = `${wins} winning · ${losses} losing.`;
+    }
+  }
+
   if (pnlChart) pnlChart.destroy();
   pnlChart = new Chart($('pnl-chart'), {
     type: 'bar',
@@ -995,7 +1001,7 @@ async function loadAll(forceRefresh = true) {
       labels: dates,
       datasets: [{
         label: 'P&L per trade', data: pnls,
-        backgroundColor: pnls.map(v => v >= 0 ? 'rgba(0,109,65,0.6)' : 'rgba(186,26,26,0.6)'),
+        backgroundColor: pnls.map(v => v >= 0 ? '#006d41' : '#ba1a1a'),
         borderRadius: 4, borderSkipped: false
       }]
     },
@@ -1019,6 +1025,7 @@ async function loadAll(forceRefresh = true) {
 }
 
 let sigmixChart = null;
+let mixChart    = null;
 
 function renderActionMix(rows) {
   $('action-loading').style.display = 'none';
@@ -1028,23 +1035,61 @@ function renderActionMix(rows) {
     if (counts[a] != null) counts[a]++;
   });
   const total = counts.BUY + counts.SELL + counts.HOLD;
-  const pct = n => total ? Math.round((n / total) * 100) + '%' : '0%';
 
-  $('action-total').textContent = total;
   $('action-buy').textContent   = counts.BUY;
   $('action-sell').textContent  = counts.SELL;
   $('action-hold').textContent  = counts.HOLD;
-  $('action-buy-pct').textContent  = pct(counts.BUY);
-  $('action-sell-pct').textContent = pct(counts.SELL);
-  $('action-hold-pct').textContent = pct(counts.HOLD);
 
-  // Stacked bar widths — proportions of the same total. When all three are
-  // zero the bar stays empty (skeleton already hidden, so the row reads as
-  // "no decisions yet" via the count badge above).
-  const w = n => total ? (n / total) * 100 + '%' : '0%';
-  $('action-bar-buy').style.width  = w(counts.BUY);
-  $('action-bar-sell').style.width = w(counts.SELL);
-  $('action-bar-hold').style.width = w(counts.HOLD);
+  // One-line insight — names the dominant behaviour at a glance. The
+  // ≥60% threshold avoids labelling a 4/3/3 split as "mostly X".
+  const insight = $('action-insight');
+  if (insight) {
+    if (!total) {
+      insight.textContent = ' ';
+    } else {
+      const top = Math.max(counts.BUY, counts.SELL, counts.HOLD);
+      const share = top / total;
+      let msg;
+      if (share >= 0.6) {
+        const label = top === counts.BUY ? 'buying'
+                    : top === counts.SELL ? 'selling'
+                    : 'waiting';
+        msg = `Mostly ${label} (${Math.round(share * 100)}%).`;
+      } else {
+        msg = 'Mixed activity.';
+      }
+      insight.textContent = msg;
+    }
+  }
+
+  // Donut — only render when there's data. The chart-empty overlay
+  // (added by _renderChartEmptyStates) handles the no-data state, so a
+  // placeholder ring would just compete with it.
+  if (mixChart) { mixChart.destroy(); mixChart = null; }
+  if (!total) return;
+  mixChart = new Chart($('action-mix-chart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Buy', 'Sell', 'Hold'],
+      datasets: [{
+        data: [counts.BUY, counts.SELL, counts.HOLD],
+        backgroundColor: ['#006d41', '#ba1a1a', '#F3BA2F'],
+        borderWidth: 0,
+      }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      cutout: '68%',
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1E2329', titleColor: '#fff', bodyColor: '#EAECEF',
+          padding: 8, titleFont: { size: 11 }, bodyFont: { size: 11 },
+          callbacks: { label: ctx => `${ctx.label}: ${ctx.raw} (${Math.round(ctx.raw / total * 100)}%)` },
+        },
+      },
+    },
+  });
 }
 
 function renderSignalMix(rows) {
@@ -1062,27 +1107,53 @@ function renderSignalMix(rows) {
     });
   });
 
+  // One-line insight — count agents whose Bullish votes outweigh Bearish.
+  // Skips an agent that's all-neutral (no signal yet) so the count reflects
+  // who actually has a directional view.
+  const insight = $('sigmix-insight');
+  if (insight) {
+    if (!rows.length) {
+      insight.textContent = ' ';
+    } else {
+      let bull = 0, bear = 0, quiet = 0;
+      tally.forEach(t => {
+        if (t.bullish === 0 && t.bearish === 0) quiet++;
+        else if (t.bullish > t.bearish)         bull++;
+        else if (t.bearish > t.bullish)         bear++;
+      });
+      const total = sources.length;
+      let msg;
+      if (bull === total)        msg = `All ${total} agents leaning bullish.`;
+      else if (bear === total)   msg = `All ${total} agents leaning bearish.`;
+      else if (bull > bear)      msg = `${bull} of ${total} agents leaning bullish.`;
+      else if (bear > bull)      msg = `${bear} of ${total} agents leaning bearish.`;
+      else if (quiet === total)  msg = 'No directional signals yet.';
+      else                       msg = 'Agents are split.';
+      insight.textContent = msg;
+    }
+  }
+
   if (sigmixChart) sigmixChart.destroy();
   sigmixChart = new Chart($('sigmix-chart'), {
     type: 'bar',
     data: {
       labels,
       datasets: [
-        { label: 'Bullish', data: tally.map(t => t.bullish), backgroundColor: 'rgba(0,109,65,0.75)' },
-        { label: 'Bearish', data: tally.map(t => t.bearish), backgroundColor: 'rgba(186,26,26,0.75)' },
-        { label: 'No signal', data: tally.map(t => t.neutral), backgroundColor: 'rgba(132,142,156,0.4)' },
+        { label: 'Bullish',   data: tally.map(t => t.bullish),  backgroundColor: '#006d41' },
+        { label: 'Bearish',   data: tally.map(t => t.bearish),  backgroundColor: '#ba1a1a' },
+        { label: 'No signal', data: tally.map(t => t.neutral),  backgroundColor: '#EAECEF' },
       ],
     },
     options: {
       responsive: true, maintainAspectRatio: false,
       indexAxis: 'y',
       plugins: {
-        legend:  { position: 'bottom', labels: { color: '#707A8A', font: { size: 10 }, boxWidth: 10, padding: 6 } },
+        legend:  { display: false },
         tooltip: { backgroundColor: '#1E2329', titleColor: '#fff', bodyColor: '#EAECEF', padding: 8 },
       },
       scales: {
         x: { stacked: true, grid: { color: 'rgba(234,236,239,0.4)' }, ticks: { color: '#848E9C', font: { size: 9 } } },
-        y: { stacked: true, grid: { display: false }, ticks: { color: '#848E9C', font: { size: 10 } } },
+        y: { stacked: true, grid: { display: false }, ticks: { color: '#848E9C', font: { size: 11 } } },
       },
     },
   });
@@ -1132,20 +1203,20 @@ function openModal(idx) {
     const confPct = conf != null ? Math.round(parseFloat(conf) * 100) + '%' : '--';
     const reasons = parseReasons(r[a.id + '_reasons']);
     const reasonsHtml = reasons.length
-      ? `<ul class="admin-only mt-1.5 space-y-0.5 text-[11px] text-ink-secondary">${
+      ? `<ul class="admin-only mt-2 space-y-1 text-body text-ink-secondary">${
             reasons.slice(0, 3).map(x => `<li>• ${x}</li>`).join('')
           }</ul>`
       : '';
     return `
-      <div class="p-2.5 border border-border-default dark:border-dk-border rounded-lg">
-        <div class="flex items-center justify-between text-xs">
+      <div class="p-3 border border-border-default dark:border-dk-border rounded-md">
+        <div class="flex items-center justify-between text-body">
           <div>
             <span class="font-semibold text-ink-primary dark:text-on-surface">${a.label}</span>
-            <span class="text-[10px] text-ink-tertiary ml-1">${a.desc}</span>
+            <span class="text-label text-ink-tertiary ml-1">${a.desc}</span>
           </div>
-          <span class="flex items-center gap-1.5">
+          <span class="flex items-center gap-2">
             ${fmtSignal(sig)}
-            <span class="text-[10px] text-ink-secondary">${confPct}</span>
+            <span class="text-label text-ink-secondary">${confPct}</span>
           </span>
         </div>
         ${reasonsHtml}
@@ -1158,7 +1229,7 @@ function openModal(idx) {
       const lesson = r[`${id}_lesson`];
       if (!lesson) return '';
       const label = id === 'onchain' ? 'On-Chain' : id[0].toUpperCase() + id.slice(1);
-      return `<div class="text-[11px]"><span class="font-bold text-primary">${label}:</span> ${lesson}</div>`;
+      return `<div class="text-body"><span class="font-semibold text-primary">${label}:</span> ${lesson}</div>`;
     })
     .filter(Boolean)
     .join('');
@@ -1166,35 +1237,35 @@ function openModal(idx) {
   $('modal-title').textContent = `${r.action || 'HOLD'} · ${r.date}`;
   $('modal-body').innerHTML = `
     <!-- Status pill + friendly one-liner -->
-    <div class="flex items-start justify-between gap-3">
+    <div class="flex items-start justify-between gap-4">
       <div>
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">What happened</p>
-        <p class="text-sm font-semibold text-ink-primap dark:text-on-surface leading-relaxed">
+        <p class="text-micro uppercase text-ink-secondary mb-1">What happened</p>
+        <p class="text-body font-semibold text-ink-primary dark:text-on-surface leading-relaxed">
           ${friendly || (r.action_reason ? r.action_reason.split('.')[0] + '.' : '—')}
         </p>
       </div>
-      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${statusCls}">${statusLabel}</span>
+      <span class="px-2 py-1 rounded-full text-micro uppercase ${statusCls}">${statusLabel}</span>
     </div>
 
     <!-- Money snapshot -->
-    <div class="grid grid-cols-2 gap-3">
-      <div class="p-3 bg-surface dark:bg-dk-bg rounded-lg">
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide">BTC Price</p>
-        <p class="text-base font-bold font-mono text-ink-primary dark:text-on-surface">$${fmt(parseFloat(r.btc_price || 0))}</p>
+    <div class="grid grid-cols-2 gap-4">
+      <div class="p-3 bg-surface dark:bg-dk-bg rounded-md">
+        <p class="text-micro uppercase text-ink-secondary">BTC Price</p>
+        <p class="text-numeric tabular text-ink-primary dark:text-on-surface">$${fmt(parseFloat(r.btc_price || 0))}</p>
       </div>
-      <div class="p-3 bg-surface dark:bg-dk-bg rounded-lg">
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Trade size</p>
-        <p class="text-base font-bold font-mono">${posStr}</p>
+      <div class="p-3 bg-surface dark:bg-dk-bg rounded-md">
+        <p class="text-micro uppercase text-ink-secondary">Trade size</p>
+        <p class="text-numeric tabular">${posStr}</p>
       </div>
-      <div class="p-3 bg-surface dark:bg-dk-bg rounded-lg">
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Profit / Loss</p>
-        <p class="text-base font-bold font-mono ${pnl > 0 ? 'text-tertiary' : pnl < 0 ? 'text-error' : 'text-ink-secondary'}">
+      <div class="p-3 bg-surface dark:bg-dk-bg rounded-md">
+        <p class="text-micro uppercase text-ink-secondary">Profit / Loss</p>
+        <p class="text-numeric tabular ${pnl > 0 ? 'text-tertiary' : pnl < 0 ? 'text-error' : 'text-ink-secondary'}">
           ${pnl !== 0 ? (pnl >= 0 ? '+$' : '-$') + fmt(Math.abs(pnl)) : '--'}
         </p>
       </div>
-      <div class="p-3 bg-surface dark:bg-dk-bg rounded-lg">
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Running total</p>
-        <p class="text-base font-bold font-mono ${cp >= 0 ? 'text-tertiary' : 'text-error'}">
+      <div class="p-3 bg-surface dark:bg-dk-bg rounded-md">
+        <p class="text-micro uppercase text-ink-secondary">Running total</p>
+        <p class="text-numeric tabular ${cp >= 0 ? 'text-tertiary' : 'text-error'}">
           ${cp >= 0 ? '+$' : '-$'}${fmt(Math.abs(cp))}
         </p>
       </div>
@@ -1202,42 +1273,42 @@ function openModal(idx) {
 
     <!-- AI votes -->
     <div>
-      <p class="text-[10px] font-semibold text-ink-secondary uppercase tracking-widest mb-2">How each AI voted</p>
+      <p class="text-micro uppercase text-ink-secondary tracking-wider mb-2">How each AI voted</p>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${agentRows}</div>
     </div>
 
     <!-- Admin: secondary numbers + lessons -->
-    <div class="admin-only grid grid-cols-2 gap-3 text-xs pt-3 border-t border-border-default dark:border-dk-border">
+    <div class="admin-only grid grid-cols-2 gap-4 text-body pt-3 border-t border-border-default dark:border-dk-border">
       <div>
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Signal Strength</p>
-        <p class="font-mono font-bold">${score}</p>
+        <p class="text-micro uppercase text-ink-secondary mb-1">Signal Strength</p>
+        <p class="text-numeric tabular">${score}</p>
       </div>
       <div>
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Volatility</p>
+        <p class="text-micro uppercase text-ink-secondary mb-1">Volatility</p>
         <p class="font-semibold ${r.volatility_regime === 'high' ? 'text-error' : r.volatility_regime === 'low' ? 'text-tertiary' : 'text-ink-primary dark:text-on-surface'}">
           ${r.volatility_regime ? r.volatility_regime.toUpperCase() : '--'}
         </p>
       </div>
       <div>
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Portfolio Before</p>
-        <p class="font-mono">$${fmt(parseFloat(r.portfolio_before || 0))}</p>
+        <p class="text-micro uppercase text-ink-secondary mb-1">Portfolio Before</p>
+        <p class="text-numeric tabular">$${fmt(parseFloat(r.portfolio_before || 0))}</p>
       </div>
       <div>
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Portfolio After</p>
-        <p class="font-mono">$${fmt(parseFloat(r.portfolio_after || 0))}</p>
+        <p class="text-micro uppercase text-ink-secondary mb-1">Portfolio After</p>
+        <p class="text-numeric tabular">$${fmt(parseFloat(r.portfolio_after || 0))}</p>
       </div>
     </div>
 
     ${lessonsHtml ? `
       <div class="admin-only">
-        <p class="text-[10px] font-semibold text-ink-secondary uppercase tracking-widest mb-2">Lessons learned (per AI)</p>
-        <div class="p-3 bg-surface dark:bg-dk-bg rounded-lg space-y-1.5">${lessonsHtml}</div>
+        <p class="text-micro uppercase text-ink-secondary tracking-wider mb-2">Lessons learned (per AI)</p>
+        <div class="p-3 bg-surface dark:bg-dk-bg rounded-md space-y-2">${lessonsHtml}</div>
       </div>` : ''}
 
     ${r.action_reason ? `
       <div class="admin-only">
-        <p class="text-[10px] font-semibold text-ink-secondary uppercase tracking-widest mb-2">Raw reason (technical)</p>
-        <div class="p-3 bg-surface dark:bg-dk-bg rounded-lg text-[11px] leading-relaxed text-ink-secondary">${r.action_reason}</div>
+        <p class="text-micro uppercase text-ink-secondary tracking-wider mb-2">Raw reason (technical)</p>
+        <div class="p-3 bg-surface dark:bg-dk-bg rounded-md text-body leading-relaxed text-ink-secondary">${r.action_reason}</div>
       </div>` : ''}
   `;
 
@@ -1282,7 +1353,7 @@ async function loadAdminPerformance() {
     data = await r.json();
   } catch (e) {
     $('perf-body').innerHTML =
-      '<tr><td class="px-4 py-5 text-error text-center" colspan="9">Failed to load performance data.</td></tr>';
+      '<tr><td class="px-4 py-5 text-error text-center" colspan="8">Failed to load performance data.</td></tr>';
     return;
   }
   // Admin endpoint refreshed independently of /api/wallet+history; track its
@@ -1295,23 +1366,20 @@ async function loadAdminPerformance() {
   // back-fill the comparison line now that we have a benchmark.
   _renderRoiVsSystem();
   $('sys-cr').textContent = _pct(sys.cr);
-  $('sys-cr').className   = 'text-xl font-bold ' + _signClass(sys.cr);
+  $('sys-cr').className   = 'text-heading tabular ' + _signClass(sys.cr);
   $('sys-ar').textContent = _pct(sys.ar);
-  $('sys-ar').className   = 'text-xl font-bold ' + _signClass(sys.ar);
-  // "Better than BTC" card — empty state is explicit ("Need trade history…")
-  // instead of a silent "--" so an admin opening a fresh window doesn't think
-  // the metric is broken. When data is present, the footer shows BOTH legs
-  // (You / BTC) so the alpha number ties back to a concrete comparison.
-  if (sys.vs_btc == null) {
-    $('sys-vs-btc').textContent = '—';
-    $('sys-vs-btc').className   = 'text-xl font-bold text-ink-tertiary';
-    $('sys-btc-detail').textContent = 'Need trade history to compare';
-  } else {
-    $('sys-vs-btc').textContent = _pct(sys.vs_btc);
-    $('sys-vs-btc').className   = 'text-xl font-bold ' + _signClass(sys.vs_btc);
-    const youPart = sys.cr         != null ? `You ${_pct(sys.cr)}`         : '';
-    const btcPart = sys.btc_return != null ? `BTC ${_pct(sys.btc_return)}` : '';
-    $('sys-btc-detail').textContent = [youPart, btcPart].filter(Boolean).join(' · ') || ' ';
+  $('sys-ar').className   = 'text-heading tabular ' + _signClass(sys.ar);
+  // Total Trades — sum across every user. Subline shows the per-user
+  // average so a lopsided distribution (one user driving everything) is
+  // visible at a glance.
+  {
+    const usersArr = Array.isArray(data.users) ? data.users : [];
+    const totalTrades = usersArr.reduce((sum, u) => sum + (Number(u.trades) || 0), 0);
+    $('sys-trades').textContent = String(totalTrades);
+    $('sys-trades').className   = 'text-heading tabular text-ink-primary dark:text-on-surface';
+    $('sys-trades-detail').textContent = usersArr.length
+      ? `avg ${(totalTrades / usersArr.length).toFixed(1)} / user`
+      : 'no trades yet';
   }
   $('sys-users').textContent = sys.users ?? '--';
   $('sys-window').textContent = (sys.first_date && sys.last_date) ? `${sys.first_date} → ${sys.last_date}` : '';
@@ -1321,7 +1389,7 @@ async function loadAdminPerformance() {
   if (!users.length) {
     $('perf-count').textContent = '0 users';
     $('perf-body').innerHTML =
-      '<tr><td class="px-4 py-6 text-ink-secondary text-center" colspan="9">No users with trades yet.</td></tr>';
+      '<tr><td class="px-4 py-6 text-ink-secondary text-center" colspan="8">No users with trades yet.</td></tr>';
     $('needs-attention').classList.add('hidden');
     return;
   }
@@ -1362,16 +1430,16 @@ function _renderNeedsAttention() {
   panel.classList.remove('hidden');
   list.innerHTML = [...flagged.values()].slice(0, 9).map(({ user: u, issues }) => `
     <button onclick="_openUserDetail(${u.user_id})"
-            class="text-left bg-white dark:bg-dk-card border border-warn/30 rounded-lg p-2.5 hover:border-warn transition-colors">
+            class="text-left bg-white dark:bg-dk-card border border-warn/30 rounded-md p-3 hover:border-warn transition-colors">
       <div class="flex items-start justify-between gap-2">
         <div class="min-w-0 flex-1">
-          <p class="text-xs font-semibold text-ink-primary dark:text-on-surface truncate">${u.email ? _esc(u.email) : '#' + u.user_id}</p>
-          <p class="text-[10px] text-ink-tertiary truncate">${u.full_name ? _esc(u.full_name) : ' '}</p>
+          <p class="text-body font-semibold text-ink-primary dark:text-on-surface truncate">${u.email ? _esc(u.email) : '#' + u.user_id}</p>
+          <p class="text-label text-ink-tertiary truncate">${u.full_name ? _esc(u.full_name) : ' '}</p>
         </div>
-        <span class="text-[10px] font-bold font-mono ${_signClass(u.cr)} whitespace-nowrap">${_pct(u.cr)}</span>
+        <span class="text-label tabular ${_signClass(u.cr)} whitespace-nowrap">${_pct(u.cr)}</span>
       </div>
-      <div class="flex flex-wrap gap-1 mt-1.5">
-        ${issues.map(i => `<span class="text-[9px] font-bold uppercase tracking-wide ${i.cls} bg-error-bg/60 dark:bg-[#1a0c0c] px-1.5 py-0.5 rounded">${i.tag}</span>`).join('')}
+      <div class="flex flex-wrap gap-1 mt-2">
+        ${issues.map(i => `<span class="text-micro uppercase ${i.cls} bg-error-bg/60 dark:bg-[#1a0c0c] px-2 py-1 rounded-md">${i.tag}</span>`).join('')}
       </div>
     </button>
   `).join('');
@@ -1421,7 +1489,7 @@ function _renderAdminLeaderboard() {
 
   if (!users.length) {
     $('perf-body').innerHTML =
-      `<tr><td class="px-4 py-6 text-ink-secondary text-center" colspan="9">No users match "${_esc(_adminSearch)}".</td></tr>`;
+      `<tr><td class="px-4 py-6 text-ink-secondary text-center" colspan="8">No users match "${_esc(_adminSearch)}".</td></tr>`;
     return;
   }
 
@@ -1429,16 +1497,15 @@ function _renderAdminLeaderboard() {
     <tr class="hover:bg-surface dark:hover:bg-dk-bg cursor-pointer" data-user-id="${u.user_id}">
       <td class="px-4 py-3">
         <div class="font-semibold text-ink-primary dark:text-on-surface">${u.email ? _esc(u.email) : ('#' + u.user_id)}</div>
-        ${u.full_name ? `<div class="text-[10px] text-ink-tertiary">${_esc(u.full_name)}</div>` : ''}
+        ${u.full_name ? `<div class="text-label text-ink-tertiary">${_esc(u.full_name)}</div>` : ''}
       </td>
-      <td class="px-4 py-3 font-mono">$${fmt(u.v_start)}</td>
-      <td class="px-4 py-3 font-mono">$${fmt(u.v_end)}</td>
-      <td class="px-4 py-3">${u.days_active}</td>
-      <td class="px-4 py-3">${u.trades}</td>
-      <td class="px-4 py-3 font-mono font-bold ${_signClass(u.cr)}">${_pct(u.cr)}</td>
-      <td class="px-4 py-3 font-mono ${_signClass(u.ar)}">${_pct(u.ar)}</td>
-      <td class="px-4 py-3 font-mono text-error">${u.drawdown_pct == null ? '--' : '−' + u.drawdown_pct.toFixed(2) + '%'}</td>
-      <td class="px-4 py-3 font-mono ${_signClass(u.vs_btc)}">${_pct(u.vs_btc)}</td>
+      <td class="px-4 py-3 text-numeric tabular text-ink-primary dark:text-on-surface">$${fmt(u.v_start)}</td>
+      <td class="px-4 py-3 text-numeric tabular text-ink-primary dark:text-on-surface">$${fmt(u.v_end)}</td>
+      <td class="px-4 py-3 text-numeric tabular text-ink-secondary">${u.days_active}</td>
+      <td class="px-4 py-3 text-numeric tabular text-ink-secondary">${u.trades}</td>
+      <td class="px-4 py-3 text-numeric tabular ${_signClass(u.cr)}">${_pct(u.cr)}</td>
+      <td class="px-4 py-3 text-numeric tabular ${_signClass(u.ar)}">${_pct(u.ar)}</td>
+      <td class="px-4 py-3 text-numeric tabular text-error">${u.drawdown_pct == null ? '--' : '−' + u.drawdown_pct.toFixed(2) + '%'}</td>
     </tr>
   `).join('');
 
@@ -1457,61 +1524,57 @@ function _openUserDetail(userId) {
 
   $('modal-title').textContent = u.email ? u.email : ('User #' + u.user_id);
   $('modal-body').innerHTML = `
-    <div class="flex items-start justify-between gap-3">
+    <div class="flex items-start justify-between gap-4">
       <div>
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">User</p>
-        <p class="text-sm font-semibold text-ink-primary dark:text-on-surface">${u.full_name ? _esc(u.full_name) : '—'}</p>
-        <p class="text-xs text-ink-tertiary">User ID #${u.user_id}</p>
+        <p class="text-micro uppercase text-ink-secondary mb-1">User</p>
+        <p class="text-body font-semibold text-ink-primary dark:text-on-surface">${u.full_name ? _esc(u.full_name) : '—'}</p>
+        <p class="text-label text-ink-tertiary">User ID #${u.user_id}</p>
       </div>
       ${issues.length ? `<div class="flex flex-col gap-1 items-end">
-        ${issues.map(i => `<span class="text-[10px] font-bold uppercase text-error bg-error-bg/60 dark:bg-[#1a0c0c] px-2 py-0.5 rounded">${i}</span>`).join('')}
+        ${issues.map(i => `<span class="text-micro uppercase text-error bg-error-bg/60 dark:bg-[#1a0c0c] px-2 py-1 rounded-md">${i}</span>`).join('')}
       </div>` : ''}
     </div>
 
-    <div class="grid grid-cols-2 gap-3">
-      <div class="p-3 bg-surface dark:bg-dk-bg rounded-lg">
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Starting capital</p>
-        <p class="text-base font-bold font-mono text-ink-primary dark:text-on-surface">$${fmt(u.v_start)}</p>
+    <div class="grid grid-cols-2 gap-4">
+      <div class="p-3 bg-surface dark:bg-dk-bg rounded-md">
+        <p class="text-micro uppercase text-ink-secondary">Starting capital</p>
+        <p class="text-numeric tabular text-ink-primary dark:text-on-surface">$${fmt(u.v_start)}</p>
       </div>
-      <div class="p-3 bg-surface dark:bg-dk-bg rounded-lg">
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Current value</p>
-        <p class="text-base font-bold font-mono text-ink-primary dark:text-on-surface">$${fmt(u.v_end)}</p>
+      <div class="p-3 bg-surface dark:bg-dk-bg rounded-md">
+        <p class="text-micro uppercase text-ink-secondary">Current value</p>
+        <p class="text-numeric tabular text-ink-primary dark:text-on-surface">$${fmt(u.v_end)}</p>
       </div>
-      <div class="p-3 bg-surface dark:bg-dk-bg rounded-lg">
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Profit / Loss</p>
-        <p class="text-base font-bold font-mono ${profit == null ? 'text-ink-secondary' : profit >= 0 ? 'text-tertiary' : 'text-error'}">
+      <div class="p-3 bg-surface dark:bg-dk-bg rounded-md">
+        <p class="text-micro uppercase text-ink-secondary">Profit / Loss</p>
+        <p class="text-numeric tabular ${profit == null ? 'text-ink-secondary' : profit >= 0 ? 'text-tertiary' : 'text-error'}">
           ${profit == null ? '--' : (profit >= 0 ? '+$' : '-$') + fmt(Math.abs(profit))}
         </p>
       </div>
-      <div class="p-3 bg-surface dark:bg-dk-bg rounded-lg">
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide">Cumulative Return</p>
-        <p class="text-base font-bold font-mono ${_signClass(u.cr)}">${_pct(u.cr)}</p>
+      <div class="p-3 bg-surface dark:bg-dk-bg rounded-md">
+        <p class="text-micro uppercase text-ink-secondary">Cumulative Return</p>
+        <p class="text-numeric tabular ${_signClass(u.cr)}">${_pct(u.cr)}</p>
       </div>
     </div>
 
-    <div class="grid grid-cols-3 gap-3 text-xs">
+    <div class="grid grid-cols-3 gap-4 text-body">
       <div>
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Annualised</p>
-        <p class="font-mono font-bold ${_signClass(u.ar)}">${_pct(u.ar)}</p>
+        <p class="text-micro uppercase text-ink-secondary mb-1">Annualised</p>
+        <p class="text-numeric tabular ${_signClass(u.ar)}">${_pct(u.ar)}</p>
       </div>
       <div>
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Max drawdown</p>
-        <p class="font-mono font-bold text-error">${u.drawdown_pct == null ? '--' : '−' + u.drawdown_pct.toFixed(2) + '%'}</p>
+        <p class="text-micro uppercase text-ink-secondary mb-1">Max drawdown</p>
+        <p class="text-numeric tabular text-error">${u.drawdown_pct == null ? '--' : '−' + u.drawdown_pct.toFixed(2) + '%'}</p>
       </div>
       <div>
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">vs BTC</p>
-        <p class="font-mono font-bold ${_signClass(u.vs_btc)}">${_pct(u.vs_btc)}</p>
+        <p class="text-micro uppercase text-ink-secondary mb-1">Trades</p>
+        <p class="text-numeric tabular text-ink-primary dark:text-on-surface">${u.trades}</p>
       </div>
     </div>
 
-    <div class="grid grid-cols-2 gap-3 text-xs">
+    <div class="grid grid-cols-1 gap-4 text-body">
       <div>
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Trades</p>
-        <p class="font-mono">${u.trades}</p>
-      </div>
-      <div>
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Days active</p>
-        <p class="font-mono">${u.days_active}</p>
+        <p class="text-micro uppercase text-ink-secondary mb-1">Days active</p>
+        <p class="text-numeric tabular">${u.days_active}</p>
       </div>
     </div>
   `;
@@ -1540,8 +1603,8 @@ document.querySelectorAll('th[data-sort]').forEach(th => {
 });
 
 // ── Time-period filter, refresh & CSV export ──────────────────────────
-const TAB_ACTIVE_CLS   = 'px-3 py-1 text-xs font-semibold rounded-md text-ink-primary dark:text-on-surface bg-white dark:bg-dk-card shadow-sm';
-const TAB_INACTIVE_CLS = 'px-3 py-1 text-xs font-semibold rounded-md text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface';
+const TAB_ACTIVE_CLS   = 'px-3 text-micro uppercase rounded-md text-ink-primary dark:text-on-surface bg-white dark:bg-dk-card shadow-sm';
+const TAB_INACTIVE_CLS = 'px-3 text-micro uppercase rounded-md text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface';
 
 function _setRange(range) {
   if (range === _currentRange) return;
@@ -1633,7 +1696,7 @@ function _renderChartEmptyStates(filteredOut) {
   const msg = filteredOut
     ? { icon: 'filter_list_off', title: 'No data in this range', body: 'Try a wider time period.' }
     : { icon: 'show_chart',      title: 'No data yet',           body: 'Run your first trade to see this chart.' };
-  ['perf-chart','pnl-chart','sigmix-chart'].forEach(canvasId => {
+  ['perf-chart','pnl-chart','sigmix-chart','action-mix-chart'].forEach(canvasId => {
     const canvas = document.getElementById(canvasId);
     if (!canvas) return;
     const wrap = canvas.parentElement;
@@ -1641,13 +1704,13 @@ function _renderChartEmptyStates(filteredOut) {
     let overlay = wrap.querySelector('.chart-empty');
     if (!overlay) {
       overlay = document.createElement('div');
-      overlay.className = 'chart-empty absolute inset-0 flex flex-col items-center justify-center text-center bg-white dark:bg-dk-card rounded-lg pointer-events-none';
+      overlay.className = 'chart-empty absolute inset-0 flex flex-col items-center justify-center text-center bg-white dark:bg-dk-card rounded-md pointer-events-none';
       wrap.appendChild(overlay);
     }
     overlay.innerHTML = `
-      <span class="material-symbols-outlined text-3xl text-ink-tertiary mb-1">${msg.icon}</span>
-      <p class="text-xs font-bold text-ink-primary dark:text-on-surface">${msg.title}</p>
-      <p class="text-[11px] text-ink-secondary mt-0.5">${msg.body}</p>`;
+      <span class="material-symbols-outlined text-2xl text-ink-tertiary mb-1">${msg.icon}</span>
+      <p class="text-heading text-ink-primary dark:text-on-surface">${msg.title}</p>
+      <p class="text-label text-ink-secondary mt-1">${msg.body}</p>`;
   });
 }
 function _clearChartEmptyStates() {
@@ -1693,10 +1756,10 @@ function _renderTradesTable() {
     $('table-body').innerHTML = `
       <tr><td class="px-4 py-10" colspan="9">
         <div class="flex flex-col items-center text-center">
-          <span class="material-symbols-outlined text-3xl text-ink-tertiary mb-2">filter_list_off</span>
-          <p class="text-sm font-bold text-ink-primary dark:text-on-surface mb-1">No trades match these filters</p>
-          <p class="text-xs text-ink-secondary mb-3">Try clearing a filter or widening the time range.</p>
-          <button onclick="_clearTableFilters()" class="text-primary text-xs font-semibold hover:underline">Clear filters</button>
+          <span class="material-symbols-outlined text-2xl text-ink-tertiary mb-2">filter_list_off</span>
+          <p class="text-heading text-ink-primary dark:text-on-surface mb-1">No trades match these filters</p>
+          <p class="text-body text-ink-secondary mb-4">Try clearing a filter or widening the time range.</p>
+          <button onclick="_clearTableFilters()" class="text-primary text-label font-semibold hover:underline">Clear filters</button>
         </div>
       </td></tr>`;
     return;
@@ -1721,26 +1784,26 @@ function _renderTradesTable() {
                    : v === 'low'  ? 'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary'
                                   : 'bg-surface dark:bg-dk-bg text-ink-secondary';
           const label = v.charAt(0).toUpperCase() + v.slice(1) + ' vol';
-          return `<span class="ml-2 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wide ${cls}">${label}</span>`;
+          return `<span class="ml-2 px-2 py-1 rounded-md text-micro uppercase ${cls}">${label}</span>`;
         })()
       : '';
     return `<tr class="group hover:bg-surface dark:hover:bg-dk-bg transition-colors cursor-pointer" data-idx="${idx}">
-      <td class="px-4 py-3 text-ink-secondary font-mono">${r.date}</td>
-      <td class="px-4 py-3 font-bold ${ac}">${r.action || 'HOLD'}</td>
-      <td class="px-4 py-3 text-ink-primary dark:text-on-surface font-mono">$${fmt(parseFloat(r.btc_price || 0))}</td>
+      <td class="px-4 py-3 text-label text-ink-secondary tabular">${r.date}</td>
+      <td class="px-4 py-3 text-label font-semibold ${ac}">${r.action || 'HOLD'}</td>
+      <td class="px-4 py-3 text-numeric tabular text-ink-primary dark:text-on-surface">$${fmt(parseFloat(r.btc_price || 0))}</td>
       <td class="px-4 py-3">
-        <div class="flex items-center gap-x-4 gap-y-1 flex-wrap text-[11px]">
-          <span class="inline-flex items-center gap-1 whitespace-nowrap"><span class="${sigLabelClass(r.market_signal)} font-semibold">Market</span>${sigDot(r.market_signal)}</span>
-          <span class="inline-flex items-center gap-1 whitespace-nowrap"><span class="${sigLabelClass(r.news_signal)} font-semibold">News</span>${sigDot(r.news_signal)}</span>
-          <span class="inline-flex items-center gap-1 whitespace-nowrap"><span class="${sigLabelClass(r.economic_signal)} font-semibold">Economy</span>${sigDot(r.economic_signal)}</span>
-          <span class="inline-flex items-center gap-1 whitespace-nowrap"><span class="${sigLabelClass(r.onchain_signal)} font-semibold">On-Chain</span>${sigDot(r.onchain_signal)}</span>
+        <div class="flex items-center gap-x-3 gap-y-1 flex-wrap text-label">
+          <span class="inline-flex items-center gap-1 whitespace-nowrap"><span class="${sigLabelClass(r.market_signal)}">Market</span>${sigDot(r.market_signal)}</span>
+          <span class="inline-flex items-center gap-1 whitespace-nowrap"><span class="${sigLabelClass(r.news_signal)}">News</span>${sigDot(r.news_signal)}</span>
+          <span class="inline-flex items-center gap-1 whitespace-nowrap"><span class="${sigLabelClass(r.economic_signal)}">Economy</span>${sigDot(r.economic_signal)}</span>
+          <span class="inline-flex items-center gap-1 whitespace-nowrap"><span class="${sigLabelClass(r.onchain_signal)}">On-Chain</span>${sigDot(r.onchain_signal)}</span>
         </div>
       </td>
-      <td class="px-4 py-3 font-mono">${r.combined_score ? parseFloat(r.combined_score).toFixed(2) : '--'}</td>
-      <td class="px-4 py-3 font-mono font-bold">${posStr}${volBadge}</td>
-      <td class="px-4 py-3 font-bold font-mono ${pc}">${pnl !== 0 ? (pnl >= 0 ? '+' : '') + fmt(pnl) : '--'}</td>
-      <td class="px-4 py-3 font-bold font-mono ${cpc}">${cp >= 0 ? '+' : ''}${fmt(cp)}</td>
-      <td class="px-4 py-3 ${sc} uppercase font-bold text-[10px]">
+      <td class="px-4 py-3 text-numeric tabular text-ink-secondary">${r.combined_score ? parseFloat(r.combined_score).toFixed(2) : '--'}</td>
+      <td class="px-4 py-3 text-numeric tabular">${posStr}${volBadge}</td>
+      <td class="px-4 py-3 text-numeric tabular ${pc}">${pnl !== 0 ? (pnl >= 0 ? '+' : '') + fmt(pnl) : '--'}</td>
+      <td class="px-4 py-3 text-numeric tabular ${cpc}">${cp >= 0 ? '+' : ''}${fmt(cp)}</td>
+      <td class="px-4 py-3 ${sc} uppercase text-micro">
         <span class="inline-flex items-center gap-1">
           ${r.execution_status || '--'}
           <span class="material-symbols-outlined text-[14px] text-ink-tertiary opacity-0 group-hover:opacity-100 transition-opacity">chevron_right</span>
@@ -1821,19 +1884,6 @@ $('table-search')?.setAttribute('title', 'Focus search (/)');
 document.querySelectorAll('#range-tabs button').forEach((b, i) => {
   b.setAttribute('title', `Switch to ${b.textContent} (${i + 1})`);
 });
-
-// Persist the "More stats" open/closed state across reloads. Power users
-// who want the full breakdown shouldn't have to reopen it every visit.
-const _moreStatsKey = 'mb_more_stats_open';
-{
-  const more = $('more-stats');
-  if (more) {
-    if (localStorage.getItem(_moreStatsKey) === '1') more.open = true;
-    more.addEventListener('toggle', () => {
-      localStorage.setItem(_moreStatsKey, more.open ? '1' : '0');
-    });
-  }
-}
 
 loadAll();
 loadAdminPerformance();

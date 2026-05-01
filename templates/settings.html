@@ -5,8 +5,8 @@
 {% block content %}
 
 <header class="mb-6">
-  <p class="text-[10px] font-semibold text-ink-secondary uppercase tracking-widest mb-1">Your account &amp; safety rules</p>
-  <h1 class="text-2xl font-bold text-ink-primary dark:text-on-surface tracking-tight">Settings</h1>
+  <p class="text-micro uppercase text-ink-secondary tracking-wider mb-1">Your account &amp; safety rules</p>
+  <h1 class="text-display text-ink-primary dark:text-on-surface">Settings</h1>
 </header>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -14,44 +14,44 @@
   <!-- Binance Keys — every user has their own; trades execute on their wallet. -->
   <section class="lg:col-span-2 bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
     <div class="flex items-start gap-3 mb-5">
-      <div class="w-10 h-10 rounded-lg bg-primary-soft dark:bg-[#3a2c00] flex items-center justify-center text-on-primary dark:text-primary">
+      <div class="w-10 h-10 rounded-md bg-primary-soft dark:bg-[#3a2c00] flex items-center justify-center text-on-primary dark:text-primary">
         <span class="material-symbols-outlined text-[22px]">vpn_key</span>
       </div>
       <div>
-        <h2 class="text-sm font-bold text-ink-primary dark:text-on-surface">Connect your Binance account</h2>
-        <p class="text-xs text-ink-secondary mt-0.5">These keys let the system place trades for you. We encrypt them — no one can read them, not even us.</p>
+        <h2 class="text-body font-semibold text-ink-primary dark:text-on-surface">Connect your Binance account</h2>
+        <p class="text-label text-ink-secondary mt-1">These keys let the system place trades for you. We encrypt them — no one can read them, not even us.</p>
       </div>
-      <span id="key-state" class="ml-auto inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary">checking...</span>
+      <span id="key-state" class="ml-auto inline-block px-3 py-1 rounded-full text-micro uppercase bg-surface dark:bg-dk-bg text-ink-secondary">checking...</span>
     </div>
 
     <!-- Security warning moved ABOVE the form (was a quiet footer below).
          Preventive > corrective: users should read "no withdrawal permission"
          BEFORE pasting credentials, not after. -->
-    <div class="mb-5 p-3 bg-warn-bg dark:bg-[#1a170c] border border-warn/40 rounded-lg flex items-start gap-2">
-      <span class="material-symbols-outlined text-warn text-[20px] mt-0.5" style="font-variation-settings:'FILL' 1">shield</span>
-      <p class="text-[12px] text-ink-primary dark:text-on-surface leading-relaxed">
-        <span class="font-bold">Before you create the keys on Binance:</span> only enable <em>Spot Trading</em> permissions, never enable <em>Withdrawals</em>. That way, even if these keys leak, no one can move your money out of Binance.
+    <div class="mb-5 p-3 bg-warn-bg dark:bg-[#1a170c] border border-warn/40 rounded-xl flex items-start gap-2">
+      <span class="material-symbols-outlined text-warn text-[20px] mt-1" style="font-variation-settings:'FILL' 1">shield</span>
+      <p class="text-label text-ink-primary dark:text-on-surface leading-relaxed">
+        <span class="font-semibold">Before you create the keys on Binance:</span> only enable <em>Spot Trading</em> permissions, never enable <em>Withdrawals</em>. That way, even if these keys leak, no one can move your money out of Binance.
       </p>
     </div>
 
     <form id="binance-form" class="space-y-4" autocomplete="off">
       <div>
-        <label class="block text-base font-bold text-ink-primary dark:text-on-surface mb-1.5" for="api-key">API Key</label>
-        <input id="api-key" name="api_key" type="text" class="w-full font-mono text-xs"
+        <label class="block text-label font-semibold text-ink-primary dark:text-on-surface mb-2" for="api-key">API Key</label>
+        <input id="api-key" name="api_key" type="text" class="w-full text-label tabular"
                placeholder="paste your Binance API key here" autocomplete="off"/>
       </div>
       <div>
-        <label class="block text-base font-bold text-ink-primary dark:text-on-surface mb-1.5" for="api-secret">API Secret</label>
+        <label class="block text-label font-semibold text-ink-primary dark:text-on-surface mb-2" for="api-secret">API Secret</label>
         <div class="relative">
-          <input id="api-secret" name="api_secret" type="password" class="w-full font-mono text-xs pr-10"
+          <input id="api-secret" name="api_secret" type="password" class="w-full text-label tabular pr-10"
                  placeholder="paste your Binance secret here" autocomplete="new-password"/>
           <button type="button" id="toggle-secret"
-                  class="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded hover:bg-surface dark:hover:bg-dk-bg"
+                  class="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md hover:bg-surface dark:hover:bg-dk-bg"
                   aria-label="Show secret">
             <span class="material-symbols-outlined text-ink-secondary text-[18px]" id="toggle-secret-icon">visibility</span>
           </button>
         </div>
-        <p class="text-[10px] text-ink-tertiary mt-1">Leave blank if you only want to update the API key (the secret stays as-is).</p>
+        <p class="text-micro text-ink-tertiary mt-1">Leave blank if you only want to update the API key (the secret stays as-is).</p>
       </div>
       <!-- Trading mode toggle — the most consequential control on this page
            (Practice = play money, Live = real money). Promoted from a small
@@ -60,20 +60,20 @@
            The hidden checkbox preserves the existing form-submit behaviour;
            the pills just flip its `checked` state. -->
       <div>
-        <p class="text-base font-bold text-ink-primary dark:text-on-surface mb-1.5">Trading mode</p>
-        <div id="mode-pills" class="grid grid-cols-2 gap-2 p-1 bg-surface dark:bg-dk-bg rounded-lg border border-border-default dark:border-dk-border">
+        <p class="text-heading text-ink-primary dark:text-on-surface mb-2">Trading mode</p>
+        <div id="mode-pills" class="grid grid-cols-2 gap-2 p-1 bg-surface dark:bg-dk-bg rounded-md border border-border-default dark:border-dk-border">
           <button type="button" data-mode="practice" id="mode-practice"
-                  class="py-2.5 px-3 rounded-md text-sm font-bold flex items-center justify-center gap-2 transition-colors bg-warn-bg dark:bg-[#1a170c] text-warn border border-warn/40 shadow-sm">
+                  class="py-3 px-3 rounded-md text-body font-semibold flex items-center justify-center gap-2 transition-colors bg-warn-bg dark:bg-[#1a170c] text-warn border border-warn/40 shadow-sm">
             <span class="material-symbols-outlined text-[18px]" style="font-variation-settings:'FILL' 1">science</span>
             Practice (no real money)
           </button>
           <button type="button" data-mode="live" id="mode-live"
-                  class="py-2.5 px-3 rounded-md text-sm font-bold flex items-center justify-center gap-2 transition-colors text-ink-tertiary border border-transparent">
+                  class="py-3 px-3 rounded-md text-body font-semibold flex items-center justify-center gap-2 transition-colors text-ink-tertiary border border-transparent">
             <span class="material-symbols-outlined text-[18px]">paid</span>
             Live (real money)
           </button>
         </div>
-        <p id="mode-hint" class="text-[11px] text-ink-tertiary mt-1.5">Recommended while you're getting comfortable. Switch to Live only when you're ready to use real money.</p>
+        <p id="mode-hint" class="text-label text-ink-tertiary mt-2">Recommended while you're getting comfortable. Switch to Live only when you're ready to use real money.</p>
         <!-- The original checkbox stays in the DOM so the existing submit
              handler keeps working untouched. JS keeps it in sync with the
              pill selection. -->
@@ -82,16 +82,16 @@
 
       <div class="flex flex-wrap gap-2 pt-2">
         <button type="submit" id="btn-save"
-                class="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg flex items-center gap-2">
+                class="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-label rounded-md flex items-center gap-2">
           <span class="material-symbols-outlined text-[16px]">save</span>Save
         </button>
         <button type="button" id="btn-test"
-                class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-primary flex items-center gap-2">
+                class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-semibold text-label rounded-md hover:border-primary flex items-center gap-2">
           <span class="material-symbols-outlined text-[16px]" id="btn-test-icon">network_check</span><span id="btn-test-label">Check it works</span>
         </button>
-        <span id="test-feedback" class="text-[11px] hidden self-center"></span>
+        <span id="test-feedback" class="text-label hidden self-center"></span>
         <button type="button" id="btn-delete"
-                class="ml-auto px-4 py-2 bg-error-bg dark:bg-[#1a0c0c] text-error font-bold text-xs rounded-lg hover:bg-error/20 flex items-center gap-2">
+                class="ml-auto px-4 py-2 bg-error-bg dark:bg-[#1a0c0c] text-error font-semibold text-label rounded-md hover:bg-error/20 flex items-center gap-2">
           <span class="material-symbols-outlined text-[16px]">delete</span>Disconnect
         </button>
       </div>
@@ -104,32 +104,32 @@
   <!-- Account info -->
   <section class="bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-6">
     <div class="flex items-start gap-3 mb-5">
-      <div class="w-10 h-10 rounded-lg bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border flex items-center justify-center text-ink-secondary">
+      <div class="w-10 h-10 rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border flex items-center justify-center text-ink-secondary">
         <span class="material-symbols-outlined text-[22px]">person</span>
       </div>
       <div>
-        <h2 class="text-sm font-bold text-ink-primary dark:text-on-surface">Account</h2>
-        <p class="text-xs text-ink-secondary mt-0.5">Logged in.</p>
+        <h2 class="text-body font-semibold text-ink-primary dark:text-on-surface">Account</h2>
+        <p class="text-label text-ink-secondary mt-1">Logged in.</p>
       </div>
     </div>
 
-    <dl class="space-y-3 text-sm">
+    <dl class="space-y-3 text-body">
       <div>
-        <dt class="text-[10px] text-ink-secondary uppercase tracking-wide mb-0.5">Email</dt>
-        <dd class="font-mono text-ink-primary dark:text-on-surface" id="acc-email">--</dd>
+        <dt class="text-micro uppercase text-ink-secondary mb-1">Email</dt>
+        <dd class="tabular text-ink-primary dark:text-on-surface" id="acc-email">--</dd>
       </div>
       <div>
-        <dt class="text-[10px] text-ink-secondary uppercase tracking-wide mb-0.5">Role</dt>
-        <dd id="acc-role" class="text-xs font-bold uppercase">--</dd>
+        <dt class="text-micro uppercase text-ink-secondary mb-1">Role</dt>
+        <dd id="acc-role" class="text-micro uppercase">--</dd>
       </div>
       <div>
-        <dt class="text-[10px] text-ink-secondary uppercase tracking-wide mb-0.5">User ID</dt>
-        <dd class="font-mono text-xs text-ink-secondary" id="acc-id">--</dd>
+        <dt class="text-micro uppercase text-ink-secondary mb-1">User ID</dt>
+        <dd class="tabular text-label text-ink-secondary" id="acc-id">--</dd>
       </div>
     </dl>
 
     <button id="btn-logout-page"
-            class="mt-6 w-full py-2 bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-error hover:text-error flex items-center justify-center gap-2">
+            class="mt-6 w-full py-2 bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-semibold text-label rounded-md hover:border-error hover:text-error flex items-center justify-center gap-2">
       <span class="material-symbols-outlined text-[16px]">logout</span>Log out
     </button>
   </section>
@@ -143,52 +143,52 @@
 
   <!-- ─────────── A) Auto-trade schedule ─────────── -->
   <section class="bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-4">
-    <div class="flex items-center gap-2.5 mb-3">
-      <div class="w-9 h-9 rounded-lg bg-primary-soft dark:bg-[#3a2c00] flex items-center justify-center text-on-primary dark:text-primary flex-shrink-0">
+    <div class="flex items-center gap-3 mb-3">
+      <div class="w-9 h-9 rounded-md bg-primary-soft dark:bg-[#3a2c00] flex items-center justify-center text-on-primary dark:text-primary flex-shrink-0">
         <span class="material-symbols-outlined text-[20px]">schedule</span>
       </div>
       <div class="flex-1 min-w-0">
-        <h2 class="text-sm font-bold text-ink-primary dark:text-on-surface">Auto-trade schedule</h2>
-        <p class="text-[11px] text-ink-secondary admin-only">Set when the system fires. Each user picks which slots include their wallet.</p>
-        <p class="text-[11px] text-ink-secondary user-only">Pick which scheduled runs include your wallet.</p>
+        <h2 class="text-body font-semibold text-ink-primary dark:text-on-surface">Auto-trade schedule</h2>
+        <p class="text-label text-ink-secondary admin-only">Set when the system fires. Each user picks which slots include their wallet.</p>
+        <p class="text-label text-ink-secondary user-only">Pick which scheduled runs include your wallet.</p>
       </div>
-      <span id="sched-state" class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary tabular-nums">--</span>
+      <span id="sched-state" class="inline-block px-2 py-1 rounded-full text-micro uppercase bg-surface dark:bg-dk-bg text-ink-secondary tabular">--</span>
     </div>
 
     <!-- ADMIN VIEW -->
     <div class="admin-only space-y-3">
       <!-- Presets row — inline label + buttons in one line to save vertical space. -->
-      <div class="flex items-center flex-wrap gap-1.5">
-        <span class="text-[10px] text-ink-secondary uppercase tracking-wide mr-1">Presets:</span>
-        <button type="button" data-preset="1" class="sched-preset px-2 py-0.5 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">1×</button>
-        <button type="button" data-preset="2" class="sched-preset px-2 py-0.5 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">2×</button>
-        <button type="button" data-preset="4" class="sched-preset px-2 py-0.5 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">4×</button>
-        <button type="button" data-preset="6" class="sched-preset px-2 py-0.5 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">6×</button>
-        <span class="text-[10px] text-ink-tertiary tabular-nums ml-auto" id="sched-count">0 / 6</span>
+      <div class="flex items-center flex-wrap gap-2">
+        <span class="text-micro uppercase text-ink-secondary mr-1">Presets:</span>
+        <button type="button" data-preset="1" class="sched-preset px-2 py-1 text-label font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">1×</button>
+        <button type="button" data-preset="2" class="sched-preset px-2 py-1 text-label font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">2×</button>
+        <button type="button" data-preset="4" class="sched-preset px-2 py-1 text-label font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">4×</button>
+        <button type="button" data-preset="6" class="sched-preset px-2 py-1 text-label font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">6×</button>
+        <span class="text-micro text-ink-tertiary tabular ml-auto" id="sched-count">0 / 6</span>
       </div>
 
       <!-- Run-time chips. AST fixed (DST-free) so no TZ picker. -->
       <div>
-        <div id="admin-time-chips" class="flex flex-wrap gap-1.5 min-h-[28px] mb-2"></div>
-        <div class="flex items-center gap-1.5">
-          <input type="time" id="admin-time-add" class="!py-1 w-28 text-xs tabular-nums"/>
+        <div id="admin-time-chips" class="flex flex-wrap gap-2 min-h-[28px] mb-2"></div>
+        <div class="flex items-center gap-2">
+          <input type="time" id="admin-time-add" class="w-28 tabular"/>
           <button type="button" id="admin-time-add-btn"
-                  class="px-2 py-1 text-[11px] font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface inline-flex items-center gap-1">
+                  class="btn-control bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">
             <span class="material-symbols-outlined text-[14px]">add</span>Add
           </button>
-          <span class="text-[10px] text-ink-tertiary ml-1">AST · max <span id="sched-max">6</span></span>
+          <span class="text-micro text-ink-tertiary ml-1">AST · max <span id="sched-max">6</span></span>
         </div>
       </div>
 
-      <p class="text-[11px] text-ink-secondary tabular-nums" id="admin-next-run">--</p>
+      <p class="text-label text-ink-secondary tabular" id="admin-next-run">--</p>
 
-      <div class="flex gap-1.5">
+      <div class="flex gap-2">
         <button type="button" id="admin-times-save"
-                class="px-3 py-1.5 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg inline-flex items-center gap-1.5">
+                class="px-3 py-2 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-label rounded-md inline-flex items-center gap-2">
           <span class="material-symbols-outlined text-[14px]">save</span>Save
         </button>
         <button type="button" id="admin-times-stop"
-                class="px-3 py-1.5 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-error hover:text-error inline-flex items-center gap-1.5">
+                class="px-3 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-semibold text-label rounded-md hover:border-error hover:text-error inline-flex items-center gap-2">
           <span class="material-symbols-outlined text-[14px]">pause</span>Pause
         </button>
       </div>
@@ -196,38 +196,38 @@
 
     <!-- USER VIEW -->
     <div class="user-only space-y-3">
-      <div class="flex items-center gap-2.5">
+      <div class="flex items-center gap-3">
         <button id="user-auto-toggle" type="button" role="switch" aria-checked="false"
                 class="relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full bg-border-default dark:bg-dk-border transition-colors focus:outline-none focus:ring-2 focus:ring-primary/40">
           <span id="user-auto-toggle-knob" class="inline-block h-5 w-5 translate-x-0.5 transform rounded-full bg-white shadow transition-transform"></span>
         </button>
         <div class="flex-1 min-w-0">
-          <p class="text-sm font-semibold text-ink-primary dark:text-on-surface">Include my wallet</p>
-          <p class="text-[11px] text-ink-tertiary">Auto-trades at the slots you check.</p>
+          <p class="text-body font-semibold text-ink-primary dark:text-on-surface">Include my wallet</p>
+          <p class="text-label text-ink-tertiary">Auto-trades at the slots you check.</p>
         </div>
       </div>
 
       <div>
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1.5">System schedule</p>
+        <p class="text-micro uppercase text-ink-secondary mb-2">System schedule</p>
         <div id="user-times-list" class="space-y-1"></div>
       </div>
 
-      <p class="text-[11px] text-ink-secondary tabular-nums" id="user-next-run"></p>
+      <p class="text-label text-ink-secondary tabular" id="user-next-run"></p>
     </div>
   </section>
 
 
   <!-- ─────────── B) Portfolio Stop-Loss — drawdown circuit breaker ─────────── -->
   <section class="bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-4">
-    <div class="flex items-center gap-2.5 mb-3">
-      <div class="w-9 h-9 rounded-lg bg-error-bg dark:bg-[#1a0c0c] flex items-center justify-center text-error flex-shrink-0">
+    <div class="flex items-center gap-3 mb-3">
+      <div class="w-9 h-9 rounded-md bg-error-bg dark:bg-[#1a0c0c] flex items-center justify-center text-error flex-shrink-0">
         <span class="material-symbols-outlined text-[20px]">emergency</span>
       </div>
       <div class="flex-1 min-w-0">
-        <h2 class="text-sm font-bold text-ink-primary dark:text-on-surface">Portfolio Stop-Loss</h2>
-        <p class="text-[11px] text-ink-secondary">Sell all BTC + stop trading if portfolio drops past your threshold.</p>
+        <h2 class="text-body font-semibold text-ink-primary dark:text-on-surface">Portfolio Stop-Loss</h2>
+        <p class="text-label text-ink-secondary">Sell all BTC + stop trading if portfolio drops past your threshold.</p>
       </div>
-      <span id="risk-state" class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary">--</span>
+      <span id="risk-state" class="inline-block px-2 py-1 rounded-full text-micro uppercase bg-surface dark:bg-dk-bg text-ink-secondary">--</span>
     </div>
 
     <!-- Hidden placeholders — JS still writes peak/current/drawdown to these. -->
@@ -238,41 +238,41 @@
     </div>
 
     <div class="space-y-3">
-      <label class="flex items-center gap-2 text-sm">
+      <label class="flex items-center gap-2 text-body">
         <input id="risk-enabled" type="checkbox" class="!w-4 !h-4 !p-0 accent-primary"/>
         <span class="text-ink-primary dark:text-on-surface font-semibold">Turn on auto-sell</span>
       </label>
 
       <div>
-        <div class="flex justify-between text-[11px] mb-1.5">
+        <div class="flex justify-between text-label mb-2">
           <span class="text-ink-secondary font-semibold">Sell if money drops by</span>
-          <span class="font-bold text-ink-primary dark:text-on-surface tabular-nums" id="risk-pct-display">50%</span>
+          <span class="font-semibold text-ink-primary dark:text-on-surface tabular" id="risk-pct-display">50%</span>
         </div>
         <input id="risk-pct" type="range" min="1" max="50" step="1" value="50" class="w-full accent-error"/>
-        <div class="flex justify-between text-[10px] text-ink-tertiary mt-0.5 tabular-nums">
+        <div class="flex justify-between text-micro text-ink-tertiary mt-1 tabular">
           <span>1%</span><span>10%</span><span>25%</span><span>50%</span>
         </div>
       </div>
 
-      <p class="text-[10px] text-ink-tertiary">
-        Last check: <span id="risk-last-check" class="font-mono">never</span>
+      <p class="text-micro text-ink-tertiary">
+        Last check: <span id="risk-last-check" class="tabular">never</span>
       </p>
 
-      <div class="flex flex-wrap gap-1.5">
+      <div class="flex flex-wrap gap-2">
         <button id="risk-save"
-                class="px-3 py-1.5 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg inline-flex items-center gap-1.5">
+                class="px-3 py-2 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-label rounded-md inline-flex items-center gap-2">
           <span class="material-symbols-outlined text-[14px]">save</span>Save
         </button>
         <button id="risk-check-now" type="button"
-                class="px-3 py-1.5 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-primary inline-flex items-center gap-1.5">
+                class="px-3 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-semibold text-label rounded-md hover:border-primary inline-flex items-center gap-2">
           <span class="material-symbols-outlined text-[14px]">bolt</span>Check now
         </button>
         <button id="risk-reset-peak" type="button"
-                class="px-3 py-1.5 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg hover:border-primary inline-flex items-center gap-1.5">
+                class="px-3 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-semibold text-label rounded-md hover:border-primary inline-flex items-center gap-2">
           <span class="material-symbols-outlined text-[14px]">restart_alt</span>Reset peak
         </button>
         <button id="risk-unpause" type="button"
-                class="ml-auto px-3 py-1.5 bg-warn-bg dark:bg-[#1a170c] text-warn font-bold text-xs rounded-lg hover:bg-warn/20 inline-flex items-center gap-1.5 hidden">
+                class="ml-auto px-3 py-2 bg-warn-bg dark:bg-[#1a170c] text-warn font-semibold text-label rounded-md hover:bg-warn/20 inline-flex items-center gap-2 hidden">
           <span class="material-symbols-outlined text-[14px]">play_arrow</span>Resume
         </button>
       </div>
@@ -287,29 +287,29 @@
      types LIVE (uppercase) and clicks Confirm. -->
 <div id="live-confirm-modal" class="hidden fixed inset-0 z-[80] flex items-center justify-center p-4 modal-backdrop">
   <div class="bg-white dark:bg-dk-card rounded-xl border-2 border-error/60 max-w-md w-full shadow-2xl">
-    <div class="h-1.5 bg-error rounded-t-[10px]"></div>
-    <div class="px-5 py-4 border-b border-border-default dark:border-dk-border flex items-start gap-3">
+    <div class="h-2 bg-error rounded-t-[10px]"></div>
+    <div class="px-4 py-4 border-b border-border-default dark:border-dk-border flex items-start gap-3">
       <span class="material-symbols-outlined text-error text-[28px]">warning</span>
       <div>
-        <h2 class="text-base font-bold text-ink-primary dark:text-on-surface">Switch to LIVE trading?</h2>
-        <p class="text-xs text-ink-secondary mt-0.5">This routes real Binance orders against real money. There is no undo.</p>
+        <h2 class="text-heading text-ink-primary dark:text-on-surface">Switch to LIVE trading?</h2>
+        <p class="text-label text-ink-secondary mt-1">This routes real Binance orders against real money. There is no undo.</p>
       </div>
     </div>
-    <div class="p-5 space-y-3 text-sm">
-      <div class="p-3 rounded-lg bg-error-bg dark:bg-[#1a0c0c] border border-error/40">
-        <p class="text-xs font-bold text-error mb-1">⚠ Real money will move</p>
-        <p class="text-[11px] text-ink-secondary mb-2">Type <strong class="font-mono">LIVE</strong> (uppercase) below to enable the Confirm button.</p>
+    <div class="p-4 space-y-3 text-body">
+      <div class="p-3 rounded-md bg-error-bg dark:bg-[#1a0c0c] border border-error/40">
+        <p class="text-label font-semibold text-error mb-1">⚠ Real money will move</p>
+        <p class="text-label text-ink-secondary mb-2">Type <strong class="tabular">LIVE</strong> (uppercase) below to enable the Confirm button.</p>
         <input id="live-confirm-input" type="text" placeholder="Type LIVE" autocomplete="off"
-               class="w-full font-mono text-sm tracking-widest"/>
+               class="w-full text-body tabular tracking-widest"/>
       </div>
     </div>
-    <div class="px-5 py-4 border-t border-border-default dark:border-dk-border flex gap-2 justify-end">
+    <div class="px-4 py-4 border-t border-border-default dark:border-dk-border flex gap-2 justify-end">
       <button id="live-confirm-cancel"
-              class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg">
+              class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-semibold text-label rounded-md">
         Cancel
       </button>
       <button id="live-confirm-go" disabled
-              class="px-4 py-2 bg-error/40 text-white/70 font-bold text-xs rounded-lg cursor-not-allowed flex items-center gap-2">
+              class="px-4 py-2 bg-error/40 text-white/70 font-semibold text-label rounded-md cursor-not-allowed flex items-center gap-2">
         <span class="material-symbols-outlined text-[16px]">check</span>Switch to Live
       </button>
     </div>
@@ -330,7 +330,7 @@ const u = Auth.user();
 $('acc-email').textContent = u.email;
 $('acc-id').textContent    = '#' + u.id;
 $('acc-role').textContent  = u.is_admin ? 'Administrator' : 'User';
-$('acc-role').className    = 'text-xs font-bold uppercase ' + (u.is_admin ? 'text-admin' : 'text-ink-secondary');
+$('acc-role').className    = 'text-micro uppercase ' + (u.is_admin ? 'text-admin' : 'text-ink-secondary');
 
 function setKeyState(state) {
   const el = $('key-state');
@@ -343,7 +343,7 @@ function setKeyState(state) {
   };
   const [text, cls] = map[state] || map.check;
   el.textContent = text;
-  el.className = 'ml-auto inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ' + cls;
+  el.className = 'ml-auto inline-block px-3 py-1 rounded-full text-micro uppercase ' + cls;
 }
 
 // Paint the Practice/Live segmented pills based on the hidden checkbox state.
@@ -356,13 +356,13 @@ function paintModePills() {
   const hint     = $('mode-hint');
   if (!practice || !live) return;
   if (isPractice) {
-    practice.className = 'py-2.5 px-3 rounded-md text-sm font-bold flex items-center justify-center gap-2 transition-colors bg-warn-bg dark:bg-[#1a170c] text-warn border border-warn/40 shadow-sm';
-    live.className     = 'py-2.5 px-3 rounded-md text-sm font-bold flex items-center justify-center gap-2 transition-colors text-ink-tertiary border border-transparent hover:text-ink-secondary';
+    practice.className = 'py-3 px-3 rounded-md text-body font-semibold flex items-center justify-center gap-2 transition-colors bg-warn-bg dark:bg-[#1a170c] text-warn border border-warn/40 shadow-sm';
+    live.className     = 'py-3 px-3 rounded-md text-body font-semibold flex items-center justify-center gap-2 transition-colors text-ink-tertiary border border-transparent hover:text-ink-secondary';
     if (hint) hint.textContent = "Recommended while you're getting comfortable. Switch to Live only when you're ready to use real money.";
   } else {
-    practice.className = 'py-2.5 px-3 rounded-md text-sm font-bold flex items-center justify-center gap-2 transition-colors text-ink-tertiary border border-transparent hover:text-ink-secondary';
-    live.className     = 'py-2.5 px-3 rounded-md text-sm font-bold flex items-center justify-center gap-2 transition-colors bg-error-bg dark:bg-[#1a0c0c] text-error border border-error/50 shadow-sm';
-    if (hint) hint.innerHTML = '<span class="text-error font-bold">⚠ Real money is at risk.</span> Trades execute on the live Binance exchange.';
+    practice.className = 'py-3 px-3 rounded-md text-body font-semibold flex items-center justify-center gap-2 transition-colors text-ink-tertiary border border-transparent hover:text-ink-secondary';
+    live.className     = 'py-3 px-3 rounded-md text-body font-semibold flex items-center justify-center gap-2 transition-colors bg-error-bg dark:bg-[#1a0c0c] text-error border border-error/50 shadow-sm';
+    if (hint) hint.innerHTML = '<span class="text-error font-semibold">⚠ Real money is at risk.</span> Trades execute on the live Binance exchange.';
   }
 }
 $('mode-practice').addEventListener('click', () => { $('use-testnet').checked = true;  paintModePills(); });
@@ -400,7 +400,7 @@ function askForLiveConfirmation() {
       modal.classList.add('hidden');
       input.value = '';
       goBtn.disabled = true;
-      goBtn.className = 'px-4 py-2 bg-error/40 text-white/70 font-bold text-xs rounded-lg cursor-not-allowed flex items-center gap-2';
+      goBtn.className = 'px-4 py-2 bg-error/40 text-white/70 font-semibold text-label rounded-md cursor-not-allowed flex items-center gap-2';
       input.removeEventListener('input', onInput);
       goBtn.removeEventListener('click', onGo);
       cnclBtn.removeEventListener('click', onCancel);
@@ -412,8 +412,8 @@ function askForLiveConfirmation() {
       const ok = input.value === 'LIVE';
       goBtn.disabled = !ok;
       goBtn.className = (ok
-        ? 'px-4 py-2 bg-error hover:opacity-90 text-white font-bold text-xs rounded-lg'
-        : 'px-4 py-2 bg-error/40 text-white/70 font-bold text-xs rounded-lg cursor-not-allowed'
+        ? 'px-4 py-2 bg-error hover:opacity-90 text-white font-semibold text-label rounded-md'
+        : 'px-4 py-2 bg-error/40 text-white/70 font-semibold text-label rounded-md cursor-not-allowed'
       ) + ' flex items-center gap-2';
     }
     function onGo()      { if (!goBtn.disabled) close(true); }
@@ -563,7 +563,7 @@ function setRiskState(state) {
   };
   const [text, cls] = map[state] || map.check;
   el.textContent = text;
-  el.className = 'ml-auto inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ' + cls;
+  el.className = 'ml-auto inline-block px-3 py-1 rounded-full text-micro uppercase ' + cls;
 }
 
 $('risk-pct').addEventListener('input', (e) => {
@@ -589,7 +589,7 @@ async function loadRiskState() {
                 : r.drawdown_pct >= (r.stop_loss_pct || 0.50) * 0.5 ? 'text-warn'
                 : 'text-tertiary';
       $('risk-drawdown').textContent = pct;
-      $('risk-drawdown').className   = 'text-base font-bold font-mono ' + cls;
+      $('risk-drawdown').className   = 'text-body font-semibold tabular ' + cls;
     } else {
       $('risk-drawdown').textContent = '--';
     }
@@ -701,7 +701,7 @@ function _tzShort(name) {
 function paintSchedState() {
   const el = $('sched-state');
   if (!el) return;
-  const base = 'inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tabular-nums ';
+  const base = 'inline-block px-3 py-1 rounded-full text-micro uppercase tabular ';
   if (_sched_active && _admin_times.length) {
     el.textContent = `${_admin_times.length}× / day`;
     el.className = base + 'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary';
@@ -720,10 +720,10 @@ function renderAdminChips() {
   const c = $('admin-time-chips');
   if (!c) return;
   if (_admin_times.length === 0) {
-    c.innerHTML = '<p class="text-[11px] text-ink-tertiary italic">No times set — pick a preset or add custom times.</p>';
+    c.innerHTML = '<p class="text-label text-ink-tertiary italic">No times set — pick a preset or add custom times.</p>';
   } else {
     c.innerHTML = _admin_times.map(t => `
-      <span class="inline-flex items-center gap-1 px-2 py-1 bg-surface dark:bg-dk-bg rounded-md border border-border-default dark:border-dk-border text-xs font-mono text-ink-primary dark:text-on-surface">
+      <span class="inline-flex items-center gap-1 px-2 py-1 bg-surface dark:bg-dk-bg rounded-md border border-border-default dark:border-dk-border text-label tabular text-ink-primary dark:text-on-surface">
         ${t}
         <button type="button" data-remove="${t}" aria-label="Remove ${t}"
                 class="text-ink-tertiary hover:text-error inline-flex">
@@ -823,7 +823,7 @@ function renderUserTimes() {
   const list = $('user-times-list');
   if (!list) return;
   if (_admin_times.length === 0) {
-    list.innerHTML = '<p class="text-[11px] text-ink-tertiary italic">No system schedule yet — ask the admin to configure run times.</p>';
+    list.innerHTML = '<p class="text-label text-ink-tertiary italic">No system schedule yet — ask the admin to configure run times.</p>';
     return;
   }
   const tz = _tzShort(_sched_tz_name);
@@ -835,8 +835,8 @@ function renderUserTimes() {
       <label class="flex items-center gap-2 py-1 ${muted} ${_user_auto_on ? 'cursor-pointer' : ''}">
         <input type="checkbox" ${checked} ${disabled} data-slot="${t}"
                class="!w-4 !h-4 accent-primary"/>
-        <span class="font-mono text-xs text-ink-primary dark:text-on-surface tabular-nums">${t}</span>
-        <span class="text-[10px] text-ink-tertiary uppercase tracking-wide">${tz}</span>
+        <span class="text-label tabular text-ink-primary dark:text-on-surface">${t}</span>
+        <span class="text-micro uppercase text-ink-tertiary">${tz}</span>
       </label>`;
   }).join('');
   list.querySelectorAll('input[data-slot]').forEach(cb => {

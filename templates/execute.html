@@ -12,26 +12,26 @@
 <!-- Live-mode page banner — hidden by default; revealed when /api/system/mode
      reports "live". This makes "real money will move" unmissable at the page
      level, not just inside the confirm modal. -->
-<div id="page-live-banner" class="hidden mb-4 rounded-lg border-l-4 border-error bg-error-bg dark:bg-[#1a0c0c] px-4 py-2.5 flex items-center gap-3">
+<div id="page-live-banner" class="hidden mb-4 rounded-md border-l-4 border-error bg-error-bg dark:bg-[#1a0c0c] px-4 py-3 flex items-center gap-3">
   <span class="material-symbols-outlined text-error text-[20px]">paid</span>
   <div class="flex-1 min-w-0">
-    <p class="text-xs font-bold text-error">Live mode — real money</p>
-    <p class="text-[11px] text-ink-secondary">Any trade you confirm on this page routes a real Binance order against your funds.</p>
+    <p class="text-label font-semibold text-error">Live mode — real money</p>
+    <p class="text-label text-ink-secondary">Any trade you confirm on this page routes a real Binance order against your funds.</p>
   </div>
-  <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-error text-white">LIVE</span>
+  <span class="px-2 py-1 rounded-md text-micro uppercase bg-error text-white">LIVE</span>
 </div>
 
 <header class="mb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
   <div>
-    <p class="text-[10px] font-semibold text-ink-secondary uppercase tracking-widest mb-1">Make a trade</p>
-    <h1 class="text-2xl font-bold text-ink-primary dark:text-on-surface tracking-tight">New Trade</h1>
+    <p class="text-micro uppercase text-ink-secondary tracking-wider mb-1">Make a trade</p>
+    <h1 class="text-display text-ink-primary dark:text-on-surface">New Trade</h1>
     <div class="flex items-center gap-2 mt-2">
       <span class="w-2 h-2 rounded-full bg-tertiary" id="hdr-dot"></span>
-      <span class="text-xs font-semibold text-ink-secondary" id="hdr-phase">Ready to start</span>
+      <span class="text-label font-semibold text-ink-secondary" id="hdr-phase">Ready to start</span>
     </div>
   </div>
   <button id="btn-analyze"
-          class="px-5 py-2.5 bg-primary hover:bg-primary-hover text-on-primary font-bold text-sm rounded-lg shadow-sm flex items-center gap-2 whitespace-nowrap">
+          class="px-4 py-3 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-body rounded-md shadow-sm flex items-center gap-2 whitespace-nowrap">
     <span class="material-symbols-outlined text-[18px]">play_arrow</span>
     Run Analysis Now
   </button>
@@ -42,14 +42,14 @@
 <!-- ─── STEP 1: ANALYSIS ─────────────────────────────────────────── -->
 <section id="step-analysis" class="mb-6">
   <div class="flex items-center gap-2 mb-4">
-    <div id="step1-num" class="w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center text-xs font-bold">1</div>
-    <h2 class="text-base font-bold text-ink-primary dark:text-on-surface">Step 1 — What each Agent sees</h2>
-    <span class="text-xs text-ink-secondary ml-auto" id="step1-status">All four Agents check the market at the same time</span>
+    <div id="step1-num" class="w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center text-label font-semibold">1</div>
+    <h2 class="text-heading text-ink-primary dark:text-on-surface">Step 1 — What each Agent sees</h2>
+    <span class="text-label text-ink-secondary ml-auto" id="step1-status">All four Agents check the market at the same time</span>
     <!-- Admin-only Inspector trigger. Lives next to the section title (not the
          primary CTA) so it doesn't compete with "Run Analysis" — Proximity
          principle: it operates on the agents, sits with the agents. -->
     <button id="btn-inspector"
-            class="admin-only ml-2 px-2.5 py-1 text-[11px] font-semibold rounded-md border border-border-default dark:border-dk-border text-ink-secondary hover:text-ink-primary hover:border-ink-secondary dark:hover:text-on-surface flex items-center gap-1 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            class="admin-only ml-2 px-3 py-1 text-label font-semibold rounded-md border border-border-default dark:border-dk-border text-ink-secondary hover:text-ink-primary hover:border-ink-secondary dark:hover:text-on-surface flex items-center gap-1 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             disabled
             title="Run analysis first to populate inspector data">
       <span class="material-symbols-outlined text-[14px]">manage_search</span>
@@ -60,11 +60,24 @@
   <div class="grid grid-cols-1 md:grid-cols-2 gap-3" id="agents-grid"></div>
 </section>
 
-<!-- ─── STEP 2: TRADING DECISION ────────────────────────────────── -->
-<section id="step-decision" class="mb-6 opacity-40 transition-opacity duration-500">
-  <div class="flex items-center gap-2 mb-4">
-    <div id="step2-num" class="w-6 h-6 rounded-full bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-tertiary flex items-center justify-center text-xs font-bold">2</div>
-    <h2 class="text-base font-bold text-ink-primary dark:text-on-surface">Step 2 — Our Suggestion</h2>
+<!-- ─── STEP 2: TRADING DECISION ──────────────────────────────────
+     Hidden by default — the section only appears once the user has at
+     least one analysis on record. /api/last_analysis is queried on load:
+     if a snapshot exists, we rehydrate the votes/suggestion and reveal
+     the section; if not, Step 2 stays out of the way until the user runs
+     analysis. -->
+<section id="step-decision" class="mb-6 hidden transition-opacity duration-500">
+  <div class="flex items-center justify-between mb-4">
+    <div class="flex items-center gap-2">
+      <div id="step2-num" class="w-6 h-6 rounded-full bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-tertiary flex items-center justify-center text-label font-semibold">2</div>
+      <h2 class="text-heading text-ink-primary dark:text-on-surface">Step 2 — Our Suggestion</h2>
+    </div>
+    <!-- Last-run timestamp. Populated from /api/last_analysis on load and
+         refreshed on every analysis_complete. Hidden until we have a value. -->
+    <div id="last-analysis-stamp" class="hidden flex items-center gap-1.5 text-label text-ink-secondary">
+      <span class="material-symbols-outlined text-[14px]">schedule</span>
+      <span>Last analysis: <span id="last-analysis-rel" class="font-semibold text-ink-primary dark:text-on-surface">--</span> · <span id="last-analysis-abs" class="tabular">--</span></span>
+    </div>
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -87,27 +100,31 @@
          suggestion + execute controls on the right. -->
     <div class="lg:col-span-7 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 flex flex-col">
       <div class="flex items-center justify-between mb-3">
-        <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">How each AI voted<span class="help-icon" data-tip="Each Agent's signal = direction (Bullish or Bearish) × confidence × weight.">?</span></h3>
-        <span id="meta-badge" class="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded bg-surface dark:bg-dk-bg text-ink-secondary">waiting</span>
+        <h3 class="text-body font-semibold text-ink-primary dark:text-on-surface">How each AI voted<span class="help-icon" data-tip="Each Agent's signal = direction (Bullish or Bearish) × confidence × weight.">?</span></h3>
+        <span id="meta-badge" class="text-micro uppercase px-2 py-1 rounded-md bg-surface dark:bg-dk-bg text-ink-secondary">waiting</span>
       </div>
       <div class="space-y-2 flex-1" id="impact-container"></div>
     </div>
 
-    <!-- RIGHT column — Suggestion + Place the trade stacked. -->
-    <div class="lg:col-span-5 grid grid-cols-1 gap-4">
+    <!-- RIGHT column — Unified card: Suggestion (top) + internal divider +
+         Place the trade (bottom). One outer card so it visually balances
+         against the LEFT votes card (no card-vs-card whitespace). The trade
+         section uses flex-1 + mt-auto on the confirm button so the action
+         sits at the bottom edge of the card regardless of section height. -->
+    <div class="lg:col-span-5 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl flex flex-col">
 
-    <!-- Card 1 — Decision. Empty state shows a single calm placeholder; filled
+    <!-- Suggestion section. Empty state shows a single calm placeholder; filled
          state shows action → confidence → bar → plain English → max loss in
          a clear top-to-bottom hierarchy. JS toggles which block is visible. -->
-    <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-6 flex flex-col" id="score-card">
+    <div class="p-6 flex flex-col" id="score-card">
 
       <!-- Empty state — replaces the wall of "--" placeholders -->
       <div id="decision-empty" class="flex-1 flex flex-col items-center justify-center text-center py-8">
         <div class="w-14 h-14 rounded-full bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border flex items-center justify-center mb-3">
           <span class="material-symbols-outlined text-ink-tertiary text-[28px]">target</span>
         </div>
-        <p class="text-sm font-bold text-ink-primary dark:text-on-surface">Awaiting analysis</p>
-        <p class="text-[11px] text-ink-secondary mt-1 max-w-[220px]">Run the analysis to see our trading suggestion here.</p>
+        <p class="text-body font-semibold text-ink-primary dark:text-on-surface">Awaiting analysis</p>
+        <p class="text-label text-ink-secondary mt-1 max-w-[220px]">Run the analysis to see our trading suggestion here.</p>
       </div>
 
       <!-- Filled state — revealed by analysis_complete -->
@@ -115,9 +132,9 @@
 
         <!-- Hero block: action + plain-English subhead -->
         <div class="text-center">
-          <p class="text-[10px] text-ink-secondary uppercase tracking-widest mb-1">Suggestion</p>
-          <p id="mgr-action" class="text-6xl font-bold text-ink-tertiary leading-none mb-2">--</p>
-          <p class="text-sm font-semibold text-ink-secondary mb-4">
+          <p class="text-micro uppercase text-ink-secondary tracking-wider mb-1">Suggestion</p>
+          <p id="mgr-action" class="text-display text-ink-tertiary leading-none mb-2">--</p>
+          <p class="text-body font-semibold text-ink-secondary mb-4">
             <span id="mgr-confidence" class="text-ink-primary dark:text-on-surface">--</span>
             <span class="mx-1">confident ·</span>
             <span id="mgr-direction" class="lowercase">--</span>
@@ -133,7 +150,7 @@
                  class="absolute top-1/2 w-3 h-3 rounded-full bg-ink-primary dark:bg-on-surface border-2 border-white dark:border-dk-card shadow transition-all duration-700"
                  style="left: 50%; transform: translate(-50%, -50%);"></div>
           </div>
-          <div class="flex justify-between text-[9px] text-ink-tertiary mt-1.5 font-mono">
+          <div class="flex justify-between text-micro text-ink-tertiary mt-2 tabular">
             <span class="text-error font-semibold">← Bearish</span>
             <span>Neutral</span>
             <span class="text-tertiary font-semibold">Bullish →</span>
@@ -141,12 +158,12 @@
         </div>
 
         <!-- Max possible loss (user-only) — kept from Phase 1 -->
-        <div id="mgr-maxloss" class="user-only w-full mb-3 hidden flex items-center justify-between bg-error-bg/40 dark:bg-[#1a0c0c]/60 border border-error/20 rounded-lg px-3 py-2">
+        <div id="mgr-maxloss" class="user-only w-full mb-3 hidden flex items-center justify-between bg-error-bg/40 dark:bg-[#1a0c0c]/60 border border-error/20 rounded-md px-3 py-2">
           <div class="flex items-center gap-2">
             <span class="material-symbols-outlined text-error text-[16px]">shield</span>
-            <span class="text-[11px] text-ink-secondary">Worst case under your safety rules</span>
+            <span class="text-label text-ink-secondary">Worst case under your safety rules</span>
           </div>
-          <span id="mgr-maxloss-val" class="text-sm font-bold text-error font-mono">--</span>
+          <span id="mgr-maxloss-val" class="text-body font-semibold text-error tabular">--</span>
         </div>
 
         <!-- Admin diagnostic state — kept as hidden placeholders so existing
@@ -162,26 +179,31 @@
       </div>
     </div>
 
+    <!-- Subtle internal divider between Suggestion and Place-the-trade -->
+    <div class="border-t border-border-default/60 dark:border-dk-border/60"></div>
+
     <!-- Execute Controls — every user trades on their own connected Binance
          wallet. Backend gate is `CurrentUser` so anyone signed in + with keys
          saved in Settings can confirm. Sits directly under the Suggestion so
-         the decision → action flow reads top-to-bottom without distraction. -->
-    <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5">
-      <div id="exec-pre">
+         the decision → action flow reads top-to-bottom without distraction.
+         flex-1 makes this section fill the remaining card height; the confirm
+         button uses mt-auto to anchor at the bottom edge. -->
+    <div class="p-5 flex-1 flex flex-col">
+      <div id="exec-pre" class="flex-1 flex flex-col">
         <div class="flex items-center justify-between mb-3">
-          <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">Place the trade</h3>
+          <h3 class="text-body font-semibold text-ink-primary dark:text-on-surface">Place the trade</h3>
           <!-- Mirror of the suggested action — admin-only because Card 1
                already shows it prominently to the user. -->
-          <span id="sys-recommend" class="admin-only inline-block px-2 py-0.5 rounded-full text-[9px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary">--</span>
+          <span id="sys-recommend" class="admin-only inline-block px-2 py-1 rounded-full text-micro uppercase bg-surface dark:bg-dk-bg text-ink-secondary">--</span>
         </div>
 
-        <div class="flex gap-1 mb-3 bg-surface dark:bg-dk-bg rounded-lg p-1 border border-border-default dark:border-dk-border">
-          <button id="mode-auto"   class="flex-1 py-1.5 text-xs font-semibold rounded-md bg-white dark:bg-dk-card text-ink-primary dark:text-on-surface shadow-sm">Use suggestion</button>
-          <button id="mode-manual" class="flex-1 py-1.5 text-xs font-semibold rounded-md text-ink-secondary">Manual trade</button>
+        <div class="flex gap-1 mb-3 bg-surface dark:bg-dk-bg rounded-md p-1 border border-border-default dark:border-dk-border">
+          <button id="mode-auto"   class="flex-1 py-2 text-label font-semibold rounded-md bg-white dark:bg-dk-card text-ink-primary dark:text-on-surface shadow-sm">Use suggestion</button>
+          <button id="mode-manual" class="flex-1 py-2 text-label font-semibold rounded-md text-ink-secondary">Manual trade</button>
         </div>
 
         <div id="auto-controls">
-          <p class="text-xs text-ink-secondary leading-relaxed">
+          <p class="text-label text-ink-secondary leading-relaxed">
             Go with our suggestion. The system picks how much to trade and follows your safety rules.
           </p>
         </div>
@@ -190,38 +212,38 @@
           <!-- User-only soft caution: makes it clear they're stepping outside
                the AI's suggestion. Admins skip this — they know what override
                means. -->
-          <div class="user-only mb-3 flex items-start gap-2 rounded-lg bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border px-3 py-2">
-            <span class="material-symbols-outlined text-ink-secondary text-[16px] mt-0.5">info</span>
-            <p class="text-[11px] text-ink-secondary leading-relaxed">
+          <div class="user-only mb-3 flex items-start gap-2 rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border px-3 py-2">
+            <span class="material-symbols-outlined text-ink-secondary text-[16px] mt-1">info</span>
+            <p class="text-label text-ink-secondary leading-relaxed">
               You're choosing against the AI's suggestion. That's allowed — just be sure: any loss here is on your own call, not the system's.
             </p>
           </div>
           <div class="flex gap-2 mb-3">
-            <button id="man-buy"  class="flex-1 py-2 rounded-lg text-xs font-bold border border-border-default dark:border-dk-border text-ink-secondary hover:border-tertiary">BUY</button>
-            <button id="man-sell" class="flex-1 py-2 rounded-lg text-xs font-bold border border-border-default dark:border-dk-border text-ink-secondary hover:border-error">SELL</button>
+            <button id="man-buy"  class="flex-1 py-2 rounded-md text-label font-semibold border border-border-default dark:border-dk-border text-ink-secondary hover:border-tertiary">BUY</button>
+            <button id="man-sell" class="flex-1 py-2 rounded-md text-label font-semibold border border-border-default dark:border-dk-border text-ink-secondary hover:border-error">SELL</button>
           </div>
           <div>
-            <div class="flex justify-between items-baseline text-[11px] mb-1">
+            <div class="flex justify-between items-baseline text-label mb-1">
               <span class="text-ink-secondary">How much to trade</span>
               <span>
-                <span class="font-bold text-ink-primary dark:text-on-surface" id="pct-display">10%</span>
-                <span class="text-ink-tertiary font-mono ml-1" id="pct-dollar">≈ --</span>
+                <span class="font-semibold text-ink-primary dark:text-on-surface" id="pct-display">10%</span>
+                <span class="text-ink-tertiary tabular ml-1" id="pct-dollar">≈ --</span>
               </span>
             </div>
             <input id="pct-slider" type="range" min="1" max="100" value="10" class="w-full accent-primary"/>
             <!-- Quick-pick chips so users don't need to drag for round numbers -->
             <div class="flex gap-1 mt-2">
-              <button type="button" data-pct="25" class="pct-chip flex-1 py-1 text-[10px] font-semibold rounded border border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">25%</button>
-              <button type="button" data-pct="50" class="pct-chip flex-1 py-1 text-[10px] font-semibold rounded border border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">50%</button>
-              <button type="button" data-pct="75" class="pct-chip flex-1 py-1 text-[10px] font-semibold rounded border border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">75%</button>
-              <button type="button" data-pct="100" class="pct-chip flex-1 py-1 text-[10px] font-semibold rounded border border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">Max</button>
+              <button type="button" data-pct="25" class="pct-chip flex-1 py-1 text-micro uppercase rounded-mdborder border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">25%</button>
+              <button type="button" data-pct="50" class="pct-chip flex-1 py-1 text-micro uppercase rounded-mdborder border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">50%</button>
+              <button type="button" data-pct="75" class="pct-chip flex-1 py-1 text-micro uppercase rounded-mdborder border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">75%</button>
+              <button type="button" data-pct="100" class="pct-chip flex-1 py-1 text-micro uppercase rounded-mdborder border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">Max</button>
             </div>
           </div>
-          <p class="text-[11px] text-ink-secondary mt-2" id="manual-desc">Pick Buy or Sell and choose how much of your money to use.</p>
+          <p class="text-label text-ink-secondary mt-2" id="manual-desc">Pick Buy or Sell and choose how much of your money to use.</p>
         </div>
 
         <button id="btn-confirm" disabled
-                class="w-full mt-4 py-2.5 bg-primary/30 text-on-primary/50 font-bold text-sm rounded-lg cursor-not-allowed flex items-center justify-center gap-2">
+                class="w-full mt-auto py-3 bg-primary/30 text-on-primary/50 font-semibold text-body rounded-md cursor-not-allowed flex items-center justify-center gap-2">
           <span class="material-symbols-outlined text-[18px]">check_circle</span> Confirm &amp; place trade
         </button>
       </div>
@@ -236,66 +258,66 @@
            CTAs). -->
       <div id="exec-result" style="display:none" class="-m-5">
         <!-- Hero: status + icon + one-line summary. Color via classes set in JS. -->
-        <div id="result-header" class="px-5 pt-5 pb-4 text-center border-b border-border-default dark:border-dk-border rounded-t-xl">
+        <div id="result-header" class="px-4 pt-5 pb-4 text-center border-b border-border-default dark:border-dk-border rounded-t-xl">
           <div class="flex items-center justify-center mb-2">
             <span id="result-icon" class="material-symbols-outlined text-[36px]">check_circle</span>
           </div>
-          <p id="result-action" class="text-xl font-bold mb-1">--</p>
-          <span id="result-status-tag" class="text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full">--</span>
-          <p id="result-summary" class="text-[12px] text-ink-secondary mt-2 max-w-[260px] mx-auto leading-relaxed"></p>
+          <p id="result-action" class="text-heading mb-1">--</p>
+          <span id="result-status-tag" class="text-micro uppercase tracking-wider px-2 py-1 rounded-full">--</span>
+          <p id="result-summary" class="text-label text-ink-secondary mt-2 max-w-[260px] mx-auto leading-relaxed"></p>
         </div>
 
         <!-- Body: rendered conditionally by state. We keep the legacy
              #result-details container at the bottom (retained for back-compat
              with any external code that targets it) but stop writing into
              it from the new flow. -->
-        <div class="p-5 space-y-3 text-xs">
+        <div class="p-5 space-y-3 text-label">
 
           <!-- Order block — only on executed -->
           <div id="result-order" class="hidden">
             <div class="flex items-center justify-between">
               <span class="text-ink-secondary">Order ID</span>
-              <span class="font-mono text-ink-primary dark:text-on-surface" id="result-order-id">--</span>
+              <span class="tabular text-ink-primary dark:text-on-surface" id="result-order-id">--</span>
             </div>
             <div class="flex items-center justify-between mt-1">
               <span class="text-ink-secondary">Amount</span>
-              <span class="font-mono text-ink-primary dark:text-on-surface" id="result-amount">--</span>
+              <span class="tabular text-ink-primary dark:text-on-surface" id="result-amount">--</span>
             </div>
           </div>
 
           <!-- Position delta — "Now you have…" with arrows showing change.
                Hidden on skipped (no balance change). -->
-          <div id="result-position" class="hidden bg-surface dark:bg-dk-bg rounded-lg p-3 border border-border-default dark:border-dk-border">
-            <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-2">Now you have</p>
-            <div class="flex items-baseline justify-between text-[11px] mb-1">
+          <div id="result-position" class="hidden bg-surface dark:bg-dk-bg rounded-md p-3 border border-border-default dark:border-dk-border">
+            <p class="text-micro uppercase text-ink-secondary mb-2">Now you have</p>
+            <div class="flex items-baseline justify-between text-label mb-1">
               <span class="text-ink-secondary">Cash (USDT)</span>
-              <span class="font-mono">
+              <span class="tabular">
                 <span class="text-ink-tertiary" id="result-usdt-before">--</span>
                 <span class="text-ink-tertiary mx-1">→</span>
                 <span class="text-ink-primary dark:text-on-surface font-semibold" id="result-usdt-after">--</span>
-                <span class="ml-1 text-[10px]" id="result-usdt-delta"></span>
+                <span class="ml-1 text-micro" id="result-usdt-delta"></span>
               </span>
             </div>
-            <div class="flex items-baseline justify-between text-[11px]">
+            <div class="flex items-baseline justify-between text-label">
               <span class="text-ink-secondary">BTC</span>
-              <span class="font-mono">
+              <span class="tabular">
                 <span class="text-ink-tertiary" id="result-btc-before">--</span>
                 <span class="text-ink-tertiary mx-1">→</span>
                 <span class="text-ink-primary dark:text-on-surface font-semibold" id="result-btc-after">--</span>
-                <span class="ml-1 text-[10px]" id="result-btc-delta"></span>
+                <span class="ml-1 text-micro" id="result-btc-delta"></span>
               </span>
             </div>
           </div>
 
           <!-- Stop-loss reassurance — only when a BUY was protected -->
-          <div id="result-stoploss" class="hidden bg-tertiary-soft/40 dark:bg-[#0a1a10]/60 border border-tertiary/30 rounded-lg p-3">
+          <div id="result-stoploss" class="hidden bg-tertiary-soft/40 dark:bg-[#0a1a10]/60 border border-tertiary/30 rounded-md p-3">
             <div class="flex items-start gap-2">
-              <span class="material-symbols-outlined text-tertiary text-[16px] mt-0.5">shield</span>
+              <span class="material-symbols-outlined text-tertiary text-[16px] mt-1">shield</span>
               <div class="flex-1 min-w-0">
-                <p class="text-[11px] font-semibold text-tertiary mb-0.5">Auto-protection active</p>
-                <p class="text-[11px] text-ink-secondary leading-relaxed">
+                <p class="text-label font-semibold text-tertiary mb-1">Auto-protection active</p>
+                <p class="text-label text-ink-secondary leading-relaxed">
                   We'll auto-sell if BTC drops to
-                  <span class="font-mono font-semibold text-ink-primary dark:text-on-surface" id="result-sl-price">--</span>
+                  <span class="tabular font-semibold text-ink-primary dark:text-on-surface" id="result-sl-price">--</span>
                   <span class="text-ink-tertiary" id="result-sl-pct"></span>.
                 </p>
               </div>
@@ -303,24 +325,24 @@
           </div>
 
           <!-- Skipped reason — only on skipped -->
-          <div id="result-reason" class="hidden bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-lg p-3">
-            <p class="text-[10px] text-ink-secondary font-semibold uppercase tracking-wide mb-1">Why we held off</p>
-            <p class="text-[11px] text-ink-secondary leading-relaxed" id="result-reason-text">--</p>
+          <div id="result-reason" class="hidden bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-md p-3">
+            <p class="text-micro uppercase text-ink-secondary mb-1">Why we held off</p>
+            <p class="text-label text-ink-secondary leading-relaxed" id="result-reason-text">--</p>
           </div>
 
           <!-- Error detail — only on error -->
-          <div id="result-error" class="hidden bg-error-bg/40 dark:bg-[#1a0c0c]/60 border border-error/30 rounded-lg p-3">
-            <p class="text-[10px] text-error font-semibold uppercase tracking-wide mb-1">What happened</p>
-            <p class="text-[11px] text-ink-secondary leading-relaxed" id="result-error-text">--</p>
-            <p class="text-[10px] text-ink-tertiary mt-2">Your money is unchanged.</p>
+          <div id="result-error" class="hidden bg-error-bg/40 dark:bg-[#1a0c0c]/60 border border-error/30 rounded-md p-3">
+            <p class="text-micro uppercase text-error mb-1">What happened</p>
+            <p class="text-label text-ink-secondary leading-relaxed" id="result-error-text">--</p>
+            <p class="text-micro text-ink-tertiary mt-2">Your money is unchanged.</p>
           </div>
 
           <!-- CTAs — adapt label/destination by state. Always visible. -->
           <div class="grid grid-cols-2 gap-2 pt-2">
-            <a id="result-cta-dashboard" href="/" class="py-2 text-center bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-[11px] rounded-lg hover:border-ink-secondary">
+            <a id="result-cta-dashboard" href="/" class="py-2 text-center bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-semibold text-label rounded-md hover:border-ink-secondary">
               Track on Dashboard
             </a>
-            <button id="result-cta-new" class="py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-[11px] rounded-lg flex items-center justify-center gap-1">
+            <button id="result-cta-new" class="py-2 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-label rounded-md flex items-center justify-center gap-1">
               <span class="material-symbols-outlined text-[14px]">refresh</span>
               New analysis
             </button>
@@ -345,61 +367,61 @@
   <div id="confirm-card"
        class="bg-white dark:bg-dk-card rounded-xl border-2 border-warn/40 max-w-md w-full shadow-2xl">
     <!-- Top accent strip + headline; class swapped at runtime by setConfirmMode() -->
-    <div id="confirm-strip" class="h-1.5 bg-warn rounded-t-[10px]"></div>
-    <div class="px-5 py-4 border-b border-border-default dark:border-dk-border flex items-start gap-3">
+    <div id="confirm-strip" class="h-2 bg-warn rounded-t-[10px]"></div>
+    <div class="px-4 py-4 border-b border-border-default dark:border-dk-border flex items-start gap-3">
       <span id="confirm-icon" class="material-symbols-outlined text-warn text-[28px]">warning</span>
       <div>
-        <h2 id="confirm-title" class="text-base font-bold text-ink-primary dark:text-on-surface">Are you sure?</h2>
-        <p id="confirm-subtitle" class="text-xs text-ink-secondary mt-0.5">Check the details below. Once you confirm, the trade goes through and cannot be undone.</p>
+        <h2 id="confirm-title" class="text-heading text-ink-primary dark:text-on-surface">Are you sure?</h2>
+        <p id="confirm-subtitle" class="text-label text-ink-secondary mt-1">Check the details below. Once you confirm, the trade goes through and cannot be undone.</p>
       </div>
     </div>
-    <div class="p-5 space-y-3 text-sm">
+    <div class="p-5 space-y-3 text-body">
       <div class="flex items-center justify-between">
         <span class="text-ink-secondary">Trading mode</span>
-        <span id="confirm-mode" class="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-warn-bg text-warn border border-warn/30">PRACTICE</span>
+        <span id="confirm-mode" class="px-2 py-1 rounded-md text-micro uppercase bg-warn-bg text-warn border border-warn/30">PRACTICE</span>
       </div>
       <div class="flex items-center justify-between">
         <span class="text-ink-secondary">What we'll do</span>
-        <span id="confirm-action" class="text-base font-bold">--</span>
+        <span id="confirm-action" class="text-heading">--</span>
       </div>
       <div class="flex items-center justify-between">
         <span class="text-ink-secondary">How much</span>
-        <span id="confirm-size" class="font-mono font-bold">--</span>
+        <span id="confirm-size" class="tabular font-semibold">--</span>
       </div>
       <!-- Live $ estimate + risk hint, computed from the wallet snapshot.
            Shown to ALL users (not admin-only) — this is the safety-critical
            "what does this trade actually cost / what could I lose" answer. -->
       <div class="flex items-center justify-between">
         <span class="text-ink-secondary">Estimated amount</span>
-        <span id="confirm-amount-usd" class="font-mono font-bold text-ink-primary dark:text-on-surface">--</span>
+        <span id="confirm-amount-usd" class="tabular font-semibold text-ink-primary dark:text-on-surface">--</span>
       </div>
       <div class="flex items-center justify-between">
         <span class="text-ink-secondary">Max possible loss<span class="help-icon" data-tip="Estimated worst-case loss based on your Portfolio Stop-Loss drawdown limit (Settings → Safety Rules). If Portfolio Stop-Loss is off, we show 100% as the cap.">?</span></span>
-        <span id="confirm-max-loss" class="font-mono font-bold text-error">--</span>
+        <span id="confirm-max-loss" class="tabular font-semibold text-error">--</span>
       </div>
       <div class="admin-only flex items-center justify-between">
         <span class="text-ink-secondary">Score</span>
-        <span id="confirm-score" class="font-mono font-bold">--</span>
+        <span id="confirm-score" class="tabular font-semibold">--</span>
       </div>
       <div class="pt-2 border-t border-border-default dark:border-dk-border">
-        <p class="text-[10px] text-ink-secondary uppercase tracking-wide mb-1">Why</p>
-        <p id="confirm-reason" class="text-xs leading-relaxed">--</p>
+        <p class="text-micro uppercase text-ink-secondary mb-1">Why</p>
+        <p id="confirm-reason" class="text-label leading-relaxed">--</p>
       </div>
       <!-- Live-mode warning + typed-confirmation. Hidden in Practice mode. -->
-      <div id="confirm-live-block" class="hidden mt-2 p-3 rounded-lg bg-error-bg dark:bg-[#1a0c0c] border border-error/40">
-        <p class="text-xs font-bold text-error mb-1">⚠ Real money will move</p>
-        <p class="text-[11px] text-ink-secondary mb-2">This is a real Binance order. Type <strong>LIVE</strong> below to enable the confirm button.</p>
+      <div id="confirm-live-block" class="hidden mt-2 p-3 rounded-md bg-error-bg dark:bg-[#1a0c0c] border border-error/40">
+        <p class="text-label font-semibold text-error mb-1">⚠ Real money will move</p>
+        <p class="text-label text-ink-secondary mb-2">This is a real Binance order. Type <strong>LIVE</strong> below to enable the confirm button.</p>
         <input id="confirm-live-input" type="text" placeholder="Type LIVE" autocomplete="off"
-               class="w-full font-mono text-sm tracking-widest"/>
+               class="w-full text-body tabular tracking-widest"/>
       </div>
     </div>
-    <div class="px-5 py-4 border-t border-border-default dark:border-dk-border flex gap-2 justify-end">
+    <div class="px-4 py-4 border-t border-border-default dark:border-dk-border flex gap-2 justify-end">
       <button id="confirm-cancel"
-              class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-bold text-xs rounded-lg">
+              class="px-4 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-semibold text-label rounded-md">
         Cancel
       </button>
       <button id="confirm-go"
-              class="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg flex items-center gap-2">
+              class="px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-label rounded-md flex items-center gap-2">
         <span class="material-symbols-outlined text-[16px]">check</span><span id="confirm-go-label">Place trade</span>
       </button>
     </div>
@@ -419,31 +441,31 @@
   <!-- Resize handle — drag to grow/shrink. Height persists via localStorage. -->
   <div id="inspector-resize"
        class="absolute -top-1 left-0 right-0 h-2 cursor-ns-resize hover:bg-primary/20 transition-colors group">
-    <div class="h-1 w-12 mx-auto mt-0.5 bg-border-default dark:bg-dk-border rounded-full group-hover:bg-primary"></div>
+    <div class="h-1 w-12 mx-auto mt-1 bg-border-default dark:bg-dk-border rounded-full group-hover:bg-primary"></div>
   </div>
 
   <!-- Header: title + close -->
-  <div class="flex items-center justify-between px-5 py-3 border-b border-border-default dark:border-dk-border flex-shrink-0">
+  <div class="flex items-center justify-between px-4 py-3 border-b border-border-default dark:border-dk-border flex-shrink-0">
     <div class="flex items-center gap-2">
       <span class="material-symbols-outlined text-ink-secondary text-[18px]">manage_search</span>
-      <h3 class="text-sm font-bold text-ink-primary dark:text-on-surface">Agent Inspector</h3>
-      <span class="text-[10px] font-bold uppercase tracking-widest text-admin bg-admin/10 px-1.5 py-0.5 rounded">Admin</span>
+      <h3 class="text-body font-semibold text-ink-primary dark:text-on-surface">Agent Inspector</h3>
+      <span class="text-micro uppercase tracking-wider text-admin bg-admin/10 px-2 py-1 rounded">Admin</span>
     </div>
     <button id="inspector-close"
-            class="p-1 -m-1 rounded text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface"
+            class="p-1 -m-1 rounded-md text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface"
             title="Close (Esc)">
       <span class="material-symbols-outlined text-[20px]">close</span>
     </button>
   </div>
 
   <!-- Tabs — one per agent. Status dot mirrors the agent card status (idle/run/done/err). -->
-  <div class="flex items-center gap-1 px-5 py-2 border-b border-border-default dark:border-dk-border flex-shrink-0 overflow-x-auto" id="inspector-tabs">
+  <div class="flex items-center gap-1 px-4 py-2 border-b border-border-default dark:border-dk-border flex-shrink-0 overflow-x-auto" id="inspector-tabs">
     <!-- Built dynamically from AGENTS so we don't drift from the source list -->
   </div>
 
   <!-- Meta strip — compact operational summary for the active tab -->
-  <div class="flex items-center justify-between gap-3 px-5 py-2 border-b border-border-default dark:border-dk-border flex-shrink-0 bg-surface/40 dark:bg-dk-bg/40 text-[11px]">
-    <div class="flex items-center gap-3 text-ink-secondary font-mono min-w-0 truncate">
+  <div class="flex items-center justify-between gap-3 px-4 py-2 border-b border-border-default dark:border-dk-border flex-shrink-0 bg-surface/40 dark:bg-dk-bg/40 text-label">
+    <div class="flex items-center gap-3 text-ink-secondary tabular min-w-0 truncate">
       <span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">database</span><span id="insp-meta-source" class="truncate">--</span></span>
       <span class="text-ink-tertiary">·</span>
       <span id="insp-meta-model" class="truncate">--</span>
@@ -453,61 +475,61 @@
       <span id="insp-meta-tokens">--</span>
     </div>
     <button id="insp-copy-all"
-            class="flex-shrink-0 px-2 py-0.5 text-[10px] font-semibold rounded border border-border-default dark:border-dk-border text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface flex items-center gap-1"
+            class="flex-shrink-0 px-2 py-1 text-micro uppercase rounded-mdborder border-border-default dark:border-dk-border text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface flex items-center gap-1"
             title="Copy the active tab's full payload as JSON">
-      <span class="material-symbols-outlined text-[12px]">content_copy</span>
+      <span class="material-symbols-outlined text-xs">content_copy</span>
       Copy all
     </button>
   </div>
 
   <!-- Sections: Input / Prompt / Output. Single scrollable region. -->
-  <div class="flex-1 overflow-y-auto px-5 py-3 space-y-4">
+  <div class="flex-1 overflow-y-auto px-4 py-3 space-y-4">
     <!-- Input -->
     <div>
-      <div class="flex items-center justify-between mb-1.5">
-        <p class="text-[10px] font-bold text-ink-tertiary uppercase tracking-wider flex items-center gap-1.5">
+      <div class="flex items-center justify-between mb-2">
+        <p class="text-micro uppercase text-ink-tertiary tracking-wider flex items-center gap-2">
           <span class="material-symbols-outlined text-[14px]">south</span>
           Input — data sent to LLM
-          <span class="font-mono normal-case text-ink-tertiary" id="insp-input-size">--</span>
+          <span class="tabular normal-case text-ink-tertiary" id="insp-input-size">--</span>
         </p>
-        <button data-copy="input" class="insp-copy-btn px-1.5 py-0.5 text-[10px] font-semibold rounded text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface flex items-center gap-1" title="Copy input">
-          <span class="material-symbols-outlined text-[12px]">content_copy</span>Copy
+        <button data-copy="input" class="insp-copy-btn px-2 py-1 text-micro uppercase rounded-md text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface flex items-center gap-1" title="Copy input">
+          <span class="material-symbols-outlined text-xs">content_copy</span>Copy
         </button>
       </div>
-      <pre id="insp-input" class="text-[10px] font-mono leading-relaxed bg-surface dark:bg-dk-bg p-2.5 rounded border border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface"><span class="text-ink-tertiary italic">Awaiting analysis...</span></pre>
+      <pre id="insp-input" class="text-micro tabular leading-relaxed bg-surface dark:bg-dk-bg p-3 rounded-mdborder border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface"><span class="text-ink-tertiary italic">Awaiting analysis...</span></pre>
     </div>
 
     <!-- Prompt — collapsed to first 500 chars by default with "Show full" -->
     <div>
-      <div class="flex items-center justify-between mb-1.5">
-        <p class="text-[10px] font-bold text-ink-tertiary uppercase tracking-wider flex items-center gap-1.5">
+      <div class="flex items-center justify-between mb-2">
+        <p class="text-micro uppercase text-ink-tertiary tracking-wider flex items-center gap-2">
           <span class="material-symbols-outlined text-[14px]">format_align_left</span>
           Prompt — full instruction sent to Claude
-          <span class="font-mono normal-case text-ink-tertiary" id="insp-prompt-size">--</span>
+          <span class="tabular normal-case text-ink-tertiary" id="insp-prompt-size">--</span>
         </p>
         <div class="flex items-center gap-1">
-          <button id="insp-prompt-toggle" class="px-1.5 py-0.5 text-[10px] font-semibold rounded text-primary hover:underline hidden">Show full</button>
-          <button data-copy="prompt" class="insp-copy-btn px-1.5 py-0.5 text-[10px] font-semibold rounded text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface flex items-center gap-1" title="Copy prompt">
-            <span class="material-symbols-outlined text-[12px]">content_copy</span>Copy
+          <button id="insp-prompt-toggle" class="px-2 py-1 text-micro uppercase rounded-md text-primary hover:underline hidden">Show full</button>
+          <button data-copy="prompt" class="insp-copy-btn px-2 py-1 text-micro uppercase rounded-md text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface flex items-center gap-1" title="Copy prompt">
+            <span class="material-symbols-outlined text-xs">content_copy</span>Copy
           </button>
         </div>
       </div>
-      <pre id="insp-prompt" class="text-[10px] font-mono leading-relaxed bg-surface dark:bg-dk-bg p-2.5 rounded border border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface"><span class="text-ink-tertiary italic">Awaiting analysis...</span></pre>
+      <pre id="insp-prompt" class="text-micro tabular leading-relaxed bg-surface dark:bg-dk-bg p-3 rounded-mdborder border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface"><span class="text-ink-tertiary italic">Awaiting analysis...</span></pre>
     </div>
 
     <!-- Output -->
     <div>
-      <div class="flex items-center justify-between mb-1.5">
-        <p class="text-[10px] font-bold text-ink-tertiary uppercase tracking-wider flex items-center gap-1.5">
+      <div class="flex items-center justify-between mb-2">
+        <p class="text-micro uppercase text-ink-tertiary tracking-wider flex items-center gap-2">
           <span class="material-symbols-outlined text-[14px]">north</span>
           Output — raw LLM response
-          <span class="font-mono normal-case text-ink-tertiary" id="insp-output-size">--</span>
+          <span class="tabular normal-case text-ink-tertiary" id="insp-output-size">--</span>
         </p>
-        <button data-copy="output" class="insp-copy-btn px-1.5 py-0.5 text-[10px] font-semibold rounded text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface flex items-center gap-1" title="Copy output">
-          <span class="material-symbols-outlined text-[12px]">content_copy</span>Copy
+        <button data-copy="output" class="insp-copy-btn px-2 py-1 text-micro uppercase rounded-md text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface flex items-center gap-1" title="Copy output">
+          <span class="material-symbols-outlined text-xs">content_copy</span>Copy
         </button>
       </div>
-      <pre id="insp-output" class="text-[10px] font-mono leading-relaxed bg-surface dark:bg-dk-bg p-2.5 rounded border border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface"><span class="text-ink-tertiary italic">Awaiting analysis...</span></pre>
+      <pre id="insp-output" class="text-micro tabular leading-relaxed bg-surface dark:bg-dk-bg p-3 rounded-mdborder border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface"><span class="text-ink-tertiary italic">Awaiting analysis...</span></pre>
     </div>
   </div>
 </div>
@@ -538,80 +560,79 @@ const AGENTS = [
   $('agents-grid').innerHTML = AGENTS.map(a => `
     <div id="card-${a.id}" class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 transition-all">
       <div class="flex items-center justify-between mb-3">
-        <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-lg bg-primary-soft dark:bg-[#3a2c00] flex items-center justify-center text-on-primary dark:text-primary">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-md bg-primary-soft dark:bg-[#3a2c00] flex items-center justify-center text-on-primary dark:text-primary">
             <span class="material-symbols-outlined text-[20px]">${a.icon}</span>
           </div>
           <div>
-            <p class="text-sm font-bold text-ink-primary dark:text-on-surface">${a.label}</p>
-            <p class="text-[10px] text-ink-secondary">${a.desc}</p>
+            <p class="text-body font-semibold text-ink-primary dark:text-on-surface">${a.label}</p>
+            <p class="text-micro text-ink-secondary">${a.desc}</p>
           </div>
         </div>
-        <span id="${a.id}-badge" class="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded bg-surface dark:bg-dk-bg text-ink-secondary">idle</span>
+        <span id="${a.id}-badge" class="text-micro uppercase px-2 py-1 rounded-md bg-surface dark:bg-dk-bg text-ink-secondary">idle</span>
       </div>
       <div class="grid grid-cols-2 gap-3 pt-3 border-t border-border-default dark:border-dk-border">
         <div>
-          <p class="text-[10px] text-ink-secondary uppercase mb-1">Signal</p>
-          <span id="${a.id}-signal" class="px-2 py-0.5 rounded text-xs font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary">--</span>
+          <p class="text-micro uppercase text-ink-secondary mb-1">Signal</p>
+          <span id="${a.id}-signal" class="px-2 py-1 rounded-md text-micro uppercase bg-surface dark:bg-dk-bg text-ink-secondary">--</span>
         </div>
         <div>
-          <p class="text-[10px] text-ink-secondary uppercase mb-1">Confidence</p>
-          <span id="${a.id}-conf" class="text-sm font-bold text-ink-secondary">--</span>
+          <p class="text-micro uppercase text-ink-secondary mb-1">Confidence</p>
+          <span id="${a.id}-conf" class="text-body font-semibold text-ink-secondary">--</span>
         </div>
       </div>
+      <!-- Why sits directly under signal/confidence so the LLM's reasoning is
+           the first thing readers see. Admin debug sections (Fields / Raw API
+           Input / Raw LLM Output) follow below for ops inspection. -->
+      <div class="mt-3 pt-3 border-t border-border-default dark:border-dk-border">
+        <p class="text-micro uppercase text-ink-secondary mb-2">Why</p>
+        <div id="${a.id}-reasons" class="text-label text-ink-primary dark:text-on-surface leading-relaxed"><span class="text-ink-secondary italic">Run analysis to see why.</span></div>
+      </div>
+
       <!-- Admin-only (always — bypasses the view-mode toggle so real admins
            see Fields/Input/Output even while previewing the user UI). Source
            of truth = _inspectorState[id].{input,raw}, also in the Inspector.
-           Sits ABOVE Why so the technical evidence reads first; the LLM's
-           plain-English reasoning lands at the bottom of the card. -->
+           All three sections collapsed by default — admin opens what they need. -->
       <div class="admin-actual-only mt-3 pt-3 border-t border-border-default dark:border-dk-border space-y-2">
-        <!-- All three sections collapsed by default — admin opens what they
-             need. Keeps the card compact so the Why reasoning sits close to
-             the signal/confidence above. -->
-        <div class="rounded-lg bg-surface/40 dark:bg-dk-bg/40 border border-border-default/60 dark:border-dk-border/60 p-2.5">
+        <div class="rounded-md bg-surface/40 dark:bg-dk-bg/40 border border-border-default/60 dark:border-dk-border/60 p-3">
           <button type="button"
                   data-card-section-toggle="${a.id}-fields"
                   class="w-full flex items-center justify-between hover:opacity-80">
-            <span class="flex items-center gap-1 text-[10px] font-bold text-ink-tertiary uppercase tracking-wider">
+            <span class="flex items-center gap-1 text-micro uppercase text-ink-tertiary tracking-wider">
               <span class="material-symbols-outlined text-[14px] transition-transform card-section-chev">chevron_right</span>
               <span class="material-symbols-outlined text-[14px]">view_column</span>
               Fields requested from API
             </span>
-            <span class="font-mono text-[9px] text-ink-tertiary" id="${a.id}-fields-count"></span>
+            <span class="text-micro tabular text-ink-tertiary" id="${a.id}-fields-count"></span>
           </button>
-          <div id="${a.id}-fields" class="hidden mt-2 text-[10px] font-mono leading-relaxed flex flex-wrap gap-1">
+          <div id="${a.id}-fields" class="hidden mt-2 text-micro tabular leading-relaxed flex flex-wrap gap-1">
             <span class="text-ink-tertiary italic">Run analysis to load.</span>
           </div>
         </div>
-        <div class="rounded-lg bg-surface/40 dark:bg-dk-bg/40 border border-border-default/60 dark:border-dk-border/60 p-2.5">
+        <div class="rounded-md bg-surface/40 dark:bg-dk-bg/40 border border-border-default/60 dark:border-dk-border/60 p-3">
           <button type="button"
                   data-card-section-toggle="${a.id}-input"
                   class="w-full flex items-center justify-between hover:opacity-80">
-            <span class="flex items-center gap-1 text-[10px] font-bold text-ink-tertiary uppercase tracking-wider">
+            <span class="flex items-center gap-1 text-micro uppercase text-ink-tertiary tracking-wider">
               <span class="material-symbols-outlined text-[14px] transition-transform card-section-chev">chevron_right</span>
               Raw API Input (JSON)
             </span>
-            <span class="font-mono text-[9px] text-ink-tertiary" id="${a.id}-input-size"></span>
+            <span class="text-micro tabular text-ink-tertiary" id="${a.id}-input-size"></span>
           </button>
-          <pre id="${a.id}-input-json" class="hidden mt-2 text-[10px] font-mono leading-relaxed bg-white dark:bg-dk-card p-2.5 rounded border border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface h-48 overflow-y-auto"><span class="text-ink-tertiary italic">Run analysis to load.</span></pre>
+          <pre id="${a.id}-input-json" class="hidden mt-2 text-micro tabular leading-relaxed bg-white dark:bg-dk-card p-3 rounded-mdborder border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface h-48 overflow-y-auto"><span class="text-ink-tertiary italic">Run analysis to load.</span></pre>
         </div>
-        <div class="rounded-lg bg-surface/40 dark:bg-dk-bg/40 border border-border-default/60 dark:border-dk-border/60 p-2.5">
+        <div class="rounded-md bg-surface/40 dark:bg-dk-bg/40 border border-border-default/60 dark:border-dk-border/60 p-3">
           <button type="button"
                   data-card-section-toggle="${a.id}-output"
                   class="w-full flex items-center justify-between hover:opacity-80">
-            <span class="flex items-center gap-1 text-[10px] font-bold text-ink-tertiary uppercase tracking-wider">
+            <span class="flex items-center gap-1 text-micro uppercase text-ink-tertiary tracking-wider">
               <span class="material-symbols-outlined text-[14px] transition-transform card-section-chev">chevron_right</span>
               Raw LLM Output
             </span>
-            <span class="font-mono text-[9px] text-ink-tertiary" id="${a.id}-output-size"></span>
+            <span class="text-micro tabular text-ink-tertiary" id="${a.id}-output-size"></span>
           </button>
-          <pre id="${a.id}-output-json" class="hidden mt-2 text-[10px] font-mono leading-relaxed bg-white dark:bg-dk-card p-2.5 rounded border border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface h-48 overflow-y-auto"><span class="text-ink-tertiary italic">Run analysis to load.</span></pre>
+          <pre id="${a.id}-output-json" class="hidden mt-2 text-micro tabular leading-relaxed bg-white dark:bg-dk-card p-3 rounded-mdborder border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface h-48 overflow-y-auto"><span class="text-ink-tertiary italic">Run analysis to load.</span></pre>
         </div>
-      </div>
-
-      <div class="mt-3 pt-3 border-t border-border-default dark:border-dk-border">
-        <p class="text-[10px] text-ink-secondary uppercase mb-1.5">Why</p>
-        <div id="${a.id}-reasons" class="text-[11px] text-ink-primary dark:text-on-surface leading-relaxed"><span class="text-ink-secondary italic">Run analysis to see why.</span></div>
       </div>
     </div>`).join('');
 
@@ -644,22 +665,22 @@ const _signalState = { market: {}, news: {}, economic: {}, onchain: {} };
   // Admin-only spans (val/conf/w) trail to the right of the bar — visible
   // for ops debug, hidden for users via .admin-only CSS.
   $('impact-container').innerHTML = AGENTS.map(a => `
-    <div class="rounded-lg bg-surface/40 dark:bg-dk-bg/40 px-3 py-2 border border-border-default/40 dark:border-dk-border/40">
-      <div class="flex items-center justify-between mb-1.5">
+    <div class="rounded-md bg-surface/40 dark:bg-dk-bg/40 px-3 py-2 border border-border-default/40 dark:border-dk-border/40">
+      <div class="flex items-center justify-between mb-2">
         <div class="flex items-center gap-2 min-w-0">
           <span class="material-symbols-outlined text-ink-secondary text-[14px] flex-shrink-0">${a.icon}</span>
-          <span class="text-xs font-semibold text-ink-primary dark:text-on-surface truncate">${a.label}</span>
+          <span class="text-label font-semibold text-ink-primary dark:text-on-surface truncate">${a.label}</span>
         </div>
-        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary flex-shrink-0" id="impact-${a.id}-sig">--</span>
+        <span class="px-2 py-1 rounded-md text-micro uppercase bg-surface dark:bg-dk-bg text-ink-secondary flex-shrink-0" id="impact-${a.id}-sig">--</span>
       </div>
       <div class="flex items-center gap-2">
-        <div class="flex-1 h-1.5 bg-surface dark:bg-dk-bg rounded-full overflow-hidden">
+        <div class="flex-1 h-2 bg-surface dark:bg-dk-bg rounded-full overflow-hidden">
           <div class="h-full transition-all duration-500" id="impact-${a.id}-bar" style="width:0"></div>
         </div>
-        <span class="admin-only font-mono text-[10px] text-ink-tertiary" id="impact-${a.id}-val">--</span>
-        <span class="admin-only font-mono text-[10px] text-ink-tertiary" id="impact-${a.id}-conf">--</span>
-        <span class="admin-only text-[10px] text-ink-tertiary">×</span>
-        <span class="admin-only font-mono text-[10px] text-ink-tertiary" id="impact-${a.id}-w">--</span>
+        <span class="admin-only text-micro tabular text-ink-tertiary" id="impact-${a.id}-val">--</span>
+        <span class="admin-only text-micro tabular text-ink-tertiary" id="impact-${a.id}-conf">--</span>
+        <span class="admin-only text-micro text-ink-tertiary">×</span>
+        <span class="admin-only text-micro tabular text-ink-tertiary" id="impact-${a.id}-w">--</span>
       </div>
     </div>`).join('');
 })();
@@ -682,7 +703,7 @@ function _renderImpact(id) {
     const cls = sig === 'bullish' ? 'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary'
               : sig === 'bearish' ? 'bg-error-bg dark:bg-[#1a0c0c] text-error'
               : 'bg-surface dark:bg-dk-bg text-ink-secondary';
-    sigEl.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ' + cls;
+    sigEl.className = 'px-2 py-1 rounded-md text-micro uppercase ' + cls;
   }
   if (confEl) confEl.textContent = conf  != null ? Math.round(conf * 100)  + '%' : '--';
   if (wEl)    wEl.textContent    = weight != null ? Math.round(weight * 100) + '%' : '--';
@@ -692,7 +713,7 @@ function _renderImpact(id) {
     const impact = dir * conf * weight;
     if (valEl) {
       valEl.textContent = (impact > 0 ? '+' : '') + impact.toFixed(2);
-      valEl.className   = 'font-mono font-bold ' + (impact > 0 ? 'text-tertiary' : impact < 0 ? 'text-error' : 'text-ink-secondary');
+      valEl.className   = 'tabular font-semibold ' + (impact > 0 ? 'text-tertiary' : impact < 0 ? 'text-error' : 'text-ink-secondary');
     }
     if (barEl) {
       barEl.style.width = Math.min(Math.abs(impact) * 200, 100) + '%';
@@ -712,7 +733,7 @@ function resetImpacts() {
       const sigEl = $(`impact-${a.id}-sig`);
       if (sigEl) {
         sigEl.textContent = 'Running';
-        sigEl.className   = 'px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary flex-shrink-0 animate-pulse-dot';
+        sigEl.className   = 'px-2 py-1 rounded-md text-micro uppercase bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary flex-shrink-0 animate-pulse-dot';
       }
       const barEl = $(`impact-${a.id}-bar`);
       if (barEl) {
@@ -742,20 +763,20 @@ function setBadge(id, text, type) {
     na:   'bg-surface dark:bg-dk-bg text-ink-tertiary',
   };
   el.textContent = text;
-  el.className = 'text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded ' + (styles[type] || styles.idle);
+  el.className = 'text-micro uppercase px-2 py-1 rounded-md' + (styles[type] || styles.idle);
 }
 
 function sigBadge(id, sig) {
   const el = $(id); if (!el) return;
   if (sig === 'bullish') {
     el.textContent = 'Bullish';
-    el.className   = 'px-2 py-0.5 rounded text-xs font-bold uppercase bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary';
+    el.className   = 'px-2 py-1 rounded-md text-micro uppercase bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary';
   } else if (sig === 'bearish') {
     el.textContent = 'Bearish';
-    el.className   = 'px-2 py-0.5 rounded text-xs font-bold uppercase bg-error-bg dark:bg-[#1a0c0c] text-error';
+    el.className   = 'px-2 py-1 rounded-md text-micro uppercase bg-error-bg dark:bg-[#1a0c0c] text-error';
   } else {
     el.textContent = sig ? sig : '--';
-    el.className   = 'px-2 py-0.5 rounded text-xs font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary';
+    el.className   = 'px-2 py-1 rounded-md text-micro uppercase bg-surface dark:bg-dk-bg text-ink-secondary';
   }
 }
 
@@ -768,17 +789,17 @@ function setMode(mode) {
   currentMode = mode;
   manualAction = null;
   if (mode === 'auto') {
-    $('mode-auto').className   = 'flex-1 py-1.5 text-xs font-semibold rounded-md bg-white dark:bg-dk-card text-ink-primary dark:text-on-surface shadow-sm';
-    $('mode-manual').className = 'flex-1 py-1.5 text-xs font-semibold rounded-md text-ink-secondary';
+    $('mode-auto').className   = 'flex-1 py-2 text-label font-semibold rounded-md bg-white dark:bg-dk-card text-ink-primary dark:text-on-surface shadow-sm';
+    $('mode-manual').className = 'flex-1 py-2 text-label font-semibold rounded-md text-ink-secondary';
     $('auto-controls').style.display   = '';
     $('manual-controls').style.display = 'none';
   } else {
-    $('mode-auto').className   = 'flex-1 py-1.5 text-xs font-semibold rounded-md text-ink-secondary';
-    $('mode-manual').className = 'flex-1 py-1.5 text-xs font-semibold rounded-md bg-white dark:bg-dk-card text-ink-primary dark:text-on-surface shadow-sm';
+    $('mode-auto').className   = 'flex-1 py-2 text-label font-semibold rounded-md text-ink-secondary';
+    $('mode-manual').className = 'flex-1 py-2 text-label font-semibold rounded-md bg-white dark:bg-dk-card text-ink-primary dark:text-on-surface shadow-sm';
     $('auto-controls').style.display   = 'none';
     $('manual-controls').style.display = '';
-    $('man-buy').className  = 'flex-1 py-2 rounded-lg text-xs font-bold border border-border-default dark:border-dk-border text-ink-secondary hover:border-tertiary';
-    $('man-sell').className = 'flex-1 py-2 rounded-lg text-xs font-bold border border-border-default dark:border-dk-border text-ink-secondary hover:border-error';
+    $('man-buy').className  = 'flex-1 py-2 rounded-md text-label font-semibold border border-border-default dark:border-dk-border text-ink-secondary hover:border-tertiary';
+    $('man-sell').className = 'flex-1 py-2 rounded-md text-label font-semibold border border-border-default dark:border-dk-border text-ink-secondary hover:border-error';
     $('manual-desc').textContent = 'Select an action and set your desired position size.';
   }
 }
@@ -786,12 +807,12 @@ function setMode(mode) {
 function setManualAction(action) {
   manualAction = action;
   if (action === 'BUY') {
-    $('man-buy').className   = 'flex-1 py-2 rounded-lg text-xs font-bold border border-tertiary bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary';
-    $('man-sell').className  = 'flex-1 py-2 rounded-lg text-xs font-bold border border-border-default dark:border-dk-border text-ink-secondary hover:border-error';
+    $('man-buy').className   = 'flex-1 py-2 rounded-md text-label font-semibold border border-tertiary bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary';
+    $('man-sell').className  = 'flex-1 py-2 rounded-md text-label font-semibold border border-border-default dark:border-dk-border text-ink-secondary hover:border-error';
     $('manual-desc').textContent = `Will BUY BTC using ${$('pct-slider').value}% of your USDT balance.`;
   } else {
-    $('man-sell').className  = 'flex-1 py-2 rounded-lg text-xs font-bold border border-error bg-error-bg dark:bg-[#1a0c0c] text-error';
-    $('man-buy').className   = 'flex-1 py-2 rounded-lg text-xs font-bold border border-border-default dark:border-dk-border text-ink-secondary hover:border-tertiary';
+    $('man-sell').className  = 'flex-1 py-2 rounded-md text-label font-semibold border border-error bg-error-bg dark:bg-[#1a0c0c] text-error';
+    $('man-buy').className   = 'flex-1 py-2 rounded-md text-label font-semibold border border-border-default dark:border-dk-border text-ink-secondary hover:border-tertiary';
     $('manual-desc').textContent = `Will SELL ${$('pct-slider').value}% of your BTC balance.`;
   }
 }
@@ -820,8 +841,8 @@ $('confirm-live-input').addEventListener('input', () => {
   const ok = $('confirm-live-input').value === 'LIVE';
   $('confirm-go').disabled = !ok;
   $('confirm-go').className = (ok
-    ? 'px-4 py-2 bg-error hover:opacity-90 text-white font-bold text-xs rounded-lg'
-    : 'px-4 py-2 bg-error/40 text-white/70 font-bold text-xs rounded-lg cursor-not-allowed'
+    ? 'px-4 py-2 bg-error hover:opacity-90 text-white font-semibold text-label rounded-md'
+    : 'px-4 py-2 bg-error/40 text-white/70 font-semibold text-label rounded-md cursor-not-allowed'
   ) + ' flex items-center gap-2';
 });
 
@@ -845,31 +866,31 @@ function setConfirmMode(mode) {
 
   if (mode === 'live') {
     card.className  = 'bg-white dark:bg-dk-card rounded-xl border-2 border-error/60 max-w-md w-full shadow-2xl';
-    strip.className = 'h-1.5 bg-error rounded-t-[10px]';
+    strip.className = 'h-2 bg-error rounded-t-[10px]';
     icon.textContent = 'warning';
     icon.className   = 'material-symbols-outlined text-error text-[28px]';
     chip.textContent = 'LIVE — REAL MONEY';
-    chip.className   = 'px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-error-bg text-error border border-error/40';
+    chip.className   = 'px-2 py-1 rounded-md text-micro uppercase bg-error-bg text-error border border-error/40';
     title.textContent = 'Place a real trade?';
     sub.textContent   = "This will route a real Binance order against your money. There is no undo.";
     liveBlk.classList.remove('hidden');
     liveIn.value = '';
     goBtn.disabled = true;
-    goBtn.className = 'px-4 py-2 bg-error/40 text-white/70 font-bold text-xs rounded-lg cursor-not-allowed flex items-center gap-2';
+    goBtn.className = 'px-4 py-2 bg-error/40 text-white/70 font-semibold text-label rounded-md cursor-not-allowed flex items-center gap-2';
     goLbl.textContent = 'Place real trade';
   } else {
     // Practice / testnet / no-keys → amber theme, no typed gate
     card.className  = 'bg-white dark:bg-dk-card rounded-xl border-2 border-warn/40 max-w-md w-full shadow-2xl';
-    strip.className = 'h-1.5 bg-warn rounded-t-[10px]';
+    strip.className = 'h-2 bg-warn rounded-t-[10px]';
     icon.textContent = 'info';
     icon.className   = 'material-symbols-outlined text-warn text-[28px]';
     chip.textContent = mode === 'testnet' ? 'PRACTICE' : 'NO KEYS';
-    chip.className   = 'px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-warn-bg text-warn border border-warn/30';
+    chip.className   = 'px-2 py-1 rounded-md text-micro uppercase bg-warn-bg text-warn border border-warn/30';
     title.textContent = 'Place a practice trade?';
     sub.textContent   = "Check the details below. Once you confirm, the trade goes through. No real money will move in practice mode.";
     liveBlk.classList.add('hidden');
     goBtn.disabled = false;
-    goBtn.className = 'px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-lg flex items-center gap-2';
+    goBtn.className = 'px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-label rounded-md flex items-center gap-2';
     goLbl.textContent = 'Place trade';
   }
 }
@@ -897,7 +918,7 @@ function openConfirmModal() {
                       : 'auto');
 
   $('confirm-action').textContent = action;
-  $('confirm-action').className   = 'text-base font-bold ' +
+  $('confirm-action').className   = 'text-heading ' +
     (action === 'BUY' ? 'text-tertiary' : action === 'SELL' ? 'text-error' : 'text-ink-secondary');
   $('confirm-score').textContent  = score;
   $('confirm-size').textContent   = size;
@@ -1032,6 +1053,10 @@ function updatePctDollar() {
 }
 fetchWalletSnapshot();
 
+// Rehydrate the previous analysis so the user lands on their last result
+// instead of a blank Step 2. No-op on first ever visit.
+restoreLastAnalysis();
+
 // Auto-run support — admins can hit the dashboard's Force re-run button which
 // redirects here with ?autorun=1. We trigger the analyse flow once the page
 // is ready, but only for admins (the same gate the button itself uses) and
@@ -1067,7 +1092,7 @@ function resetAnalysisUI() {
   $('hdr-dot').className = 'w-2 h-2 rounded-full bg-primary';
   $('hdr-phase').textContent = 'Running analysis...';
   $('btn-analyze').disabled = true;
-  $('btn-analyze').className = 'px-5 py-2.5 bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-secondary font-bold text-sm rounded-lg cursor-not-allowed flex items-center gap-2';
+  $('btn-analyze').className = 'px-4 py-3 bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-secondary font-semibold text-body rounded-md cursor-not-allowed flex items-center gap-2';
   $('btn-analyze').innerHTML = '<span class="material-symbols-outlined text-[18px] animate-spin">progress_activity</span> Analyzing...';
 
   $('exec-result').style.display = 'none';
@@ -1077,7 +1102,7 @@ function resetAnalysisUI() {
     setBadge(a.id + '-badge', 'Running', 'run');
     sigBadge(a.id + '-signal', null);
     $(a.id + '-conf').textContent = '--';
-    $(a.id + '-conf').className = 'text-sm font-bold text-ink-secondary';
+    $(a.id + '-conf').className = 'text-body font-semibold text-ink-secondary';
     $(a.id + '-reasons').innerHTML = '<span class="text-ink-secondary italic">Analyzing...</span>';
   });
   resetImpacts();
@@ -1094,27 +1119,30 @@ function resetAnalysisUI() {
   $('mgr-confidence').className   = 'text-ink-primary dark:text-on-surface';
   $('mgr-active-count').textContent = '--';
   $('mgr-action').textContent = '--';
-  $('mgr-action').className   = 'text-6xl font-bold text-ink-tertiary leading-none mb-2';
+  $('mgr-action').className   = 'text-display text-ink-tertiary leading-none mb-2';
   // Reset threshold marker to neutral
   const _marker = $('threshold-marker');
   if (_marker) _marker.style.left = '50%';
   $('mgr-status-tag').textContent = 'awaiting';
-  $('mgr-status-tag').className = 'px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary';
+  $('mgr-status-tag').className = 'px-2 py-1 rounded-md text-micro uppercase bg-surface dark:bg-dk-bg text-ink-secondary';
   $('mgr-reason').textContent = '';
   // Hide the user-mode panels until analysis_complete fills them
   const _ml = $('mgr-maxloss');  if (_ml) _ml.classList.add('hidden');
 
+  // Reveal Step 2 (was hidden until first analysis) and dim it while the new
+  // run is in flight; analysis_complete will bring it to full opacity.
+  $('step-decision').classList.remove('hidden');
   $('step-decision').style.opacity = '0.4';
-  $('step2-num').className = 'w-6 h-6 rounded-full bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-tertiary flex items-center justify-center text-xs font-bold';
+  $('step2-num').className = 'w-6 h-6 rounded-full bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-tertiary flex items-center justify-center text-label font-semibold';
   $('btn-confirm').disabled = true;
-  $('btn-confirm').className = 'w-full mt-4 py-2.5 bg-primary/30 text-on-primary/50 font-bold text-sm rounded-lg cursor-not-allowed flex items-center justify-center gap-2';
+  $('btn-confirm').className = 'w-full mt-4 py-3 bg-primary/30 text-on-primary/50 font-semibold text-body rounded-md cursor-not-allowed flex items-center justify-center gap-2';
   $('btn-confirm').innerHTML = '<span class="material-symbols-outlined text-[18px]">check_circle</span> Confirm &amp; Execute';
 
   setMode('auto');
   $('pct-slider').value = 10;
   $('pct-display').textContent = '10%';
   $('sys-recommend').textContent = '--';
-  $('sys-recommend').className = 'inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-surface dark:bg-dk-bg text-ink-secondary';
+  $('sys-recommend').className = 'inline-block px-3 py-1 rounded-full text-micro uppercase bg-surface dark:bg-dk-bg text-ink-secondary';
 }
 
 // Admin-only: pre-fetch the raw API input each agent will receive. The
@@ -1180,7 +1208,7 @@ function startAnalysis() {
         es.close();
         analysisRunning = false;
         $('hdr-phase').textContent = 'Connection error';
-        $('hdr-phase').className   = 'text-xs font-semibold text-error';
+        $('hdr-phase').className   = 'text-label font-semibold text-error';
         $('hdr-dot').className     = 'w-2 h-2 rounded-full bg-error';
         log('SSE connection error. The server may be busy or offline.', 'err');
         Toast.show('Connection error. Please try again.', 'error');
@@ -1219,7 +1247,7 @@ function handleEvent(d, es) {
       $('hdr-dot').className     = 'w-2 h-2 rounded-full bg-warn';
       const btn = $('btn-analyze');
       btn.disabled  = true;
-      btn.className = 'px-5 py-2.5 bg-warn/30 text-warn font-bold text-sm rounded-lg shadow-sm flex items-center gap-2 whitespace-nowrap cursor-not-allowed';
+      btn.className = 'px-4 py-3 bg-warn/30 text-warn font-semibold text-body rounded-md shadow-sm flex items-center gap-2 whitespace-nowrap cursor-not-allowed';
       let left = wait;
       btn.innerHTML = `<span class="material-symbols-outlined text-[18px]">schedule</span> Wait ${left}s`;
       const tick = setInterval(() => {
@@ -1254,7 +1282,7 @@ function handleEvent(d, es) {
       $('card-' + d.name).classList.remove('agent-active');
       sigBadge(d.name + '-signal', d.signal);
       $(d.name + '-conf').textContent = confPct;
-      $(d.name + '-conf').className   = 'text-sm font-bold ' + sigColor(d.signal);
+      $(d.name + '-conf').className   = 'text-body font-semibold ' + sigColor(d.signal);
       // Render reasons via DOM ops so LLM-generated content (which we don't
       // control) cannot inject HTML. Each reason becomes a textContent <div>.
       const reasonsEl = $(d.name + '-reasons');
@@ -1282,7 +1310,7 @@ function handleEvent(d, es) {
           reasonsEl.appendChild(hidden);
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'mt-1 text-[10px] font-semibold text-primary hover:underline';
+          btn.className = 'mt-1 text-micro uppercase text-primary hover:underline';
           btn.textContent = `Show ${tail.length} more`;
           btn.addEventListener('click', () => {
             const isHidden = hidden.classList.toggle('hidden');
@@ -1357,7 +1385,7 @@ function handleEvent(d, es) {
       $('meta-sell-pct').textContent = ps.sell_pct ? Math.round(ps.sell_pct * 100) + '%' : '--';
       const vr = d.volatility_regime || 'normal';
       $('meta-vol').textContent = vr;
-      $('meta-vol').className   = 'text-sm font-bold ' + (vr === 'high' ? 'text-error' : vr === 'low' ? 'text-tertiary' : 'text-ink-primary dark:text-on-surface');
+      $('meta-vol').className   = 'text-body font-semibold ' + (vr === 'high' ? 'text-error' : vr === 'low' ? 'text-tertiary' : 'text-ink-primary dark:text-on-surface');
       log(`Meta Agent weights set | Vol: ${vr}`, 'ok');
       break;
     }
@@ -1367,9 +1395,9 @@ function handleEvent(d, es) {
       analysisRunning = false;
       analysisComplete = true;
       $('step-decision').style.opacity = '1';
-      $('step2-num').className = 'w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center text-xs font-bold';
+      $('step2-num').className = 'w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center text-label font-semibold';
       $('btn-confirm').disabled = false;
-      $('btn-confirm').className = 'w-full mt-4 py-2.5 bg-primary hover:bg-primary-hover text-on-primary font-bold text-sm rounded-lg flex items-center justify-center gap-2';
+      $('btn-confirm').className = 'w-full mt-4 py-3 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-body rounded-md flex items-center justify-center gap-2';
       // Decision card: hide empty placeholder, reveal the filled hierarchy.
       const _emp = $('decision-empty');   if (_emp) _emp.classList.add('hidden');
       const _fil = $('decision-filled');  if (_fil) _fil.classList.remove('hidden');
@@ -1400,18 +1428,26 @@ function handleEvent(d, es) {
       $('mgr-active-count').textContent = `${activeCount} / ${AGENTS.length}`;
 
       $('mgr-action').textContent = previewAction;
-      $('mgr-action').className   = 'text-6xl font-bold leading-none mb-2 ' +
+      $('mgr-action').className   = 'text-display leading-none mb-2 ' +
         (previewAction === 'BUY' ? 'text-tertiary' : previewAction === 'SELL' ? 'text-error' : 'text-ink-secondary');
 
       $('mgr-confidence').textContent = scorePct != null ? scorePct + '%' : '--';
-      const _dirLabel = previewAction === 'BUY'  ? 'Bullish'
-                      : previewAction === 'SELL' ? 'Bearish'
-                      : 'Neutral';
+      // Direction reflects the combined score, not the action. HOLD with
+      // score 0.81 means "bullish-leaning, below action threshold" — labelling
+      // it Neutral misleads. Only the narrow band around 0.50 is truly Neutral.
+      const _dirLabel = previewScore == null     ? '--'
+                      : previewScore >= 0.55     ? 'Bullish'
+                      : previewScore <= 0.45     ? 'Bearish'
+                      :                            'Neutral';
+      const _dirColor = previewScore == null     ? 'text-ink-tertiary'
+                      : previewScore >= 0.55     ? 'text-tertiary'
+                      : previewScore <= 0.45     ? 'text-error'
+                      :                            'text-ink-secondary';
       $('mgr-direction').textContent = _dirLabel;
-      $('mgr-direction').className   = 'font-semibold ' + actionColor;
+      $('mgr-direction').className   = 'font-semibold ' + _dirColor;
 
       $('mgr-status-tag').textContent = 'preview';
-      $('mgr-status-tag').className   = 'px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary';
+      $('mgr-status-tag').className   = 'px-2 py-1 rounded-md text-micro uppercase bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary';
       if (d.reason) {
         // User-mode sees only the friendly summary; admin-mode also sees the
         // raw backend reason. We build via DOM ops so neither `friendly` nor
@@ -1427,7 +1463,7 @@ function handleEvent(d, es) {
           el.appendChild(strong);
           el.appendChild(document.createElement('br'));
           const raw = document.createElement('span');
-          raw.className = 'admin-only text-[11px] text-ink-tertiary';
+          raw.className = 'admin-only text-label text-ink-tertiary';
           raw.textContent = d.reason;
           el.appendChild(raw);
         } else {
@@ -1440,7 +1476,7 @@ function handleEvent(d, es) {
 
       const sr = $('sys-recommend');
       sr.textContent = previewAction;
-      sr.className = 'admin-only inline-block px-2 py-0.5 rounded-full text-[9px] font-bold uppercase ' + (
+      sr.className = 'admin-only inline-block px-2 py-1 rounded-full text-micro uppercase ' + (
         previewAction === 'BUY'  ? 'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary' :
         previewAction === 'SELL' ? 'bg-error-bg dark:bg-[#1a0c0c] text-error' :
                                    'bg-surface dark:bg-dk-bg text-ink-secondary');
@@ -1457,6 +1493,8 @@ function handleEvent(d, es) {
 
       $('hdr-phase').textContent = 'Analysis complete — awaiting confirmation';
       $('btn-analyze').innerHTML = '<span class="material-symbols-outlined text-[18px]">check</span> Analysis Done';
+      // Refresh the "Last analysis" stamp now that this run is the most recent.
+      updateLastAnalysisStamp(Date.now() / 1000);
       log(`Preview: ${previewAction} @ score ${previewScore != null ? previewScore.toFixed(2) : '--'}`, 'ok');
       Toast.show('Analysis complete!', 'success');
       break;
@@ -1471,8 +1509,146 @@ function handleEvent(d, es) {
 
 function resetAnalyzeBtn() {
   $('btn-analyze').disabled = false;
-  $('btn-analyze').className = 'px-5 py-2.5 bg-primary hover:bg-primary-hover text-on-primary font-bold text-sm rounded-lg shadow-sm flex items-center gap-2 whitespace-nowrap';
+  $('btn-analyze').className = 'px-4 py-3 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-body rounded-md shadow-sm flex items-center gap-2 whitespace-nowrap';
   $('btn-analyze').innerHTML = '<span class="material-symbols-outlined text-[18px]">play_arrow</span> Run Analysis Now';
+}
+
+// ── "Last analysis" stamp + page-load rehydration ─────────────────────────
+//
+// Two responsibilities:
+//   1. updateLastAnalysisStamp(tsSeconds) — paints the relative+absolute
+//      time pill that sits in the Step 2 header. Called both on page load
+//      (with the saved snapshot's ts) and on analysis_complete (with now).
+//   2. restoreLastAnalysis() — fetches /api/last_analysis and, if a snapshot
+//      exists, replays its per-agent / meta / preview values into the UI so
+//      the user sees their previous result instead of the empty state.
+function _formatRelativeTime(tsSeconds) {
+  const diff = Math.max(0, (Date.now() / 1000) - tsSeconds);
+  if (diff < 60)        return 'just now';
+  if (diff < 3600)      return `${Math.round(diff / 60)}m ago`;
+  if (diff < 86400)     return `${Math.round(diff / 3600)}h ago`;
+  return `${Math.round(diff / 86400)}d ago`;
+}
+
+function _formatAbsoluteTime(tsSeconds) {
+  const d = new Date(tsSeconds * 1000);
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function updateLastAnalysisStamp(tsSeconds) {
+  if (!tsSeconds) return;
+  const wrap = $('last-analysis-stamp');
+  const rel  = $('last-analysis-rel');
+  const abs  = $('last-analysis-abs');
+  if (!wrap || !rel || !abs) return;
+  rel.textContent = _formatRelativeTime(tsSeconds);
+  abs.textContent = _formatAbsoluteTime(tsSeconds);
+  wrap.classList.remove('hidden');
+  wrap.classList.add('flex');
+  // Keep the relative label fresh for the lifetime of the page view.
+  if (window._lastStampInterval) clearInterval(window._lastStampInterval);
+  window._lastStampInterval = setInterval(() => {
+    rel.textContent = _formatRelativeTime(tsSeconds);
+  }, 60_000);
+}
+
+function restoreLastAnalysis() {
+  fetch('/api/last_analysis', { headers: Auth.headers() })
+    .then(r => r.ok ? r.json() : null)
+    .then(d => {
+      const snap = d && d.snapshot;
+      if (!snap) return;  // no prior run — Step 2 stays hidden, empty state shows on first run
+
+      // Reveal Step 2 at full opacity. Step badge stays inactive (only an
+      // in-flight or just-completed run lights it up via the SSE handler).
+      $('step-decision').classList.remove('hidden');
+      $('step-decision').style.opacity = '1';
+
+      // Per-agent: cards + impact rows. Mimics what the agent_done /
+      // meta_manager_done SSE handlers do, minus the live badges/animations.
+      const agents = snap.agents || {};
+      const weights = snap.weights || {};
+      AGENTS.forEach(a => {
+        const ag = agents[a.id] || {};
+        const sig  = ag.signal     || null;
+        const conf = ag.confidence != null ? ag.confidence : null;
+        const reasons = ag.reasons || [];
+
+        // Card: signal + confidence + reasons
+        sigBadge(a.id + '-signal', sig);
+        $(a.id + '-conf').textContent = conf != null ? Math.round(conf * 100) + '%' : '--';
+        $(a.id + '-conf').className   = 'text-body font-semibold ' + sigColor(sig);
+        const reasonsEl = $(a.id + '-reasons');
+        reasonsEl.innerHTML = '';
+        if (reasons.length) {
+          reasons.slice(0, 2).forEach(r => {
+            const div = document.createElement('div');
+            div.className = 'mb-1';
+            div.textContent = '• ' + r;
+            reasonsEl.appendChild(div);
+          });
+        } else {
+          const span = document.createElement('span');
+          span.className = 'text-ink-secondary italic';
+          span.textContent = sig ? 'No reason given' : 'Run analysis to see why.';
+          reasonsEl.appendChild(span);
+        }
+        if (sig) setBadge(a.id + '-badge', 'Done', 'done');
+
+        // Impact row state
+        _signalState[a.id] = { signal: sig, confidence: conf, weight: weights[a.id] };
+        _renderImpact(a.id);
+      });
+
+      // Meta strip values used by the suggestion math.
+      const ps = snap.position_size || {};
+      $('meta-buy-pct').textContent  = ps.buy_pct  ? Math.round(ps.buy_pct  * 100) + '%' : '--';
+      $('meta-sell-pct').textContent = ps.sell_pct ? Math.round(ps.sell_pct * 100) + '%' : '--';
+      const vr = snap.volatility_regime || 'normal';
+      $('meta-vol').textContent = vr;
+      setBadge('meta-badge', 'Done', 'done');
+
+      // Suggestion card: swap empty state for filled hierarchy.
+      const preview = snap.preview || {};
+      const previewAction = preview.action || 'HOLD';
+      const previewScore  = preview.score != null ? Number(preview.score) : null;
+      const scorePct = previewScore != null ? Math.round(previewScore * 100) : null;
+      const _emp = $('decision-empty');   if (_emp) _emp.classList.add('hidden');
+      const _fil = $('decision-filled');  if (_fil) _fil.classList.remove('hidden');
+      $('mgr-action').textContent = previewAction;
+      $('mgr-action').className   = 'text-display leading-none mb-2 ' +
+        (previewAction === 'BUY' ? 'text-tertiary' : previewAction === 'SELL' ? 'text-error' : 'text-ink-secondary');
+      $('mgr-confidence').textContent = scorePct != null ? scorePct + '%' : '--';
+      const _dirLabel = previewScore == null ? '--'
+                      : previewScore >= 0.55 ? 'Bullish'
+                      : previewScore <= 0.45 ? 'Bearish' : 'Neutral';
+      const _dirColor = previewScore == null ? 'text-ink-tertiary'
+                      : previewScore >= 0.55 ? 'text-tertiary'
+                      : previewScore <= 0.45 ? 'text-error' : 'text-ink-secondary';
+      $('mgr-direction').textContent = _dirLabel;
+      $('mgr-direction').className   = 'font-semibold ' + _dirColor;
+      const marker = $('threshold-marker');
+      if (marker && scorePct != null) marker.style.left = scorePct + '%';
+
+      // Header chip mirroring the suggested action (admin-only via CSS).
+      const sr = $('sys-recommend');
+      if (sr) {
+        sr.textContent = previewAction;
+        sr.className = 'admin-only inline-block px-2 py-1 rounded-full text-micro uppercase ' + (
+          previewAction === 'BUY'  ? 'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary' :
+          previewAction === 'SELL' ? 'bg-error-bg dark:bg-[#1a0c0c] text-error' :
+                                     'bg-surface dark:bg-dk-bg text-ink-secondary');
+      }
+
+      // Restored runs are display-only — Confirm stays gated until the user
+      // runs a fresh analysis, because the server-side stash that backs
+      // /api/confirm_trade has its own TTL and may already be empty.
+      $('hdr-phase').textContent = 'Showing previous analysis — run again to trade';
+
+      updateLastAnalysisStamp(snap.ts);
+    })
+    .catch(() => { /* no-op: page falls back to empty state */ });
 }
 
 
@@ -1552,13 +1728,13 @@ function renderResultPanel(res, action) {
     heroLabel = 'Trade paused';
     tagBg     = 'bg-ink-tertiary text-white';
   }
-  header.className = 'px-5 pt-5 pb-4 text-center border-b border-border-default dark:border-dk-border rounded-t-xl ' + heroBg;
+  header.className = 'px-4 pt-5 pb-4 text-center border-b border-border-default dark:border-dk-border rounded-t-xl ' + heroBg;
   icon.textContent = iconName;
   icon.className   = 'material-symbols-outlined text-[36px] ' + heroText;
   label.textContent = heroLabel;
-  label.className   = 'text-xl font-bold mb-1 ' + heroText;
+  label.className   = 'text-heading mb-1 ' + heroText;
   tag.textContent   = status;
-  tag.className     = 'text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full ' + tagBg;
+  tag.className     = 'text-micro uppercase tracking-wider px-2 py-1 rounded-full ' + tagBg;
 
   // ── One-line summary under the hero ──────────────────────────────────
   if (status === 'executed') {
@@ -1609,9 +1785,9 @@ function renderResultPanel(res, action) {
     const udEl = $('result-usdt-delta');
     const bdEl = $('result-btc-delta');
     udEl.textContent = ud === 0 ? '' : (ud > 0 ? `+$${fmt(ud)}` : `−$${fmt(-ud)}`);
-    udEl.className   = 'ml-1 text-[10px] font-mono ' + (ud > 0 ? 'text-tertiary' : ud < 0 ? 'text-error' : '');
+    udEl.className   = 'ml-1 text-micro tabular ' + (ud > 0 ? 'text-tertiary' : ud < 0 ? 'text-error' : '');
     bdEl.textContent = bd === 0 ? '' : (bd > 0 ? `+${bd.toFixed(6)}` : `−${(-bd).toFixed(6)}`);
-    bdEl.className   = 'ml-1 text-[10px] font-mono ' + (bd > 0 ? 'text-tertiary' : bd < 0 ? 'text-error' : '');
+    bdEl.className   = 'ml-1 text-micro tabular ' + (bd > 0 ? 'text-tertiary' : bd < 0 ? 'text-error' : '');
   }
 
   // ── Stop-loss reassurance (BUY + executed + valid stop info) ────────
@@ -1658,7 +1834,7 @@ async function confirmTrade() {
   analysisComplete = false;
   $('btn-confirm').disabled = true;
   $('btn-confirm').innerHTML = '<span class="material-symbols-outlined text-[18px] animate-spin">progress_activity</span> Executing...';
-  $('btn-confirm').className = 'w-full mt-4 py-2.5 bg-primary/40 text-on-primary/60 font-bold text-sm rounded-lg cursor-not-allowed flex items-center justify-center gap-2';
+  $('btn-confirm').className = 'w-full mt-4 py-3 bg-primary/40 text-on-primary/60 font-semibold text-body rounded-md cursor-not-allowed flex items-center justify-center gap-2';
   $('hdr-phase').textContent = 'Executing trade...';
 
   log('Confirming trade execution via Manager Agent...', 'info');
@@ -1705,19 +1881,24 @@ async function confirmTrade() {
     if (marker) marker.style.left = scorePct + '%';
 
     $('mgr-action').textContent = action;
-    $('mgr-action').className   = 'text-6xl font-bold leading-none mb-2 ' + actionCol;
+    $('mgr-action').className   = 'text-display leading-none mb-2 ' + actionCol;
 
-    // Subhead — keep it in sync with the post-execution action so the card
-    // doesn't read "BUY · neutral" after a confirmed BUY.
+    // Subhead — direction reflects the executed score, not the action label.
+    // A HOLD with bullish-leaning score is still bullish; only ~0.50 is Neutral.
     $('mgr-confidence').textContent = scorePct + '%';
-    const _dirLabelExec = action === 'BUY'  ? 'Bullish'
-                        : action === 'SELL' ? 'Bearish'
-                        : 'Neutral';
+    const _dirLabelExec = isNaN(score)   ? '--'
+                        : score >= 0.55  ? 'Bullish'
+                        : score <= 0.45  ? 'Bearish'
+                        :                  'Neutral';
+    const _dirColorExec = isNaN(score)   ? 'text-ink-tertiary'
+                        : score >= 0.55  ? 'text-tertiary'
+                        : score <= 0.45  ? 'text-error'
+                        :                  'text-ink-secondary';
     $('mgr-direction').textContent = _dirLabelExec;
-    $('mgr-direction').className   = 'font-semibold ' + actionCol;
+    $('mgr-direction').className   = 'font-semibold ' + _dirColorExec;
 
     $('mgr-status-tag').textContent = res.execution_status || '--';
-    $('mgr-status-tag').className   = 'px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ' +
+    $('mgr-status-tag').className   = 'px-2 py-1 rounded-md text-micro uppercase ' +
       (res.execution_status === 'executed' ? 'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary' :
        res.execution_status === 'error'    ? 'bg-error-bg dark:bg-[#1a0c0c] text-error' :
                                               'bg-surface dark:bg-dk-bg text-ink-secondary');
@@ -1773,8 +1954,8 @@ let _inspectorPromptExpanded = false;
   const wrap = $('inspector-tabs');
   if (!wrap) return;
   wrap.innerHTML = AGENTS.map((a, idx) => `
-    <button data-tab="${a.id}" class="insp-tab flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold rounded-md whitespace-nowrap ${idx === 0 ? 'bg-surface dark:bg-dk-bg text-ink-primary dark:text-on-surface' : 'text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface'}">
-      <span data-dot class="w-1.5 h-1.5 rounded-full bg-ink-tertiary"></span>
+    <button data-tab="${a.id}" class="insp-tab flex items-center gap-2 px-3 py-2 text-label font-semibold rounded-md whitespace-nowrap ${idx === 0 ? 'bg-surface dark:bg-dk-bg text-ink-primary dark:text-on-surface' : 'text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface'}">
+      <span data-dot class="w-2 h-2 rounded-full bg-ink-tertiary"></span>
       <span class="material-symbols-outlined text-[14px]">${a.icon}</span>
       ${a.label}
     </button>
@@ -1789,7 +1970,7 @@ function _setInspectorTab(id) {
   _inspectorPromptExpanded = false; // collapse when switching tabs
   document.querySelectorAll('.insp-tab').forEach(btn => {
     const active = btn.dataset.tab === id;
-    btn.className = 'insp-tab flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold rounded-md whitespace-nowrap ' +
+    btn.className = 'insp-tab flex items-center gap-2 px-3 py-2 text-label font-semibold rounded-md whitespace-nowrap ' +
       (active ? 'bg-surface dark:bg-dk-bg text-ink-primary dark:text-on-surface' : 'text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface');
   });
   _renderInspector(id);
@@ -1804,7 +1985,7 @@ function _setInspectorTabStatus(id, status) {
             : status === 'err'  ? 'bg-error'
             : status === 'run'  ? 'bg-primary animate-pulse'
             : 'bg-ink-tertiary';
-  dot.className = 'w-1.5 h-1.5 rounded-full ' + cls;
+  dot.className = 'w-2 h-2 rounded-full ' + cls;
 }
 
 function _setInspectorAvailable() {
@@ -1891,7 +2072,7 @@ function _renderCardFields(id) {
     return;
   }
   el.innerHTML = keys.map(k =>
-    `<span class="inline-block px-1.5 py-0.5 rounded bg-surface dark:bg-dk-bg border border-border-default/60 dark:border-dk-border/60 text-ink-primary dark:text-on-surface">${k}</span>`
+    `<span class="inline-block px-2 py-1 rounded-md bg-surface dark:bg-dk-bg border border-border-default/60 dark:border-dk-border/60 text-ink-primary dark:text-on-surface">${k}</span>`
   ).join('');
   if (countEl) countEl.textContent = '· ' + keys.length;
 }
