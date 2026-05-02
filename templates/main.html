@@ -48,17 +48,12 @@
   </div>
 </section>
 
-<!-- DESKTOP TOP ROW — 2-col grid for Decision (col-7) + Wallet (col-5).
-     Chart, Meta, and Pipeline sit FULL-WIDTH below this grid (each is a
-     direct sibling of the grid wrapper, not a child). Mobile: lg:* classes
-     deactivate, the grid collapses to block, all sections stack. -->
-<div class="lg:grid lg:grid-cols-12 lg:gap-4 lg:items-stretch lg:mb-3">
-
-<!-- ─── 1) HERO — Today's Decision (top of fold). The single answer to
-     "what should I do?" lives here. Action color = decision color
-     (Green=BUY, Red=SELL, Gray=HOLD); a thicker top strip + the colored
-     action word make this section the visual anchor of the page. -->
-<section class="relative overflow-hidden rounded-xl border border-border-default dark:border-dk-border mb-3 lg:mb-0 lg:col-span-7"
+<!-- ─── 1) HERO — Today's Decision (full width, alone above the fold).
+     Pulled out of the old 7/5 split with Wallet so the single answer to
+     "what should I do?" gets the page's full horizontal weight. The hero
+     is the one thing the user is here to see — Wallet, Activity, Chart,
+     and Architecture all answer secondary questions and live below. -->
+<section class="relative overflow-hidden rounded-xl border border-border-default dark:border-dk-border mb-3"
          id="hero-card">
   <div class="absolute top-0 left-0 right-0 h-2" id="hero-strip"></div>
 
@@ -95,10 +90,7 @@
       </div>
     </div>
 
-    <!-- Why this decision — single short reason line. The 4-agent chip
-         row + tri-zone score bar were removed because the same direction
-         + confidence per agent is shown in the pipeline section below;
-         the score bar duplicated the Confidence number on the hero. -->
+    <!-- Why this decision — single short reason line. -->
     <div class="mt-3 pt-3 border-t border-border-default dark:border-dk-border">
       <p class="text-micro uppercase text-ink-secondary mb-1">Why this decision</p>
       <p id="hero-reason" class="text-body font-medium text-ink-primary dark:text-on-surface leading-relaxed">--</p>
@@ -106,12 +98,14 @@
   </div>
 </section>
 
-<!-- ─── 2) WALLET — sits in the right column on desktop next to the Hero
-     (col-span-5). 3-strip layout with hierarchy:
-       Strip 1 (primary)   : Total Portfolio (text-4xl, dominant)
-       Strip 2 (secondary) : Cash (USDT) + Bitcoin amount/USD value (text-lg)
-       Strip 3 (tertiary)  : Total Profit (text-2xl) + Win Rate (text-base)
-     JS populates stat-cash, stat-btc-amount, stat-btc-usd via fetchWallet. -->
+<!-- ─── 2) WALLET (col-5) + RECENT ACTIVITY (col-7) row.
+     Wallet now shows ONLY assets — Profit and Win Rate moved to /dashboard,
+     since they answer "how am I doing overall?" which is a separate
+     question and was being duplicated by the dashboard's KPI strip.
+     Recent Activity replaces the old metrics strips: a 3-row scan of the
+     latest decisions, with a link to the full history. -->
+<div class="lg:grid lg:grid-cols-12 lg:gap-4 lg:items-stretch lg:mb-3">
+
 <section class="mb-3 lg:mb-0 lg:col-span-5 lg:flex lg:flex-col bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-6">
   <div class="flex items-center gap-2 mb-3">
     <span class="material-symbols-outlined text-primary text-[18px]">account_balance_wallet</span>
@@ -127,7 +121,7 @@
   </div>
 
   <!-- Strip 2: Cash + Bitcoin (secondary, side-by-side) -->
-  <div class="grid grid-cols-2 gap-4 mb-3 pb-3 border-b border-border-default dark:border-dk-border">
+  <div class="grid grid-cols-2 gap-4">
     <div>
       <p class="text-micro uppercase text-ink-secondary mb-1">Cash (USDT)</p>
       <p class="text-heading tabular text-ink-primary dark:text-on-surface" id="stat-cash">
@@ -144,27 +138,69 @@
     </div>
   </div>
 
-  <!-- Strip 3: Total Profit + Win Rate (tertiary, side-by-side) -->
-  <div class="grid grid-cols-2 gap-4">
-    <div>
-      <p class="text-micro uppercase text-ink-secondary mb-1">Total Profit<span class="help-icon" data-tip="Live portfolio − starting capital. Includes UNREALIZED gains/losses on BTC you currently hold.">?</span></p>
-      <p class="text-display tabular" id="stat-total-profit">
-        <span class="skeleton inline-block h-8 w-28"></span>
-      </p>
-      <p class="text-micro text-ink-tertiary mt-1" id="stat-roi">-- ROI</p>
+  <!-- Performance teaser — tiny strip linking to the dashboard for users
+       who liked the at-a-glance Profit/Win Rate. Replaces the bigger
+       Strip 3 they used to see on the wallet card. -->
+  <div class="mt-auto pt-4">
+    <a href="/dashboard"
+       class="flex items-center justify-between gap-2 px-3 py-2 -mx-1 rounded-md hover:bg-surface dark:hover:bg-dk-bg transition-colors group">
+      <span class="text-label text-ink-secondary">View performance</span>
+      <span class="text-label text-ink-tertiary group-hover:text-primary flex items-center gap-1">
+        <span id="stat-total-profit-mini" class="tabular font-semibold">--</span>
+        <span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+      </span>
+    </a>
+  </div>
+</section>
+
+<!-- Recent Activity — replaces nothing on the original page (this is new).
+     Three latest history rows, scannable in 2s: time · action · price ·
+     vote summary (e.g. "3/4 bullish") · P&L if closed. "View all" deep-
+     links to /dashboard which has the full table. JS in fetchHistory
+     populates these rows from the same /api/history payload it already
+     calls for the hero, so no extra request. -->
+<section class="mb-3 lg:mb-0 lg:col-span-7 lg:flex lg:flex-col bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-6">
+  <div class="flex items-center justify-between mb-3">
+    <div class="flex items-center gap-2">
+      <span class="material-symbols-outlined text-primary text-[18px]">history</span>
+      <h3 class="text-heading text-ink-primary dark:text-on-surface">Recent Activity</h3>
     </div>
-    <div>
-      <p class="text-micro uppercase text-ink-secondary mb-1">Win Rate<span class="help-icon" data-tip="Share of executed trades currently profitable. For open BUY positions, profit is mark-to-market — not realized until you SELL.">?</span></p>
-      <p class="text-heading tabular" id="stat-winrate">
-        <span class="skeleton inline-block h-6 w-14"></span>
-      </p>
-      <p class="text-micro text-ink-tertiary mt-1" id="stat-trades">-- trades</p>
+    <a href="/dashboard" class="text-label font-semibold text-primary hover:underline">View all →</a>
+  </div>
+
+  <div id="recent-activity-list" class="flex-1 flex flex-col divide-y divide-border-default dark:divide-dk-border">
+    {% for _ in range(3) %}
+    <div class="py-3 first:pt-0 last:pb-0 flex items-center gap-3">
+      <span class="skeleton h-4 w-16"></span>
+      <span class="skeleton h-4 w-12"></span>
+      <span class="skeleton h-4 w-24 ml-auto"></span>
     </div>
+    {% endfor %}
   </div>
 </section>
 
 </div>
-<!-- END DESKTOP TOP ROW — Chart, Meta, Pipeline are full-width below. -->
+<!-- END WALLET + ACTIVITY ROW -->
+
+<!-- ─── 3) AGENT CONSENSUS BAR — single horizontal stacked bar that answers
+     "Why?" visually in 1 second. Sits directly under the decision so users
+     don't have to scroll to the architecture flow to see how each AI
+     contributed. The deeper per-agent vote/confidence detail lives in the
+     "How this decision was made" section further down. -->
+<section class="mb-3 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-5">
+  <div class="flex items-baseline justify-between mb-3">
+    <div>
+      <h2 class="text-heading text-ink-primary dark:text-on-surface">Agent consensus</h2>
+      <p class="text-micro text-ink-secondary mt-0.5">How each AI contributed to today's decision</p>
+    </div>
+    <a href="/meta" class="text-micro font-semibold text-primary hover:underline uppercase whitespace-nowrap">Meta details →</a>
+  </div>
+  <div id="dash-consensus-bar"
+       class="flex h-7 rounded-md overflow-hidden border border-border-default dark:border-dk-border bg-surface dark:bg-dk-bg">
+    <div class="skeleton h-full w-full"></div>
+  </div>
+  <div id="dash-consensus-legend" class="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3 mt-3"></div>
+</section>
 
 <!-- Meta Agent moved INTO the "How this decision was made" section below
      so the trust weights live next to the agents/Manager they apply to. -->
@@ -184,139 +220,105 @@
       {% endfor %}
     </div>
   </div>
-  <div id="candle-chart" class="w-full h-56 relative">
+  <div id="candle-chart" class="w-full h-40 relative">
     <div id="candle-loading" class="absolute inset-0 skeleton rounded-md"></div>
   </div>
 </section>
 
-<!-- ─── 4) HOW WE DECIDED — system architecture at a glance.
-     Each actor block shows the same three things: ROLE (one line), INPUTS
-     (what it consumes), OUTPUTS (what it emits). The flow reads top-to-bottom:
-     4 Agents → Manager → Decision, with Meta below as the weekly oversight
-     loop that adjusts the trust weights the Manager uses. Live signal +
-     confidence stays on each agent card under the static metadata. -->
-<section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-6 mb-3">
-  <div class="flex items-center justify-between mb-4">
-    <div>
-      <h3 class="text-heading flex items-center gap-2">
-        <span class="material-symbols-outlined text-primary text-[18px]">account_tree</span>
-        How this decision was made
-      </h3>
-      <p class="text-micro text-ink-secondary mt-1 leading-relaxed">System architecture · role, inputs, outputs for every actor.</p>
+<!-- ─── 4) HOW WE DECIDED — open by default.
+     The user needs the system structure visible at a glance, not hidden
+     behind a click — this is the page's "how the bot thinks" reference.
+     Still rendered as <details open> so admins can collapse it once they
+     no longer need the explainer; default state is expanded. -->
+<details open class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl mb-3 group">
+  <summary class="cursor-pointer p-4 sm:p-6 flex items-center justify-between gap-4 list-none [&::-webkit-details-marker]:hidden">
+    <div class="flex items-center gap-3 min-w-0 flex-1">
+      <span class="material-symbols-outlined text-primary text-[20px]">account_tree</span>
+      <div class="min-w-0 flex-1">
+        <h3 class="text-heading text-ink-primary dark:text-on-surface">How this decision was made</h3>
+        <p class="text-label text-ink-secondary mt-0.5 truncate">
+          <span class="hidden sm:inline">4 agents → Manager → Decision · Meta tunes weights weekly</span>
+          <span class="sm:hidden">Tap to see the system flow</span>
+        </p>
+      </div>
     </div>
-    <span class="text-micro uppercase text-ink-tertiary" id="flow-asof">--</span>
-  </div>
+    <div class="flex items-center gap-3 flex-shrink-0">
+      <span class="text-micro uppercase text-ink-tertiary" id="flow-asof">--</span>
+      <span class="material-symbols-outlined text-ink-tertiary transition-transform group-open:rotate-180">expand_more</span>
+    </div>
+  </summary>
 
-  <!-- Tier 1 header: 4 agents read the market -->
-  <p class="text-micro uppercase tracking-wider text-ink-tertiary mb-2">1 · Agents read the market</p>
+  <div class="px-4 sm:px-6 pb-4 sm:pb-6 border-t border-border-default dark:border-dk-border pt-4">
 
-  <!-- 4 agent cards. Each renders: name → role → INPUTS chips → OUTPUTS
-       chips → live signal/confidence. Built by JS so the AGENTS array stays
-       the single source of truth for label/role/inputs/outputs. -->
-  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3" id="flow-agents"></div>
+  <!-- Universal output statement — every agent emits the same shape, so we
+       say it ONCE here instead of repeating Bullish/Bearish + Confidence chips
+       on every card. -->
+  <p class="text-label text-ink-secondary mb-3 leading-relaxed">
+    Every agent reads its own data and outputs <span class="font-semibold text-ink-primary dark:text-on-surface">Bullish or Bearish + a confidence %</span>. The Manager combines them using the trust weights set by Meta.
+  </p>
 
-  <!-- Down arrows: 4 agents → Manager (fan-IN). -->
-  <svg width="100%" height="28" class="mt-2 mb-2" viewBox="0 0 400 28" preserveAspectRatio="none">
-    <line x1="50"  y1="0" x2="200" y2="28" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
-    <line x1="150" y1="0" x2="200" y2="28" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
-    <line x1="250" y1="0" x2="200" y2="28" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
-    <line x1="350" y1="0" x2="200" y2="28" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+  <!-- 4-agent strip — name + one-phrase role only. No inputs/outputs chips
+       per card; the role itself names what the agent reads, and the universal
+       output is stated above. Live signal + confidence still painted in the
+       footer of each cell so the page stays a real-time view, not just docs. -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-2" id="flow-agents"></div>
+
+  <!-- Fan-in arrows: 4 agents → Manager. Tighter than before. -->
+  <svg width="100%" height="20" class="mt-1 mb-1" viewBox="0 0 400 20" preserveAspectRatio="none">
+    <line x1="50"  y1="0" x2="200" y2="20" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <line x1="150" y1="0" x2="200" y2="20" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <line x1="250" y1="0" x2="200" y2="20" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <line x1="350" y1="0" x2="200" y2="20" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
   </svg>
 
-  <!-- Tier 2 header: Manager picks the action -->
-  <p class="text-micro uppercase tracking-wider text-ink-tertiary mb-2">2 · Manager picks the action</p>
+  <!-- Manager — visually distinguished as the decision-maker: primary
+       background tint, fuller icon, centered single-line role. No chip
+       grids; the role copy is enough to convey what it does. -->
+  <div class="bg-primary-soft dark:bg-[#3a2c00] border border-primary/40 rounded-md px-4 py-3 max-w-md mx-auto flex items-center gap-3">
+    <span class="material-symbols-outlined text-primary text-[22px]" style="font-variation-settings:'FILL' 1">gavel</span>
+    <div class="flex-1 min-w-0">
+      <p class="text-body font-semibold text-ink-primary dark:text-on-surface leading-tight">Manager</p>
+      <p class="text-micro text-ink-secondary leading-snug">Combines the 4 signals → picks the final action.</p>
+    </div>
+    <span class="material-symbols-outlined text-ink-tertiary text-[18px]">arrow_downward</span>
+  </div>
 
-  <!-- Manager card — same role/inputs/outputs shape as the agents -->
-  <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-md p-4 max-w-3xl mx-auto">
-    <div class="flex items-start gap-3">
-      <span class="material-symbols-outlined text-primary text-[20px] mt-0.5" style="font-variation-settings:'FILL' 1">gavel</span>
-      <div class="flex-1 min-w-0">
-        <p class="text-body font-semibold text-ink-primary dark:text-on-surface">Manager Agent</p>
-        <p class="text-micro text-ink-secondary leading-relaxed mt-0.5">Combines the four signals using Meta's trust weights and produces the final action.</p>
-        <div class="grid grid-cols-2 gap-3 mt-3 pt-3 border-t border-border-default/60 dark:border-dk-border/60">
-          <div>
-            <p class="text-micro uppercase text-ink-tertiary mb-1.5">Inputs</p>
-            <div class="flex flex-wrap gap-1">
-              <span class="text-micro font-medium px-2 py-0.5 rounded-md bg-white dark:bg-dk-card border border-border-default dark:border-dk-border text-ink-secondary">Agent signals</span>
-              <span class="text-micro font-medium px-2 py-0.5 rounded-md bg-white dark:bg-dk-card border border-border-default dark:border-dk-border text-ink-secondary">Trust weights</span>
-              <span class="text-micro font-medium px-2 py-0.5 rounded-md bg-white dark:bg-dk-card border border-border-default dark:border-dk-border text-ink-secondary">Risk gate</span>
-            </div>
-          </div>
-          <div>
-            <p class="text-micro uppercase text-ink-tertiary mb-1.5">Outputs</p>
-            <div class="flex flex-wrap gap-1">
-              <span class="text-micro font-medium px-2 py-0.5 rounded-md bg-white dark:bg-dk-card border border-border-default dark:border-dk-border text-ink-secondary">BUY / SELL / HOLD</span>
-              <span class="text-micro font-medium px-2 py-0.5 rounded-md bg-white dark:bg-dk-card border border-border-default dark:border-dk-border text-ink-secondary">Position size</span>
-            </div>
-          </div>
+  <!-- Result pointer — minimal one-liner, no card. The actual decision lives
+       in the Hero up top; we just close the loop visually. -->
+  <p class="text-center text-label text-ink-secondary mt-3">
+    The final action is shown in the Hero above.
+  </p>
+
+  <!-- Meta — annotation, not a tier. Sits as a side-note since it doesn't
+       run inside the per-trade flow; it adjusts trust weights weekly. -->
+  <div class="mt-5 pt-4 border-t border-border-default dark:border-dk-border flex items-start gap-3">
+    <span class="material-symbols-outlined text-primary text-[18px] mt-0.5" style="font-variation-settings:'FILL' 1">tune</span>
+    <div class="flex-1 min-w-0">
+      <div class="flex items-center gap-2 flex-wrap">
+        <p class="text-label font-semibold text-ink-primary dark:text-on-surface">Meta Agent</p>
+        <span class="text-label text-ink-tertiary">·</span>
+        <span class="text-label text-ink-secondary">runs weekly · adjusts how much each agent is trusted</span>
+        <a href="/meta" class="ml-auto text-micro text-primary font-semibold hover:underline uppercase">View details →</a>
+      </div>
+      <div class="grid grid-cols-3 gap-3 mt-2">
+        <div>
+          <p class="text-micro uppercase text-ink-tertiary">Status</p>
+          <p class="text-label font-semibold text-tertiary tabular">Active</p>
+        </div>
+        <div>
+          <p class="text-micro uppercase text-ink-tertiary">Last review</p>
+          <p class="text-label font-semibold text-ink-primary dark:text-on-surface" id="meta-last-run">--</p>
+        </div>
+        <div>
+          <p class="text-micro uppercase text-ink-tertiary">AI trust</p>
+          <p class="text-label font-semibold text-ink-primary dark:text-on-surface" id="meta-trust-state">--</p>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Down arrow: Manager → Decision -->
-  <svg width="100%" height="20" class="mt-2 mb-2" viewBox="0 0 400 20" preserveAspectRatio="none">
-    <line x1="200" y1="0" x2="200" y2="20" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
-  </svg>
-
-  <!-- Tier 3 header: Final decision -->
-  <p class="text-micro uppercase tracking-wider text-ink-tertiary mb-2">3 · Final decision</p>
-  <div class="bg-primary-soft/50 dark:bg-[#3a2c00]/40 border border-primary/30 rounded-md p-3 max-w-3xl mx-auto text-center">
-    <p class="text-micro text-ink-secondary leading-relaxed">
-      Action is shown in the Hero above — executed automatically when within risk limits.
-    </p>
   </div>
-
-  <!-- Tier 0 (oversight role): Meta Agent — not in the per-trade flow.
-       Lives below so users see the live decision path first; Meta is the
-       slower weekly recalibration loop. Same role/inputs/outputs shape. -->
-  <div class="mt-5 pt-4 border-t border-border-default dark:border-dk-border">
-    <p class="text-micro uppercase tracking-wider text-ink-tertiary mb-2">Oversight loop · runs weekly</p>
-    <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-md p-4">
-      <div class="flex items-start gap-3">
-        <span class="material-symbols-outlined text-primary text-[20px] mt-0.5" style="font-variation-settings:'FILL' 1">tune</span>
-        <div class="flex-1 min-w-0">
-          <div class="flex items-center gap-2">
-            <p class="text-body font-semibold text-ink-primary dark:text-on-surface">Meta Agent</p>
-            <a href="/meta" class="ml-auto text-micro text-primary font-semibold hover:underline uppercase">View details →</a>
-          </div>
-          <p class="text-micro text-ink-secondary leading-relaxed mt-0.5">Reviews past trades every Friday and rebalances how much each agent is trusted.</p>
-          <div class="grid grid-cols-2 gap-3 mt-3 pt-3 border-t border-border-default/60 dark:border-dk-border/60">
-            <div>
-              <p class="text-micro uppercase text-ink-tertiary mb-1.5">Inputs</p>
-              <div class="flex flex-wrap gap-1">
-                <span class="text-micro font-medium px-2 py-0.5 rounded-md bg-white dark:bg-dk-card border border-border-default dark:border-dk-border text-ink-secondary">Trade history</span>
-                <span class="text-micro font-medium px-2 py-0.5 rounded-md bg-white dark:bg-dk-card border border-border-default dark:border-dk-border text-ink-secondary">Per-agent accuracy</span>
-              </div>
-            </div>
-            <div>
-              <p class="text-micro uppercase text-ink-tertiary mb-1.5">Outputs</p>
-              <div class="flex flex-wrap gap-1">
-                <span class="text-micro font-medium px-2 py-0.5 rounded-md bg-white dark:bg-dk-card border border-border-default dark:border-dk-border text-ink-secondary">Trust weights</span>
-                <span class="text-micro font-medium px-2 py-0.5 rounded-md bg-white dark:bg-dk-card border border-border-default dark:border-dk-border text-ink-secondary">Position sizing</span>
-              </div>
-            </div>
-          </div>
-          <div class="grid grid-cols-3 gap-3 mt-3 pt-3 border-t border-border-default/60 dark:border-dk-border/60">
-            <div>
-              <p class="text-micro uppercase text-ink-tertiary mb-0.5">Status</p>
-              <p class="text-body font-semibold text-tertiary tabular">Active</p>
-            </div>
-            <div>
-              <p class="text-micro uppercase text-ink-tertiary mb-0.5">Last review</p>
-              <p class="text-body font-semibold text-ink-primary dark:text-on-surface" id="meta-last-run">--</p>
-            </div>
-            <div>
-              <p class="text-micro uppercase text-ink-tertiary mb-0.5">AI trust</p>
-              <p class="text-body font-semibold text-ink-primary dark:text-on-surface" id="meta-trust-state">--</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-</section>
+</details>
 
 <!-- ─── ADMIN-ONLY OPERATIONS — all admin context lives below the user
      content so the user-mode flow (Decision → Wallet → Chart → Pipeline)
@@ -642,57 +644,31 @@ const sigColor = s => s === 'bullish' ? 'text-tertiary' : s === 'bearish' ? 'tex
 const sigArrow = s => s === 'bullish' ? '▲' : s === 'bearish' ? '▼' : '−';
 const sigLabel = s => s === 'bullish' ? 'Bullish' : s === 'bearish' ? 'Bearish' : '--';
 
-// AGENTS metadata is the single source of truth for the architecture cards.
-// `role` = one-line job description; `inputs`/`outputs` = short chip labels
-// rendered under each card. Live signal/confidence still gets painted on top
-// of this static skeleton when the dashboard updates.
+// AGENTS metadata. The `role` is a single short phrase describing what the
+// agent reads — short on purpose: the user explicitly asked for the system
+// architecture without per-agent input/output detail (those would just repeat
+// the same Bullish/Bearish output four times). The role itself implies the
+// input domain; the universal output is stated once in the section header.
 const AGENTS = [
-  { id: 'market',   label: 'Market Agent',   icon: 'show_chart',
-    role: 'Reads price action & technical momentum.',
-    inputs:  ['OHLCV candles', 'RSI', 'MACD', 'EMA'],
-    outputs: ['Bullish / Bearish', 'Confidence'] },
-  { id: 'news',     label: 'News Agent',     icon: 'newspaper',
-    role: 'Scores sentiment of recent BTC news.',
-    inputs:  ['News headlines', 'Article body'],
-    outputs: ['Bullish / Bearish', 'Confidence'] },
-  { id: 'economic', label: 'Economy Agent',  icon: 'account_balance',
-    role: 'Reads macro context — equities & rates.',
-    inputs:  ['SPY / QQQ', 'DXY', 'Yields'],
-    outputs: ['Bullish / Bearish', 'Confidence'] },
-  { id: 'onchain',  label: 'On-Chain Agent', icon: 'hub',
-    role: 'Watches whale wallets & exchange flows.',
-    inputs:  ['Whale txs', 'Exchange in/out'],
-    outputs: ['Bullish / Bearish', 'Confidence'] },
+  { id: 'market',   label: 'Market',   icon: 'show_chart',      role: 'Reads price action & momentum.' },
+  { id: 'news',     label: 'News',     icon: 'newspaper',       role: 'Reads recent BTC news.'         },
+  { id: 'economic', label: 'Economy',  icon: 'account_balance', role: 'Reads macro: equities & rates.' },
+  { id: 'onchain',  label: 'On-Chain', icon: 'hub',             role: 'Reads whale & exchange flows.'  },
 ];
 
-// Build the 4 agent cards in the architecture grid. Each card has two zones:
-//   1. Static metadata — name, role, INPUTS chips, OUTPUTS chips. Pulled
-//      from the AGENTS array; this is the architecture reference users come
-//      back to.
-//   2. Live readout — signal + confidence painted by the dashboard JS via
-//      #flow-<id>-sig / #flow-<id>-conf. Sits at the bottom so the static
-//      structure stays visually anchored.
-const _chipCls = 'text-micro font-medium px-2 py-0.5 rounded-md bg-white dark:bg-dk-card border border-border-default dark:border-dk-border text-ink-secondary';
+// Build the 4 agent cells. Each cell is intentionally minimal: name, role
+// (one phrase that implies the data source), then the live signal/confidence
+// at the bottom so the page stays a real-time view, not a docs page.
 $('flow-agents').innerHTML = AGENTS.map(a => `
   <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-md p-3">
-    <div class="flex items-center gap-2 mb-1.5">
+    <div class="flex items-center gap-2 mb-1">
       <span class="material-symbols-outlined text-primary text-[16px]">${a.icon}</span>
-      <p class="text-micro uppercase text-ink-primary dark:text-on-surface">${a.label}</p>
+      <p class="text-label font-semibold text-ink-primary dark:text-on-surface">${a.label}</p>
     </div>
-    <p class="text-micro text-ink-secondary leading-relaxed mb-2">${a.role}</p>
-    <div class="space-y-1.5 pt-2 border-t border-border-default/60 dark:border-dk-border/60">
-      <div>
-        <p class="text-micro uppercase text-ink-tertiary mb-1">Inputs</p>
-        <div class="flex flex-wrap gap-1">${a.inputs.map(i => `<span class="${_chipCls}">${i}</span>`).join('')}</div>
-      </div>
-      <div>
-        <p class="text-micro uppercase text-ink-tertiary mb-1">Outputs</p>
-        <div class="flex flex-wrap gap-1">${a.outputs.map(o => `<span class="${_chipCls}">${o}</span>`).join('')}</div>
-      </div>
-    </div>
-    <div class="mt-2 pt-2 border-t border-border-default/60 dark:border-dk-border/60 text-center">
-      <p class="text-body font-semibold leading-none" id="flow-${a.id}-sig">--</p>
-      <p class="text-micro text-ink-secondary mt-1">Confidence: <span class="tabular text-ink-primary dark:text-on-surface" id="flow-${a.id}-conf">--</span></p>
+    <p class="text-micro text-ink-secondary leading-snug mb-2 min-h-[2.4em]">${a.role}</p>
+    <div class="pt-2 border-t border-border-default/60 dark:border-dk-border/60 flex items-baseline justify-between gap-2">
+      <p class="text-label font-semibold leading-none" id="flow-${a.id}-sig">--</p>
+      <p class="text-micro text-ink-tertiary"><span class="tabular text-ink-primary dark:text-on-surface" id="flow-${a.id}-conf">--</span></p>
     </div>
   </div>`).join('');
 
@@ -793,14 +769,20 @@ function _showWalletError(msg) {
   _setText('stat-btc-usd',          '—');
 }
 
+// Wallet's mini "View performance" teaser — short profit + ROI string,
+// linking through to /dashboard for the full breakdown. The big Profit
+// and Win Rate cards moved to /dashboard so the wallet stays asset-only.
 function _renderLiveProfit(portfolio) {
   if (window._initialCapital == null || portfolio == null) return;
   const profit = portfolio - window._initialCapital;
   const roi    = window._initialCapital > 0 ? (profit / window._initialCapital) * 100 : 0;
-  _setText('stat-total-profit', (profit >= 0 ? '+$' : '-$') + fmt(Math.abs(profit)));
-  const tp = $('stat-total-profit');
-  if (tp) tp.className = 'text-display tabular ' + (profit >= 0 ? 'text-tertiary' : 'text-error');
-  _setText('stat-roi', (roi >= 0 ? '+' : '') + roi.toFixed(2) + '% ROI');
+  const sign   = profit >= 0 ? '+' : '−';
+  const txt    = `${sign}$${fmt(Math.abs(profit))} · ${(roi >= 0 ? '+' : '')}${roi.toFixed(1)}%`;
+  const el     = $('stat-total-profit-mini');
+  if (el) {
+    el.textContent = txt;
+    el.className = 'tabular font-semibold ' + (profit >= 0 ? 'text-tertiary' : 'text-error');
+  }
 }
 
 async function fetchWallet() {
@@ -878,7 +860,8 @@ async function fetchHistory() {
       $('hero-position').textContent   = '--';
       $('hero-meta').textContent       = 'Run your first analysis to populate this dashboard.';
       $('hero-reason').textContent     = 'No trade history yet. Click "Run Analysis Now" to start.';
-      ['stat-total-profit','stat-winrate','stat-roi','stat-trades'].forEach(id => { const el = $(id); if (el) el.textContent = '--'; });
+      _setText('stat-total-profit-mini', '--');
+      renderRecentActivity([]);
       // Drain any "Loading…" placeholders in admin sections so the empty
       // state isn't mistaken for a stuck spinner. The feed/section is hidden
       // for non-admins anyway via .admin-only.
@@ -1020,29 +1003,28 @@ async function fetchHistory() {
     // (Old "What each AI saw today" panel was merged into the flow-agents
     // cards above — single source of truth for agent vote + impact + trust.)
 
-    // Quick stats — anchor profit/ROI to LIVE portfolio value, not last DB snapshot.
-    const first    = rows[0];
+    // Profit/ROI anchored to LIVE portfolio when available; falls back to the
+    // DB cumulative until the wallet endpoint resolves. Profit + ROI now live
+    // in the wallet's mini "View performance" teaser (stat-total-profit-mini)
+    // — the big stat cards moved to /dashboard.
+    const first = rows[0];
     window._initialCapital = parseFloat(first.portfolio_before || first.portfolio_after || 0);
     if (window._livePortfolio != null) {
       _renderLiveProfit(window._livePortfolio);
     } else {
-      // Fall back to DB cumulative until wallet loads
-      $('stat-total-profit').textContent = (cumPnl >= 0 ? '+$' : '-$') + fmt(Math.abs(cumPnl));
-      $('stat-total-profit').className   = 'text-display tabular ' + (cumPnl >= 0 ? 'text-tertiary' : 'text-error');
       const roi = window._initialCapital > 0 ? (cumPnl / window._initialCapital) * 100 : 0;
-      $('stat-roi').textContent = (roi >= 0 ? '+' : '') + roi.toFixed(2) + '% ROI';
+      const sign = cumPnl >= 0 ? '+' : '−';
+      const teaser = $('stat-total-profit-mini');
+      if (teaser) {
+        teaser.textContent = `${sign}$${fmt(Math.abs(cumPnl))} · ${(roi >= 0 ? '+' : '')}${roi.toFixed(1)}%`;
+        teaser.className = 'tabular font-semibold ' + (cumPnl >= 0 ? 'text-tertiary' : 'text-error');
+      }
     }
 
-    // Win-rate cards were moved to /dashboard. Compute the values defensively
-    // so other stats that depend on `executed` keep working, and use the
-    // null-guard helpers in case the IDs come back later.
-    const executed = rows.filter(r => r.execution_status === 'executed' && (r.action === 'BUY' || r.action === 'SELL'));
-    const wins     = executed.filter(r => parseFloat(r.pnl_usdt || 0) > 0);
-    const wr       = executed.length ? Math.round(wins.length / executed.length * 100) : 0;
-    _setText('stat-winrate', wr + '%');
-    const wrEl = $('stat-winrate');
-    if (wrEl) wrEl.className = 'text-heading tabular ' + (wr >= 50 ? 'text-tertiary' : 'text-error');
-    _setText('stat-trades', `${executed.length} executed · ${rows.length} total`);
+    // Recent Activity — last 3 history rows, populated from the same
+    // payload (no extra fetch). Win-rate / trade-count cards moved to
+    // /dashboard so they're not computed here anymore.
+    renderRecentActivity(rows);
 
     // System status — friendly status text
     const statusFriendly = {
@@ -1079,6 +1061,9 @@ async function fetchHistory() {
     $('hero-position').textContent   = '--';
     $('hero-meta').textContent       = '--';
     $('hero-reason').textContent = "Couldn't reach the server. Check your internet, then refresh the page.";
+    // Drain Recent Activity skeleton — without this, the loading rows
+    // stay forever after both retries fail.
+    renderRecentActivity([]);
     Toast.show("Couldn't load your trades — try refreshing", 'error');
   }
 }
@@ -1138,6 +1123,52 @@ async function fetchMetaWeights() {
       wrap.innerHTML = AGENTS.map(a =>
         paintWeight(META_LABEL[a.id] || a.id, a.icon, w[a.id], prev[a.id])
       ).join('');
+    }
+
+    // ─── Dashboard Agent Consensus Bar — single stacked bar + legend.
+    // Same visual language as the Meta page consensus bar, populated from
+    // the same weights payload. Replaces the need to scroll to "How this
+    // decision was made" just to see who pulled the lever.
+    const AGENT_COLORS = {
+      market:   '#F3BA2F',
+      news:     '#006d41',
+      economic: '#3b82f6',
+      onchain:  '#a855f7',
+    };
+    const bar = $('dash-consensus-bar');
+    if (bar) {
+      bar.innerHTML = AGENTS.map(a => {
+        const wPct = ((w[a.id] || 0) * 100).toFixed(2);
+        const color = AGENT_COLORS[a.id] || '#848E9C';
+        return `<div class="h-full transition-all duration-700"
+                     style="width: ${wPct}%; background: ${color};"
+                     title="${a.label}: ${wPct}%"></div>`;
+      }).join('');
+    }
+    const legend = $('dash-consensus-legend');
+    if (legend) {
+      legend.innerHTML = AGENTS.map(a => {
+        const cur   = w[a.id]    || 0;
+        const old   = prev[a.id] || 0;
+        const delta = cur - old;
+        const arrow = delta >  0.005 ? '↑' : delta < -0.005 ? '↓' : '→';
+        const arrowCls = delta >  0.005 ? 'text-tertiary'
+                       : delta < -0.005 ? 'text-error'
+                       : 'text-ink-tertiary';
+        const color = AGENT_COLORS[a.id] || '#848E9C';
+        return `
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-sm flex-shrink-0" style="background: ${color};"></span>
+            <div class="min-w-0 flex-1">
+              <p class="text-label font-semibold text-ink-primary dark:text-on-surface truncate leading-tight">${a.label}</p>
+              <p class="text-micro text-ink-tertiary truncate">${META_LABEL[a.id] || a.id}</p>
+            </div>
+            <p class="text-numeric tabular text-ink-primary dark:text-on-surface flex-shrink-0">
+              ${(cur * 100).toFixed(0)}%
+              <span class="${arrowCls} ml-0.5">${arrow}</span>
+            </p>
+          </div>`;
+      }).join('');
     }
 
     // Cache the live weights so fetchHistory can use them when computing
@@ -1280,6 +1311,67 @@ window._onboardSetTrades = v => { _onboardState.trades = v; refreshOnboarding();
   if (u && u.has_binance_keys === true)  _onboardState.keys = true;
   if (u && u.has_binance_keys === false) _onboardState.keys = false;
   refreshOnboarding();
+}
+
+// ── Recent Activity feed (user-facing) ──────────────────────────────────
+// Last 3 history rows in a compact 2-line-per-row layout. Each row reads:
+//   line 1: date · action badge · BTC price at trade time
+//   line 2: agent vote summary ("3/4 bullish") · P&L if closed
+// Anchors on the same /api/history payload that powers the hero — no extra
+// fetch. "View all" link in the card header deep-links to /dashboard.
+function renderRecentActivity(rows) {
+  const list = $('recent-activity-list');
+  if (!list) return;
+
+  if (!rows || !rows.length) {
+    list.innerHTML = `
+      <div class="flex-1 flex items-center justify-center py-8 text-center">
+        <div>
+          <p class="text-body text-ink-secondary mb-1">No activity yet</p>
+          <p class="text-label text-ink-tertiary">Run your first analysis to populate this list.</p>
+        </div>
+      </div>`;
+    return;
+  }
+
+  const recent = rows.slice(-3).reverse();
+  const SOURCES = ['market', 'news', 'economic', 'onchain'];
+
+  list.innerHTML = recent.map(r => {
+    const action = (r.action || 'HOLD').toUpperCase();
+    const actionCls = action === 'BUY'  ? 'bg-tertiary-soft text-tertiary'
+                    : action === 'SELL' ? 'bg-error-bg text-error'
+                                        : 'bg-surface dark:bg-dk-bg text-ink-secondary';
+    const price = parseFloat(r.btc_price || 0);
+    const pnl   = parseFloat(r.pnl_usdt  || 0);
+
+    // Vote summary — count agents with a directional signal (bullish OR
+    // bearish > the other), surface the dominant lean.
+    let bull = 0, bear = 0;
+    SOURCES.forEach(s => {
+      if (r[s + '_signal'] === 'bullish') bull++;
+      else if (r[s + '_signal'] === 'bearish') bear++;
+    });
+    let voteTxt = '';
+    if (bull > bear)        voteTxt = `${bull}/${SOURCES.length} bullish`;
+    else if (bear > bull)   voteTxt = `${bear}/${SOURCES.length} bearish`;
+    else if (bull || bear)  voteTxt = 'Agents split';
+    else                    voteTxt = 'No signals';
+
+    const pnlTxt = pnl !== 0
+      ? `<span class="tabular font-semibold ${pnl > 0 ? 'text-tertiary' : 'text-error'}">${pnl > 0 ? '+' : '−'}$${fmt(Math.abs(pnl))}</span>`
+      : '';
+
+    return `
+      <div class="py-3 first:pt-0 last:pb-0 flex items-center gap-3">
+        <span class="px-2 py-0.5 rounded-md text-micro font-semibold uppercase ${actionCls}">${action}</span>
+        <div class="min-w-0 flex-1">
+          <p class="text-label tabular text-ink-primary dark:text-on-surface">${r.date || '--'} · $${fmt(price)}</p>
+          <p class="text-micro text-ink-tertiary truncate">${voteTxt}</p>
+        </div>
+        ${pnlTxt}
+      </div>`;
+  }).join('');
 }
 
 // ── Admin: Recent errors feed ────────────────────────────────────────────

@@ -40,80 +40,84 @@
   </div>
 </header>
 
-<!-- Wallet row — mirrors the wallet panel on the main page so the trading
-     dashboard opens with the same balance snapshot the user sees on /.
-     Same card chrome and typography tokens as the performance grid below. -->
+<!-- Headline summary — one-sentence tl;dr of the headline numbers so the
+     user gets the answer in a single glance before scanning cards. -->
+<p id="dashboard-headline" class="text-heading text-ink-secondary mb-4">&nbsp;</p>
+
+<!-- Hero strip — three primary KPIs at the top of the visual hierarchy.
+     Bigger value (text-3xl), generous padding (p-6 sm:p-8), and a detail
+     line that carries the secondary context (cash/BTC split, realised vs
+     unrealised, vs Buy & Hold). The Wallet row's Cash + Bitcoin breakdown
+     was folded into Total Portfolio's detail so the top is 3 cards, not 6. -->
 <section class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
-  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
-    <p class="text-micro uppercase text-ink-secondary mb-1">Total Portfolio<span class="help-icon" data-tip="Cash + BTC value at the current price.">?</span></p>
-    <p class="text-numeric-lg tabular text-ink-primary dark:text-on-surface" id="stat-wallet-portfolio">
-      <span class="skeleton inline-block h-7 w-24"></span>
-    </p>
-    <p class="text-label text-ink-tertiary mt-1" id="stat-wallet-portfolio-detail">&nbsp;</p>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-6 sm:p-8">
+    <p class="text-micro uppercase text-ink-secondary mb-2">Total Portfolio<span class="help-icon" data-tip="Cash + BTC value at the current price. Always live — not affected by the time-range tabs above.">?</span></p>
+    <p class="text-3xl tabular font-semibold text-ink-primary dark:text-on-surface" id="stat-wallet-portfolio"><span class="skeleton inline-block h-8 w-32"></span></p>
+    <p class="text-label text-ink-tertiary mt-2" id="stat-wallet-portfolio-detail">&nbsp;</p>
   </div>
-  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
-    <p class="text-micro uppercase text-ink-secondary mb-1">Cash (USDT)<span class="help-icon" data-tip="USDT cash balance available to trade right now.">?</span></p>
-    <p class="text-numeric-lg tabular text-ink-primary dark:text-on-surface" id="stat-cash">
-      <span class="skeleton inline-block h-7 w-24"></span>
-    </p>
-    <p class="text-label text-ink-tertiary mt-1" id="stat-cash-detail">&nbsp;</p>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-6 sm:p-8">
+    <p class="text-micro uppercase text-ink-secondary mb-2">Total Profit<span class="help-icon" data-tip="Live portfolio − starting capital. Includes UNREALIZED gains/losses on BTC you currently hold (not just closed trades).">?</span></p>
+    <p class="text-3xl tabular font-semibold" id="stat-pnl"><span class="skeleton inline-block h-8 w-28"></span></p>
+    <p class="text-label text-ink-tertiary mt-2" id="stat-pnl-detail">&nbsp;</p>
   </div>
-  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
-    <p class="text-micro uppercase text-ink-secondary mb-1">Bitcoin<span class="help-icon" data-tip="BTC quantity you currently hold. The detail line shows USD value at the current price.">?</span></p>
-    <p class="text-numeric-lg tabular text-ink-primary dark:text-on-surface" id="stat-btc-amount">
-      <span class="skeleton inline-block h-7 w-24"></span>
-    </p>
-    <p class="text-label text-ink-tertiary mt-1 tabular" id="stat-btc-usd">&nbsp;</p>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-6 sm:p-8">
+    <p class="text-micro uppercase text-ink-secondary mb-2">Total Return<span class="help-icon" data-tip="Total Profit as a % of starting capital. +5% means your money grew by 5%.">?</span></p>
+    <p class="text-3xl tabular font-semibold" id="stat-roi"><span class="skeleton inline-block h-8 w-24"></span></p>
+    <p class="text-label text-ink-tertiary mt-2" id="stat-roi-vs-bh">&nbsp;</p>
+    <p id="stat-roi-vs-system" class="admin-only text-label text-ink-tertiary mt-1">&nbsp;</p>
   </div>
 </section>
 
-<!-- Performance grid — every trading stat the page tracks, all 10 cards in
-     a single uniform 5-col grid (2-col on mobile). Same chrome, padding,
-     typography tokens, and detail line height as the wallet row above so
-     the surface reads as one consistent set. No expand/collapse. -->
+<!-- Performance row — secondary tier. Same chrome but smaller value
+     (text-numeric-lg) and tighter padding so the eye reads them as a
+     supporting band underneath the hero, not as peers. -->
 <section class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-  <!-- Row 1 — headline P&L + decision quality + activity volume. -->
-  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
-    <p class="text-micro uppercase text-ink-secondary mb-1">Total Profit<span class="help-icon" data-tip="Live portfolio − starting capital. Includes UNREALIZED gains/losses on BTC you currently hold (not just closed trades).">?</span></p>
-    <p class="text-numeric-lg tabular" id="stat-pnl"><span class="skeleton inline-block h-7 w-24"></span></p>
-    <p class="text-label text-ink-tertiary mt-1" id="stat-pnl-detail">&nbsp;</p>
-  </div>
-  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
-    <p class="text-micro uppercase text-ink-secondary mb-1">Total Return<span class="help-icon" data-tip="Total Profit as a % of starting capital. +5% means your money grew by 5%.">?</span></p>
-    <p class="text-numeric-lg tabular" id="stat-roi"><span class="skeleton inline-block h-7 w-24"></span></p>
-    <p id="stat-roi-vs-system" class="admin-only text-label text-ink-tertiary mt-1">&nbsp;</p>
-  </div>
-  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-5">
     <p class="text-micro uppercase text-ink-secondary mb-1">Win Rate<span class="help-icon" data-tip="Share of CLOSED trades that ended in profit. Open positions aren't counted (they're paper gains/losses until you sell).">?</span></p>
-    <p class="text-numeric-lg tabular text-tertiary" id="stat-winrate"><span class="skeleton inline-block h-7 w-24"></span></p>
+    <p class="text-numeric-lg tabular text-tertiary" id="stat-winrate"><span class="skeleton inline-block h-6 w-20"></span></p>
     <p class="text-label text-ink-tertiary mt-1" id="stat-winrate-detail">&nbsp;</p>
   </div>
-  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-5">
     <p class="text-micro uppercase text-ink-secondary mb-1">Current Streak<span class="help-icon" data-tip="How many wins (W) or losses (L) in a row right now.">?</span></p>
-    <p class="text-numeric-lg tabular" id="stat-streak"><span class="skeleton inline-block h-7 w-24"></span></p>
+    <p class="text-numeric-lg tabular" id="stat-streak"><span class="skeleton inline-block h-6 w-20"></span></p>
     <p class="text-label text-ink-tertiary mt-1" id="stat-streak-detail">&nbsp;</p>
   </div>
-
-  <!-- Row 2 — trade extremes + activity volume. -->
-  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
-    <p class="text-micro uppercase text-ink-secondary mb-1">Biggest Win<span class="help-icon" data-tip="The single trade that made the most profit.">?</span></p>
-    <p class="text-numeric-lg tabular text-tertiary" id="stat-best"><span class="skeleton inline-block h-7 w-24"></span></p>
-    <p class="text-label text-ink-tertiary mt-1" id="stat-best-detail">&nbsp;</p>
-  </div>
-  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
-    <p class="text-micro uppercase text-ink-secondary mb-1">Biggest Loss<span class="help-icon" data-tip="The single trade that lost the most money.">?</span></p>
-    <p class="text-numeric-lg tabular text-error" id="stat-worst"><span class="skeleton inline-block h-7 w-24"></span></p>
-    <p class="text-label text-ink-tertiary mt-1" id="stat-worst-detail">&nbsp;</p>
-  </div>
-  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-5">
     <p class="text-micro uppercase text-ink-secondary mb-1">Total Trades<span class="help-icon" data-tip="How many trades have been recorded in this view.">?</span></p>
-    <p class="text-numeric-lg tabular text-ink-primary dark:text-on-surface" id="stat-total"><span class="skeleton inline-block h-7 w-24"></span></p>
+    <p class="text-numeric-lg tabular text-ink-primary dark:text-on-surface" id="stat-total"><span class="skeleton inline-block h-6 w-20"></span></p>
     <p class="text-label text-ink-tertiary mt-1" id="stat-total-detail">&nbsp;</p>
   </div>
-  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6">
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-5">
     <p class="text-micro uppercase text-ink-secondary mb-1">Avg Trade Size<span class="help-icon" data-tip="On average, what percent of your money was used per trade.">?</span></p>
-    <p class="text-numeric-lg tabular text-ink-primary dark:text-on-surface" id="stat-avgpos"><span class="skeleton inline-block h-7 w-24"></span></p>
+    <p class="text-numeric-lg tabular text-ink-primary dark:text-on-surface" id="stat-avgpos"><span class="skeleton inline-block h-6 w-20"></span></p>
     <p class="text-label text-ink-tertiary mt-1" id="stat-avgpos-detail">&nbsp;</p>
+  </div>
+</section>
+
+<!-- Highlights row — tertiary. Inline format (label left, value+date right)
+     so each card reads as a single horizontal line. Smaller still — the
+     value uses text-numeric, not text-numeric-lg. The Profit per Trade chart
+     was removed because these two rows already tell that story. -->
+<section class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="material-symbols-outlined text-tertiary text-[18px]">trending_up</span>
+      <p class="text-micro uppercase text-ink-secondary">Biggest Win<span class="help-icon" data-tip="The single trade that made the most profit.">?</span></p>
+    </div>
+    <p class="text-right tabular whitespace-nowrap">
+      <span class="text-numeric font-semibold text-tertiary" id="stat-best">--</span>
+      <span class="text-label text-ink-tertiary ml-2" id="stat-best-detail">&nbsp;</span>
+    </p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="material-symbols-outlined text-error text-[18px]">trending_down</span>
+      <p class="text-micro uppercase text-ink-secondary">Biggest Loss<span class="help-icon" data-tip="The single trade that lost the most money.">?</span></p>
+    </div>
+    <p class="text-right tabular whitespace-nowrap">
+      <span class="text-numeric font-semibold text-error" id="stat-worst">--</span>
+      <span class="text-label text-ink-tertiary ml-2" id="stat-worst-detail">&nbsp;</span>
+    </p>
   </div>
 </section>
 
@@ -124,15 +128,6 @@
 <section class="bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border mb-4">
   <div class="flex items-center justify-between mb-4 gap-3 flex-wrap">
     <h3 class="text-heading text-ink-primary dark:text-on-surface">Portfolio Growth</h3>
-    <!-- vs Buy & Hold pill — kept neutral on purpose. Buy & Hold is a
-         reference benchmark, not a target the bot is competing against;
-         colouring this green/red turned the dashboard into a comparison
-         scoreboard and pulled focus away from absolute performance. -->
-    <span id="perf-kpi-vshodl"
-          class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md tabular text-micro text-ink-secondary border border-border-default dark:border-dk-border">
-      <span class="uppercase tracking-wider text-ink-tertiary">vs Buy &amp; Hold</span>
-      <span id="perf-kpi-vshodl-val" class="font-semibold text-ink-secondary">—</span>
-    </span>
   </div>
 
   <!-- Legend chips — only the two main series; Buy/Sell point markers are
@@ -159,13 +154,15 @@
   </p>
 </section>
 
-<!-- Row 2 — Agent voting (50%) · Profit per Trade (33%) · Trade mix donut (17%).
-     Voting gets the most width because it carries the most data; P&L
-     keeps enough room for ~10 closed-trade bars without crowding; the
-     donut is a quick-glance tally and doesn't need much. -->
+<!-- Row 2 — Agent Voting (8/12) + Trade Mix donut (4/12).
+     Profit per Trade was removed because Biggest Win / Biggest Loss in the
+     Highlights row above already cover the per-trade outcome story. With
+     two cards instead of three, Agent Voting gets the room it needs to
+     show all four agents clearly and Trade Mix gets enough width that the
+     donut doesn't crush. -->
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-4">
   <!-- Agent voting -->
-  <section class="lg:col-span-6 bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border flex flex-col">
+  <section class="lg:col-span-8 bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border flex flex-col">
     <div class="flex items-baseline justify-between mb-1">
       <h3 class="text-heading text-ink-primary dark:text-on-surface">Agent Voting</h3>
       <span class="text-label text-ink-tertiary"><span id="sigmix-total" class="tabular-nums font-semibold text-ink-secondary">--</span> checks</span>
@@ -186,22 +183,8 @@
     </div>
   </section>
 
-  <!-- Profit per Trade -->
+  <!-- Trade mix donut — wider now (col-span-4) so the donut breathes. -->
   <section class="lg:col-span-4 bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border flex flex-col">
-    <div class="flex items-baseline justify-between mb-1">
-      <h3 class="text-heading text-ink-primary dark:text-on-surface">Profit per Trade</h3>
-    </div>
-    <p id="pnl-insight" class="text-label text-ink-secondary mb-3">&nbsp;</p>
-    <div class="flex-1 min-h-[200px] relative">
-      <div class="absolute inset-0 skeleton rounded-md" id="pnl-loading"></div>
-      <canvas id="pnl-chart"></canvas>
-    </div>
-  </section>
-
-  <!-- Trade mix donut — narrow card, glance-only.
-       Three numbered swatches under the donut replace the old big stat
-       tiles; together they're the entire breakdown in ~30 chars. -->
-  <section class="lg:col-span-2 bg-white dark:bg-dk-card rounded-xl p-5 sm:p-6 border border-border-default dark:border-dk-border flex flex-col">
     <h3 class="text-heading text-ink-primary dark:text-on-surface mb-1">Trade Mix</h3>
     <p id="action-insight" class="text-label text-ink-secondary mb-3">&nbsp;</p>
     <!-- Square donut wrapper — centered, capped at 180px so the chart
@@ -460,7 +443,7 @@ function parseReasons(raw) {
   }
 }
 
-let perfChart = null, pnlChart = null;
+let perfChart = null;
 let _rows = [];           // rows currently in scope (after range filter)
 let _allRows = [];        // every row from the most recent /api/history fetch
 let _walletData = null;   // last successful /api/wallet payload
@@ -581,22 +564,14 @@ async function loadAll(forceRefresh = true) {
     const portfolio = Number(_walletData.portfolio ?? (usdt + btcQty * btcPrice));
     const btcUsd   = btcQty * btcPrice;
     $('stat-wallet-portfolio').textContent = '$' + fmt(portfolio);
-    $('stat-cash').textContent             = '$' + fmt(usdt);
-    $('stat-btc-amount').textContent       = btcQty.toFixed(6);
-    $('stat-btc-usd').textContent          = '≈ $' + fmt(btcUsd);
     const portDetail = $('stat-wallet-portfolio-detail');
     if (portDetail) portDetail.textContent = '$' + fmt(usdt) + ' cash + ' + btcQty.toFixed(6) + ' BTC';
-    const cashDetail = $('stat-cash-detail');
-    if (cashDetail) cashDetail.textContent = 'available to trade';
   } else {
-    ['stat-wallet-portfolio','stat-cash','stat-btc-amount','stat-btc-usd'].forEach(id => {
-      const el = $(id); if (el) el.textContent = '--';
-    });
+    const port = $('stat-wallet-portfolio'); if (port) port.textContent = '--';
     if (forceRefresh) Toast.show('Could not load wallet data', 'warn');
   }
 
   $('perf-loading').style.display = 'none';
-  $('pnl-loading').style.display  = 'none';
 
   // Apply the active time-period filter — empty result is handled below
   // with a friendly "no trades in this range" empty state (vs. the
@@ -634,22 +609,25 @@ async function loadAll(forceRefresh = true) {
               </div>
             </td></tr>`);
 
-    ['stat-pnl','stat-winrate','stat-total','stat-best','stat-worst','stat-streak','stat-avgpos','stat-roi'].forEach(id => {
-      const el = $(id); if (!el) return;
-      el.textContent = '--';
-      // Every stat card uses the same numeric size now — Wallet row + perf
-      // grid share one chrome. Painters that run after a successful fetch
-      // reapply the proper green/red colour, but keep the same size token.
-      el.className = 'text-numeric-lg tabular text-ink-secondary';
-    });
+    // Three tiers — Hero (stat-pnl/stat-roi) is text-3xl, Performance is
+    // text-numeric-lg, Highlights (stat-best/stat-worst) is inline text-numeric.
+    // Painters that run after a successful fetch reapply the green/red colour
+    // but always keep the size class consistent with the tier.
+    [['stat-pnl',     'text-3xl tabular font-semibold text-ink-secondary'],
+     ['stat-roi',     'text-3xl tabular font-semibold text-ink-secondary'],
+     ['stat-winrate', 'text-numeric-lg tabular text-ink-secondary'],
+     ['stat-streak',  'text-numeric-lg tabular text-ink-secondary'],
+     ['stat-total',   'text-numeric-lg tabular text-ink-secondary'],
+     ['stat-avgpos',  'text-numeric-lg tabular text-ink-secondary'],
+     ['stat-best',    'text-numeric font-semibold text-ink-secondary'],
+     ['stat-worst',   'text-numeric font-semibold text-ink-secondary'],
+    ].forEach(([id, cls]) => { const el = $(id); if (el) { el.textContent = '--'; el.className = cls; } });
     // Wipe detail lines too so a prior range's text doesn't bleed under the empty value.
-    ['stat-pnl-detail','stat-winrate-detail','stat-total-detail','stat-best-detail','stat-worst-detail'].forEach(id => {
+    ['stat-pnl-detail','stat-winrate-detail','stat-total-detail','stat-best-detail','stat-worst-detail','stat-roi-vs-bh'].forEach(id => {
       const el = $(id); if (el) el.innerHTML = '&nbsp;';
     });
-    // Reset the vs-Buy-and-Hold pill value (classes are static now —
-    // the pill is always neutral, so no class-swap is needed).
-    const _vsVal = $('perf-kpi-vshodl-val');
-    if (_vsVal) _vsVal.textContent = '—';
+    // vs-B&H detail (now lives inside the Total Return card) gets cleared
+    // alongside the other stat detail lines above.
     const _gapNote = $('perf-gap-note'); if (_gapNote) _gapNote.classList.add('hidden');
     const _chartRange = $('chart-range'); if (_chartRange) _chartRange.textContent = '--';
     ['action-loading','sigmix-loading'].forEach(id => $(id) && ($(id).style.display = 'none'));
@@ -657,15 +635,15 @@ async function loadAll(forceRefresh = true) {
     // Wipe any chart instances from a prior range so they don't render
     // ghost data behind the empty state overlay.
     if (perfChart)   { perfChart.destroy();   perfChart = null;   }
-    if (pnlChart)    { pnlChart.destroy();    pnlChart = null;    }
     if (sigmixChart) { sigmixChart.destroy(); sigmixChart = null; }
     if (mixChart)    { mixChart.destroy();    mixChart = null;    }
     ['action-buy','action-sell','action-hold','sigmix-total'].forEach(id => {
       const el = $(id); if (el) el.textContent = '--';
     });
-    ['action-insight','sigmix-insight','pnl-insight'].forEach(id => {
+    ['action-insight','sigmix-insight'].forEach(id => {
       const el = $(id); if (el) el.innerHTML = '&nbsp;';
     });
+    const _hl = $('dashboard-headline'); if (_hl) _hl.innerHTML = '&nbsp;';
     _renderChartEmptyStates(filteredOut);
 
     $('table-count').textContent = filteredOut ? '0 of ' + _allRows.length + ' shown' : '--';
@@ -690,7 +668,7 @@ async function loadAll(forceRefresh = true) {
     ? (livePortfolio - startCapEarly)
     : realisedPnl;
   $('stat-pnl').textContent = (totalProfit >= 0 ? '+' : '') + fmt(totalProfit);
-  $('stat-pnl').className   = 'text-numeric-lg tabular ' + (totalProfit >= 0 ? 'text-tertiary' : 'text-error');
+  $('stat-pnl').className   = 'text-3xl tabular font-semibold ' + (totalProfit >= 0 ? 'text-tertiary' : 'text-error');
 
   // Realized vs unrealized split — the unrealized portion is whatever is left
   // after subtracting the closed-trade cumulative from the live total. Surface
@@ -740,22 +718,37 @@ async function loadAll(forceRefresh = true) {
     }
   }
 
+  // Headline summary — one-sentence tl;dr above the cards. Reads like the
+  // answer to "how am I doing?" so the user doesn't have to assemble it
+  // from individual cards. Skips the win-rate clause when there are no
+  // closed trades (would just say "0% of 0").
+  const headlineEl = $('dashboard-headline');
+  if (headlineEl) {
+    const dir   = totalProfit >= 0 ? 'Up' : 'Down';
+    const cls   = totalProfit >= 0 ? 'text-tertiary' : 'text-error';
+    const money = '$' + fmt(Math.abs(totalProfit));
+    const pct   = (totalProfit >= 0 ? '+' : '−') + Math.abs(roi).toFixed(2) + '%';
+    let html =
+      `<span class="${cls} font-semibold">${dir} ${money} (${pct})</span>` +
+      ` over <span class="font-semibold">${rows.length}</span> trade${rows.length === 1 ? '' : 's'}`;
+    if (closed.length) html += ` · <span class="font-semibold">${wr}%</span> win rate`;
+    headlineEl.innerHTML = html;
+  }
+
   const pnls = rows.map(r => parseFloat(r.pnl_usdt || 0));
   const best = Math.max(...pnls);
-  $('stat-best').textContent = best > 0 ? '+' + fmt(best) : '$0.00';
+  $('stat-best').textContent = best > 0 ? '+$' + fmt(best) : '$0.00';
   const bestDetail = $('stat-best-detail');
   if (bestDetail) {
-    if (best > 0) bestDetail.textContent = rows[pnls.indexOf(best)]?.date || '';
-    else          bestDetail.innerHTML  = '&nbsp;';
+    bestDetail.textContent = best > 0 ? '· ' + (rows[pnls.indexOf(best)]?.date || '') : '';
   }
 
   // Secondary stats
   const worst = Math.min(...pnls);
-  $('stat-worst').textContent = worst < 0 ? fmt(worst) : '$0.00';
+  $('stat-worst').textContent = worst < 0 ? '−$' + fmt(Math.abs(worst)) : '$0.00';
   const worstDetail = $('stat-worst-detail');
   if (worstDetail) {
-    if (worst < 0) worstDetail.textContent = rows[pnls.indexOf(worst)]?.date || '';
-    else           worstDetail.innerHTML  = '&nbsp;';
+    worstDetail.textContent = worst < 0 ? '· ' + (rows[pnls.indexOf(worst)]?.date || '') : '';
   }
 
   // (stat-avg-pnl card removed from UI; computation kept out of the way)
@@ -799,7 +792,7 @@ async function loadAll(forceRefresh = true) {
   // never disagree (live portfolio − start capital, not realised-only PnL).
   const roi = startCap > 0 ? (totalProfit / startCap) * 100 : 0;
   $('stat-roi').textContent = (roi >= 0 ? '+' : '') + roi.toFixed(2) + '%';
-  $('stat-roi').className   = 'text-numeric-lg tabular ' + (roi >= 0 ? 'text-tertiary' : 'text-error');
+  $('stat-roi').className   = 'text-3xl tabular font-semibold ' + (roi >= 0 ? 'text-tertiary' : 'text-error');
   _renderRoiVsSystem(roi);
 
   // (stat-vshodl and stat-mdd cards were removed from the dashboard.)
@@ -864,15 +857,16 @@ async function loadAll(forceRefresh = true) {
   const hodlRoi  = (lastHodl && startCap > 0) ? ((lastHodl - startCap) / startCap) * 100 : null;
   const vsHodl   = hodlRoi != null ? roi - hodlRoi : null;
 
-  // Pill — always neutral. Buy & Hold is a reference benchmark, not a
-  // target the bot competes against, so no green/red colouring.
-  const vsValEl = $('perf-kpi-vshodl-val');
-  if (vsValEl) {
+  // vs Buy & Hold — moved out of the chart-card pill into the Total
+  // Return card's detail line, where the comparison metric belongs.
+  // Always neutral colour: B&H is a reference benchmark, not a target.
+  const vsBhEl = $('stat-roi-vs-bh');
+  if (vsBhEl) {
     if (vsHodl == null) {
-      vsValEl.textContent = '—';
+      vsBhEl.innerHTML = '&nbsp;';
     } else {
       const sign = vsHodl >= 0 ? '+' : '−';
-      vsValEl.textContent = sign + Math.abs(vsHodl).toFixed(2) + 'pp';
+      vsBhEl.textContent = `vs Buy & Hold: ${sign}${Math.abs(vsHodl).toFixed(2)}pp`;
     }
   }
 
@@ -978,41 +972,6 @@ async function loadAll(forceRefresh = true) {
       scales: { ...chartDefaults.scales,
         y: { ...chartDefaults.scales.y,
           ticks: { ...chartDefaults.scales.y.ticks, callback: v => '$' + Number(v).toLocaleString() } } } }
-  });
-
-  // P&L card insight — counts only closed trades (non-zero pnl) so a row
-  // of zeros from open positions doesn't dilute the win/loss read.
-  const pnlInsightEl = $('pnl-insight');
-  if (pnlInsightEl) {
-    const closedPnls = pnls.filter(v => v !== 0);
-    if (!closedPnls.length) {
-      pnlInsightEl.textContent = 'No closed trades yet.';
-    } else {
-      const wins = closedPnls.filter(v => v > 0).length;
-      const losses = closedPnls.length - wins;
-      pnlInsightEl.textContent = `${wins} winning · ${losses} losing.`;
-    }
-  }
-
-  if (pnlChart) pnlChart.destroy();
-  pnlChart = new Chart($('pnl-chart'), {
-    type: 'bar',
-    data: {
-      labels: dates,
-      datasets: [{
-        label: 'P&L per trade', data: pnls,
-        backgroundColor: pnls.map(v => v >= 0 ? '#006d41' : '#ba1a1a'),
-        borderRadius: 4, borderSkipped: false
-      }]
-    },
-    options: { ...chartDefaults,
-      plugins: { ...chartDefaults.plugins,
-        legend: { display: false },
-        tooltip: { ...chartDefaults.plugins.tooltip, callbacks: { label: ctx => 'P&L: $' + fmt(ctx.raw) } } },
-      scales: { ...chartDefaults.scales,
-        x: { grid: { display: false }, ticks: { color: '#848E9C', font: { size: 8 }, maxTicksLimit: 6 } },
-        y: { ...chartDefaults.scales.y,
-          ticks: { ...chartDefaults.scales.y.ticks, callback: v => '$' + v } } } }
   });
 
   // Table rows — extracted into a helper so the action/status/search
@@ -1696,7 +1655,7 @@ function _renderChartEmptyStates(filteredOut) {
   const msg = filteredOut
     ? { icon: 'filter_list_off', title: 'No data in this range', body: 'Try a wider time period.' }
     : { icon: 'show_chart',      title: 'No data yet',           body: 'Run your first trade to see this chart.' };
-  ['perf-chart','pnl-chart','sigmix-chart','action-mix-chart'].forEach(canvasId => {
+  ['perf-chart','sigmix-chart','action-mix-chart'].forEach(canvasId => {
     const canvas = document.getElementById(canvasId);
     if (!canvas) return;
     const wrap = canvas.parentElement;
