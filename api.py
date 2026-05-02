@@ -6,6 +6,7 @@ Open: http://localhost:8000
 """
 
 import json
+import logging
 import os
 import threading
 from pathlib import Path
@@ -20,6 +21,15 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
 load_dotenv()
+
+# Structured logger for the whole app. Prefer this over print() so background
+# loops (scheduler, risk-monitor, meta-retrain) and silent except clauses end
+# up in one stream that ops can grep / filter by level.
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("btc")
 
 app = FastAPI(title="BTC Trading Terminal")
 
@@ -71,11 +81,16 @@ _scheduler_state = {
 # can be evicted. Lock guards the read-modify-write paths because the SSE
 # generator runs in a thread pool while FastAPI request handlers run on the
 # main async loop.
-import threading
-
 _LAST_ANALYSIS_TTL_SECONDS = 15 * 60   # 15-min lifetime per user
 _last_analysis: dict[int, dict] = {}   # {user_id: {"state": dict, "ts": float}}
 _last_analysis_lock = threading.Lock()
+
+# Display-only snapshot of the most recent analysis. Unlike `_last_analysis`
+# (which is popped on confirm + has a TTL for replay safety), this slot is
+# read-only and never expires — the trade page rehydrates from it on load so
+# the previous result stays visible until a new run overwrites it.
+_last_analysis_view: dict[int, dict] = {}
+_last_analysis_view_lock = threading.Lock()
 
 
 def _store_analysis(user_id: int, state: dict, ts: float | None = None) -> None:
@@ -85,6 +100,21 @@ def _store_analysis(user_id: int, state: dict, ts: float | None = None) -> None:
     import time
     with _last_analysis_lock:
         _last_analysis[user_id] = {"state": dict(state), "ts": ts if ts is not None else time.time()}
+
+
+def _store_analysis_view(user_id: int, snapshot: dict) -> None:
+    """Write the rehydration snapshot — the per-agent + meta + preview payload
+    the trade page replays on load to restore the last analysis UI."""
+    import time
+    with _last_analysis_view_lock:
+        _last_analysis_view[user_id] = {**snapshot, "ts": time.time()}
+
+
+def _peek_analysis_view(user_id: int) -> dict | None:
+    """Read-only fetch of the rehydration snapshot. Never expires."""
+    with _last_analysis_view_lock:
+        entry = _last_analysis_view.get(user_id)
+    return dict(entry) if entry else None
 
 
 def _take_analysis(user_id: int) -> tuple[dict, float] | None:
@@ -125,6 +155,43 @@ def _evict_stale_analyses() -> None:
 
 _RATE_LIMIT_RUNS            = 5     # max analyses per window
 _RATE_LIMIT_WINDOW_SECONDS  = 60    # rolling window length
+
+
+# ── Standard JSON response shape ────────────────────────────────────────────
+#
+# The eventual target shape is:
+#     success: { "ok": true,  "data": { ... } }
+#     error:   { "ok": false, "error": { "code": "...", "message": "..." } }
+#
+# Migrating every route + every frontend consumer to that shape in one pass
+# would break pages, so Pass B does an *additive* migration only:
+#   - `ok: true|false` is added everywhere it was missing (existing keys kept).
+#   - `error_code` (string) is added next to the legacy `error` (string).
+#   - The legacy `error` field stays as a plain string because templates do
+#     things like `Toast.show(r.error, …)` and `/no binance keys/i.test(d.error)`
+#     that assume a string. Future passes can migrate consumers, then collapse
+#     the two fields into the nested `{code, message}` form.
+#
+# Use _ok / _err here for any NEW response, and incrementally for existing
+# ones where it doesn't change a field that the frontend reads.
+
+def _ok(**fields) -> dict:
+    """Build a success response: `{"ok": True, ...fields}`. Existing keys are
+    preserved exactly — this only ensures `ok=True` is present."""
+    return {"ok": True, **fields}
+
+
+def _err(code: str, message: str, **extra) -> dict:
+    """Build an error response. Always includes `ok: False`, the legacy
+    string `error` (so `body.error` keeps working in templates), and a new
+    `error_code` for machine-readable handling.
+
+        code     – stable identifier, e.g. "decryption_failed", "no_keys"
+        message  – human-readable string shown to the user
+        **extra  – any extra context the route needs to expose (e.g.
+                   needs_live_confirmation=True)
+    """
+    return {"ok": False, "error": message, "error_code": code, **extra}
 
 # ── SSE one-time tickets ────────────────────────────────────────────────────
 # EventSource cannot send custom headers, so /api/run used to accept the JWT in
@@ -308,13 +375,13 @@ def _run_trade_for_user(user_id: int) -> dict:
                 result = fut.result()
                 if isinstance(result, dict):
                     state.update(result)
-            except Exception as e:
-                print(f"[scheduler-fanout] user={user_id} agent={name} failed: {e}")
+            except Exception:
+                logger.exception("scheduler-fanout: user=%s agent=%s failed", user_id, name)
 
     try:
         state = trading_manager_node(state, user_id)
     except Exception as e:
-        print(f"[scheduler-fanout] user={user_id} manager failed: {e}")
+        logger.exception("scheduler-fanout: user=%s manager failed", user_id)
         state["execution_status"] = "error"
         state["execution_details"] = {"error": str(e)}
 
@@ -327,15 +394,15 @@ def _run_trading_slot(slot: str) -> None:
     from memory.trading_memory import list_users_opted_into_slot
     try:
         users = list_users_opted_into_slot(slot)
-    except Exception as e:
-        print(f"[scheduler] slot={slot} could not load opted-in users: {e}")
+    except Exception:
+        logger.exception("scheduler: slot=%s could not load opted-in users", slot)
         return
-    print(f"[scheduler] slot={slot} firing for {len(users)} user(s)")
+    logger.info("scheduler: slot=%s firing for %d user(s)", slot, len(users))
     for u in users:
         try:
             _run_trade_for_user(u["id"])
-        except Exception as e:
-            print(f"[scheduler] slot={slot} user={u['id']} CRASHED: {e}")
+        except Exception:
+            logger.exception("scheduler: slot=%s user=%s CRASHED", slot, u["id"])
 
 
 def _start_scheduler(times: list[str], tz_name: str = _SCHEDULER_TZ) -> list[str]:
@@ -413,8 +480,8 @@ def _risk_check_once() -> None:
         )
         r.raise_for_status()
         btc_price = float(r.json()["price"])
-    except Exception as e:
-        print(f"[risk-monitor] could not fetch BTC price: {e}")
+    except Exception:
+        logger.exception("risk-monitor: could not fetch BTC price; skipping sweep")
         return
 
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -427,8 +494,8 @@ def _risk_check_once() -> None:
             # Per-user wallet — skip if the user hasn't saved Binance keys yet.
             try:
                 bal = get_balances(uid)
-            except Exception as bal_err:
-                print(f"[risk-monitor] no wallet for user {uid}: {bal_err}")
+            except Exception:
+                logger.warning("risk-monitor: no wallet for user %s (likely unset Binance keys); skipping", uid)
                 continue
             current = round(bal["USDT"] + bal["BTC"] * btc_price, 2)
 
@@ -445,8 +512,10 @@ def _risk_check_once() -> None:
             )
 
             if drawdown >= threshold and bal["BTC"] > 0:
-                print(f"[risk-monitor] STOP-LOSS triggered for user {uid} "
-                      f"— drawdown {drawdown:.2%} ≥ {threshold:.2%}, liquidating {bal['BTC']:.6f} BTC")
+                logger.warning(
+                    "risk-monitor: STOP-LOSS triggered for user %s — drawdown %.2f%% >= %.2f%%, liquidating %.6f BTC",
+                    uid, drawdown * 100, threshold * 100, bal["BTC"],
+                )
                 try:
                     order = place_market_order("SELL", round(bal["BTC"], 6), user_id=uid)
                     new_bal = get_balances(uid)
@@ -466,11 +535,11 @@ def _risk_check_once() -> None:
                         },
                     }, uid)
                     update_risk_settings(uid, paused=True)
-                except Exception as e:
-                    print(f"[risk-monitor] SELL failed for user {uid}: {e}")
+                except Exception:
+                    logger.exception("risk-monitor: SELL failed for user %s", uid)
                     update_risk_settings(uid, paused=True)
-        except Exception as e:
-            print(f"[risk-monitor] error for user {uid}: {e}")
+        except Exception:
+            logger.exception("risk-monitor: error for user %s", uid)
 
 
 def _risk_monitor_loop() -> None:
@@ -483,9 +552,9 @@ def _risk_monitor_loop() -> None:
         try:
             _risk_check_once()
             backoff = 0
-        except Exception as e:
+        except Exception:
             backoff = min(backoff * 2 if backoff else 30, 600)
-            print(f"[risk-monitor] sweep error: {e} — backing off {backoff}s")
+            logger.exception("risk-monitor: sweep error — backing off %ds", backoff)
             for _ in range(backoff // 5):
                 if _risk_monitor_state["stop"]:
                     return
@@ -512,7 +581,7 @@ _BG_TASKS_ENABLED = os.getenv("RUN_BACKGROUND_TASKS", "1") != "0"
 @app.on_event("startup")
 def _start_risk_monitor() -> None:
     if not _BG_TASKS_ENABLED:
-        print("[risk-monitor] disabled via RUN_BACKGROUND_TASKS=0")
+        logger.info("risk-monitor: disabled via RUN_BACKGROUND_TASKS=0")
         return
     if _is_thread_alive(_risk_monitor_state):
         return
@@ -534,7 +603,7 @@ def _autostart_daily_scheduler() -> None:
     silently firing on a hardcoded default would surprise users. Admin saves
     times via /api/scheduler/times, which both persists and restarts."""
     if not _BG_TASKS_ENABLED:
-        print("[scheduler] disabled via RUN_BACKGROUND_TASKS=0")
+        logger.info("scheduler: disabled via RUN_BACKGROUND_TASKS=0")
         return
     if _scheduler_state["active"]:
         return
@@ -542,12 +611,12 @@ def _autostart_daily_scheduler() -> None:
         from memory.trading_memory import get_admin_run_times
         times = get_admin_run_times()
         if not times:
-            print("[scheduler] no admin run-times saved — staying off until configured")
+            logger.info("scheduler: no admin run-times saved — staying off until configured")
             return
         scheduled = _start_scheduler(times, _SCHEDULER_TZ)
-        print(f"[scheduler] auto-started with {scheduled} ({_SCHEDULER_TZ})")
-    except Exception as e:
-        print(f"[scheduler] auto-start failed: {e}")
+        logger.info("scheduler: auto-started with %s (%s)", scheduled, _SCHEDULER_TZ)
+    except Exception:
+        logger.exception("scheduler: auto-start failed")
 
 
 # ── Weekly meta-retrain (every Friday 04:30 UTC) ────────────────────────────
@@ -577,8 +646,8 @@ def _meta_retrain_once() -> None:
     for r in rows:
         try:
             meta_manager_node(dict(blank), r["id"])
-        except Exception as e:
-            print(f"[meta-retrain] failed for user {r['id']}: {e}")
+        except Exception:
+            logger.exception("meta-retrain: failed for user %s", r["id"])
     _meta_retrain_state["last_run"] = datetime.now(timezone.utc).isoformat()
 
 
@@ -597,8 +666,8 @@ def _meta_retrain_loop() -> None:
         if is_friday_window and not already_today:
             try:
                 _meta_retrain_once()
-            except Exception as e:
-                print(f"[meta-retrain] loop error: {e}")
+            except Exception:
+                logger.exception("meta-retrain: loop error")
 
         # Sleep ~5 minutes between checks (responsive on shutdown).
         for _ in range(60):
@@ -610,7 +679,7 @@ def _meta_retrain_loop() -> None:
 @app.on_event("startup")
 def _start_meta_retrain() -> None:
     if not _BG_TASKS_ENABLED:
-        print("[meta-retrain] disabled via RUN_BACKGROUND_TASKS=0")
+        logger.info("meta-retrain: disabled via RUN_BACKGROUND_TASKS=0")
         return
     if _is_thread_alive(_meta_retrain_state):
         return
@@ -639,6 +708,20 @@ async def main_page(request: Request):
     return _render(request, "main.html", "dashboard")
 
 
+@app.get("/welcome", response_class=HTMLResponse)
+async def welcome_page(request: Request):
+    """Legacy URL — `/welcome` and `/landing` had ~80% duplicate content with
+    different sample numbers. Pass D consolidates into `/landing`. We redirect
+    rather than 404 so any external link, email, or bookmark keeps working."""
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse(url="/landing", status_code=308)
+
+
+@app.get("/landing", response_class=HTMLResponse)
+async def landing_page(request: Request):
+    return _render(request, "landing.html", "landing")
+
+
 @app.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request):
     return _render(request, "login.html", "login", no_nav=True, no_footer=False)
@@ -664,7 +747,43 @@ async def admin_users_page(request: Request):
     # Page-level access is open; the page is hidden from non-admins via the
     # `admin-only` CSS class on the nav link, and every API endpoint it calls
     # enforces AdminUser server-side.
-    return _render(request, "admin_users.html", "admin-users")
+    return _render(request, "admin_users.html", "admin-users", active_admin="users")
+
+
+# ── Admin hub pages (Pass D) ────────────────────────────────────────────────
+# Each admin page is a thin shell whose access is gated client-side via the
+# `admin-only` nav link in `partials/_nav.html` plus app.js redirects, AND
+# server-side via the AdminUser dependency on every JSON route they consume.
+# Same contract as /admin/users.
+
+@app.get("/admin", response_class=HTMLResponse)
+async def admin_home_page(request: Request):
+    """Admin dashboard hub — system health snapshot + links to the other
+    admin pages. Surfaces the technical signals previously buried inside
+    /."""
+    return _render(request, "admin_home.html", "admin-home", active_admin="home")
+
+
+@app.get("/admin/meta", response_class=HTMLResponse)
+async def admin_meta_page(request: Request):
+    """Full Meta-Manager details: weights, thresholds, run history,
+    reviews, charts. Mirrors `/meta` but pinned to admin view."""
+    return _render(request, "admin_meta.html", "admin-meta", active_admin="meta")
+
+
+@app.get("/admin/decisions", response_class=HTMLResponse)
+async def admin_decisions_page(request: Request):
+    """Decision audit: per-trade agent inputs/outputs, manager gates,
+    raw API responses, model meta. Sources from existing trade history
+    rows (no new endpoint required)."""
+    return _render(request, "admin_decisions.html", "admin-decisions", active_admin="decisions")
+
+
+@app.get("/admin/scheduler", response_class=HTMLResponse)
+async def admin_scheduler_page(request: Request):
+    """Scheduler slot editor — moved out of /settings so the user
+    Settings page focuses on per-user opt-in only."""
+    return _render(request, "admin_scheduler.html", "admin-scheduler", active_admin="scheduler")
 
 
 # ── Settings (Binance keys) ─────────────────────────────────────────────────
@@ -677,17 +796,18 @@ async def settings_get_binance(user: CurrentUser):
 
     raw = get_binance_keys(user["id"])
     if not raw:
-        return {"has_keys": False, "use_testnet": False}
+        return _ok(has_keys=False, use_testnet=False)
     try:
         api_key = decrypt_secret(raw["api_key"])
         preview = api_key[:4] + "…" + api_key[-4:] if len(api_key) > 8 else "••••"
     except Exception:
+        logger.exception("settings/binance: failed to decrypt key preview for user %s", user["id"])
         preview = None
-    return {
-        "has_keys":        True,
-        "use_testnet":     raw["use_testnet"],
-        "api_key_preview": preview,
-    }
+    return _ok(
+        has_keys        = True,
+        use_testnet     = raw["use_testnet"],
+        api_key_preview = preview,
+    )
 
 
 @app.post("/api/settings/binance")
@@ -715,28 +835,29 @@ async def settings_save_binance(payload: dict, user: CurrentUser):
         existing is None or existing.get("use_testnet")  # was testnet (or no keys)
     )
     if is_switching_to_live and confirm_live != "LIVE":
-        return {
-            "error": (
-                "Live trading needs a typed confirmation. "
-                "Send confirm_live: \"LIVE\" (uppercase) along with the request."
-            ),
-            "needs_live_confirmation": True,
-        }
+        return _err(
+            "needs_live_confirmation",
+            "Live trading needs a typed confirmation. "
+            "Send confirm_live: \"LIVE\" (uppercase) along with the request.",
+            needs_live_confirmation = True,
+        )
 
     # Allow updating just the testnet flag without re-entering keys
     if not api_key and existing:
         try:
             api_key = decrypt_secret(existing["api_key"])
         except Exception:
-            return {"error": "Could not read existing key. Please re-enter both fields."}
+            logger.exception("settings/binance: failed to decrypt existing key for user %s", user["id"])
+            return _err("decrypt_key_failed", "Could not read existing key. Please re-enter both fields.")
     if not api_secret and existing:
         try:
             api_secret = decrypt_secret(existing["secret"])
         except Exception:
-            return {"error": "Could not read existing secret. Please re-enter the secret."}
+            logger.exception("settings/binance: failed to decrypt existing secret for user %s", user["id"])
+            return _err("decrypt_secret_failed", "Could not read existing secret. Please re-enter the secret.")
 
     if not api_key or not api_secret:
-        return {"error": "Both API key and secret are required."}
+        return _err("missing_credentials", "Both API key and secret are required.")
 
     update_binance_keys(
         user_id           = user["id"],
@@ -744,7 +865,7 @@ async def settings_save_binance(payload: dict, user: CurrentUser):
         secret_encrypted  = encrypt_secret(api_secret),
         use_testnet       = use_testnet,
     )
-    return {"ok": True, "use_testnet": use_testnet}
+    return _ok(use_testnet=use_testnet)
 
 
 @app.get("/api/settings/binance/test")
@@ -755,13 +876,14 @@ async def settings_test_binance(user: CurrentUser):
 
     raw = get_binance_keys(user["id"])
     if not raw:
-        return {"ok": False, "error": "No Binance keys saved."}
+        return _err("no_keys", "No Binance keys saved.")
 
     try:
         api_key = decrypt_secret(raw["api_key"])
         secret  = decrypt_secret(raw["secret"])
     except Exception as e:
-        return {"ok": False, "error": f"Decryption failed: {e}"}
+        logger.exception("settings/binance/test: decryption failed for user %s", user["id"])
+        return _err("decryption_failed", f"Decryption failed: {e}")
 
     base = "https://testnet.binance.vision" if raw["use_testnet"] else "https://api.binance.com"
 
@@ -780,17 +902,17 @@ async def settings_test_binance(user: CurrentUser):
             )
         data = r.json()
         if r.status_code != 200:
-            return {"ok": False, "error": data.get("msg", f"HTTP {r.status_code}")}
+            return _err("binance_http_error", data.get("msg", f"HTTP {r.status_code}"))
         usdt = next((float(b["free"]) for b in data.get("balances", []) if b["asset"] == "USDT"), None)
-        return {
-            "ok":           True,
-            "account_type": data.get("accountType", "spot").lower(),
-            "can_trade":    data.get("canTrade", False),
-            "usdt_balance": round(usdt, 2) if usdt is not None else None,
-            "testnet":      raw["use_testnet"],
-        }
-    except Exception as e:
-        return {"ok": False, "error": str(e)}
+        return _ok(
+            account_type = data.get("accountType", "spot").lower(),
+            can_trade    = data.get("canTrade", False),
+            usdt_balance = round(usdt, 2) if usdt is not None else None,
+            testnet      = raw["use_testnet"],
+        )
+    except (httpx.HTTPError, ValueError) as e:
+        logger.exception("settings/binance/test: account check failed for user %s", user["id"])
+        return _err("binance_unreachable", str(e))
 
 
 @app.delete("/api/settings/binance")
@@ -798,7 +920,7 @@ async def settings_delete_binance(user: CurrentUser):
     """Remove the current user's stored Binance credentials."""
     from memory.trading_memory import delete_binance_keys
     delete_binance_keys(user["id"])
-    return {"ok": True}
+    return _ok()
 
 
 @app.get("/api/system/mode")
@@ -812,7 +934,11 @@ async def system_mode(user: CurrentUser):
         _, _, base = _get_credentials()
         live = (base == LIVE_BASE)
     except Exception:
-        return {"mode": "unknown", "from_db": False, "ok": False}
+        logger.exception("system/mode: could not resolve Binance credentials/base URL")
+        # Frontend reads `.mode` and `.ok`; keep both fields so the legacy
+        # contract (mode=unknown, ok=false on probe failure) still works.
+        return _err("credentials_unresolved", "Could not determine trading mode.",
+                    mode="unknown", from_db=False)
 
     # Did we get them from a user row?
     from_db = False
@@ -828,9 +954,10 @@ async def system_mode(user: CurrentUser):
             conn.close()
         from_db = bool(row)
     except Exception:
+        logger.exception("system/mode: failed to check admin Binance key presence")
         from_db = False
 
-    return {"mode": "live" if live else "testnet", "from_db": from_db, "ok": True}
+    return _ok(mode=("live" if live else "testnet"), from_db=from_db)
 
 
 # ── Settings (Risk management — drawdown stop-loss) ─────────────────────────
@@ -848,6 +975,7 @@ def _current_portfolio_usd(user_id: int | None = None) -> float | None:
         price = float(r.json()["price"])
         return round(bal["USDT"] + bal["BTC"] * price, 2)
     except Exception:
+        logger.exception("portfolio_usd: failed to compute live portfolio for user %s", user_id)
         return None
 
 
@@ -861,11 +989,11 @@ async def settings_get_risk(user: CurrentUser):
     drawdown_pct = None
     if current is not None and peak and peak > 0:
         drawdown_pct = round(max(0.0, (peak - current) / peak), 4)
-    return {
+    return _ok(
         **s,
-        "current_portfolio": current,
-        "drawdown_pct":      drawdown_pct,
-    }
+        current_portfolio = current,
+        drawdown_pct      = drawdown_pct,
+    )
 
 
 @app.post("/api/settings/risk")
@@ -882,9 +1010,9 @@ async def settings_save_risk(payload: dict, user: CurrentUser):
         try:
             stop_loss_pct = float(stop_loss_pct)
         except (TypeError, ValueError):
-            return {"error": "stop_loss_pct must be a number."}
+            return _err("invalid_stop_loss", "stop_loss_pct must be a number.")
         if not (0.01 <= stop_loss_pct <= 0.50):
-            return {"error": "stop_loss_pct must be between 1% and 50%."}
+            return _err("invalid_stop_loss", "stop_loss_pct must be between 1% and 50%.")
 
     update_risk_settings(
         user["id"],
@@ -901,7 +1029,7 @@ async def settings_save_risk(payload: dict, user: CurrentUser):
         if cur is not None:
             update_risk_settings(user["id"], peak_portfolio=cur)
 
-    return {"ok": True}
+    return _ok()
 
 
 @app.post("/api/settings/risk/check_now")
@@ -913,14 +1041,15 @@ async def settings_risk_check_now(user: CurrentUser):
     from memory.trading_memory import get_risk_settings
     s = get_risk_settings(user["id"])
     if not s.get("enabled"):
-        return {"ok": False, "error": "Emergency stop is off — turn it on first."}
+        return _err("risk_disabled", "Emergency stop is off — turn it on first.")
     try:
         _risk_check_once()
         # Return the post-check state so the UI can refresh inline.
         s2 = get_risk_settings(user["id"])
-        return {"ok": True, "state": s2}
+        return _ok(state=s2)
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        logger.exception("settings/risk/check_now: failed for user %s", user["id"])
+        return _err("risk_check_failed", str(e))
 
 
 # ── REST endpoints ────────────────────────────────────────────────────────────
@@ -933,196 +1062,132 @@ async def ticker(user: CurrentUser):
                                  params={"symbol": "BTCUSDT"}, timeout=5)
             r.raise_for_status()
             d = r.json()
-        return {
-            "price":      float(d["lastPrice"]),
-            "change_pct": float(d["priceChangePercent"]),
-            "high":       float(d["highPrice"]),
-            "low":        float(d["lowPrice"]),
-            "volume":     float(d["quoteVolume"]),
-        }
-    except Exception as e:
-        return {"error": str(e)}
+        return _ok(
+            price      = float(d["lastPrice"]),
+            change_pct = float(d["priceChangePercent"]),
+            high       = float(d["highPrice"]),
+            low        = float(d["lowPrice"]),
+            volume     = float(d["quoteVolume"]),
+        )
+    except (httpx.HTTPError, KeyError, ValueError) as e:
+        logger.exception("api/ticker: failed to fetch BTC ticker")
+        return _err("ticker_unavailable", str(e))
 
 
 @app.get("/api/wallet")
 async def wallet(user: CurrentUser):
     try:
         from wallet.binance_executor import get_balances
+        from memory.trading_memory import reconcile_open_qty
         bal = get_balances(user["id"])
         async with httpx.AsyncClient() as client:
             r = await client.get("https://api.binance.com/api/v3/ticker/price",
                                  params={"symbol": "BTCUSDT"}, timeout=5)
             r.raise_for_status()
             price = float(r.json()["price"])
-        return {
-            "usdt":      bal["USDT"],
-            "btc":       bal["BTC"],
-            "btc_price": price,
-            "portfolio": round(bal["USDT"] + bal["BTC"] * price, 2),
-        }
+
+        # Layer 2 reconciliation: compare DB open lots vs live Binance BTC.
+        # Returns None when within tolerance, dict {sum_open_qty, live_btc,
+        # diff_btc, tolerance_btc} when divergent. Surfaced to the frontend
+        # so banner/Dashboard can show a reconciliation prompt — and
+        # consumed server-side by the SELL gate to block trades while the
+        # divergence is unresolved.
+        recon = reconcile_open_qty(user["id"], bal["BTC"])
+        if recon:
+            logger.warning(
+                "api/wallet: open_qty divergence user=%s %s",
+                user["id"], recon,
+            )
+
+        return _ok(
+            usdt           = bal["USDT"],
+            btc            = bal["BTC"],
+            btc_price      = price,
+            portfolio      = round(bal["USDT"] + bal["BTC"] * price, 2),
+            reconciliation = recon,   # null = clean, dict = divergent
+        )
     except Exception as e:
-        return {"error": str(e)}
+        # main.html does `/no binance keys/i.test(d.error)` to differentiate
+        # "no keys saved" from a real wallet failure, so we keep the error
+        # message text the way it has been (str(e)) for that regex.
+        logger.exception("api/wallet: failed for user %s", user["id"])
+        return _err("wallet_unavailable", str(e))
+
+
+@app.post("/api/reconcile/btc")
+async def reconcile_btc(user: CurrentUser, body: dict = Body(default_factory=dict)):
+    """
+    Operator-controlled reconciliation: when /api/wallet reports a
+    divergence between DB SUM(open_qty) and live Binance BTC, the user
+    types `RECONCILE` to confirm and we collapse the newest excess
+    open lots until the DB matches Binance.
+
+    Body shape:
+        {"confirm": "RECONCILE"}
+
+    Same defensive contract as the live-mode confirmation: case-sensitive
+    match required to prevent accidental clicks. Affected rows are flipped
+    to `execution_status = 'reconciliation_pending'` with `open_qty = 0`,
+    so the audit trail is preserved and FIFO/open-positions stay correct.
+
+    Direction note: this only collapses the case where DB > Binance (the
+    phantom-lot case). DB < Binance means Binance has BTC the system
+    didn't record (deposit, manual buy, testnet reset) — caller would need
+    to record the missing trades manually; that's not a phantom-lot
+    problem and isn't auto-fixed.
+    """
+    confirm = (body.get("confirm") or "")
+    if confirm != "RECONCILE":
+        return _err(
+            "needs_reconcile_confirmation",
+            "Type RECONCILE (uppercase) in `confirm` to proceed.",
+        )
+
+    try:
+        from wallet.binance_executor import get_balances
+        from memory.trading_memory import (
+            reconcile_open_qty, reconcile_collapse_excess_open_qty,
+        )
+
+        bal = get_balances(user["id"])
+        recon = reconcile_open_qty(user["id"], bal["BTC"])
+        if not recon:
+            return _ok(
+                applied      = False,
+                rows_changed = 0,
+                reason       = "Already in sync — nothing to reconcile.",
+                live_btc     = bal["BTC"],
+            )
+
+        # DB < Binance: not a phantom-lot situation, don't auto-collapse.
+        if recon["diff_btc"] < 0:
+            return _err(
+                "binance_has_more_btc",
+                (
+                    "Binance shows MORE BTC than the database has open lots "
+                    "for. This isn't a phantom-lot issue — looks like a "
+                    "deposit, manual trade, or testnet reset. Record the "
+                    "missing activity manually instead of running collapse."
+                ),
+                reconciliation = recon,
+            )
+
+        result = reconcile_collapse_excess_open_qty(user["id"], bal["BTC"])
+        return _ok(**result)
+    except Exception as e:
+        logger.exception("api/reconcile/btc: failed for user %s", user["id"])
+        return _err("reconcile_failed", str(e))
 
 
 @app.get("/api/history")
 async def history(user: CurrentUser):
     try:
         from memory.trading_memory import load_history
-        return {"rows": load_history(user["id"])}
+        return _ok(rows=load_history(user["id"]))
     except Exception as e:
-        return {"error": str(e), "rows": []}
-
-
-@app.get("/api/snapshot")
-async def snapshot(user: CurrentUser):
-    """Single-shot dashboard snapshot.
-
-    Aggregates wallet + last trade row + active meta-run weights + scheduler
-    status into one response so pages don't fan out to 4 endpoints (and so
-    the numbers can never disagree across cards on the same page).
-
-    Always returns 200 with partial data on sub-failures — each section has
-    its own error key so the UI can render whatever loaded successfully.
-    """
-    out: dict = {}
-
-    # --- Wallet (live balances + portfolio in USD)
-    try:
-        from wallet.binance_executor import get_balances
-        bal = get_balances(user["id"])
-        async with httpx.AsyncClient() as client:
-            r = await client.get(
-                "https://api.binance.com/api/v3/ticker/price",
-                params={"symbol": "BTCUSDT"}, timeout=5,
-            )
-            r.raise_for_status()
-            price = float(r.json()["price"])
-        out["wallet"] = {
-            "usdt":      bal["USDT"],
-            "btc":       bal["BTC"],
-            "btc_price": price,
-            "portfolio": round(bal["USDT"] + bal["BTC"] * price, 2),
-        }
-    except Exception as e:
-        out["wallet"] = {"error": str(e)}
-
-    # --- Trade history (full log; UI usually only needs the last row)
-    try:
-        from memory.trading_memory import load_history
-        rows = load_history(user["id"])
-        out["history"] = {"rows": rows}
-        out["last_trade"] = rows[-1] if rows else None
-        out["first_trade"] = rows[0] if rows else None
-    except Exception as e:
-        out["history"]    = {"error": str(e), "rows": []}
-        out["last_trade"] = out["first_trade"] = None
-
-    # --- Active meta-run weights (Coach output the next trade will use)
-    try:
-        from memory.trading_memory import load_latest_meta_run
-        run = load_latest_meta_run(user["id"])
-        if run and run.get("market_weight") is not None:
-            out["weights"] = {
-                "market":   float(run["market_weight"]),
-                "news":     float(run["news_weight"]),
-                "economic": float(run["economic_weight"]),
-                "onchain":  float(run["onchain_weight"]),
-            }
-            out["weights_run_at"] = run.get("run_at")
-        else:
-            out["weights"] = None
-    except Exception as e:
-        out["weights"] = {"error": str(e)}
-
-    # --- Portfolio summary (canonical Total Profit / Total Return source)
-    # Anchors to live wallet vs first trade's portfolio_before so all pages
-    # show the same number.
-    try:
-        wallet  = out.get("wallet") or {}
-        first   = out.get("first_trade") or {}
-        Vstart  = float(first.get("portfolio_before") or first.get("portfolio_after") or 0)
-        Vend    = float(wallet.get("portfolio") or 0)
-        if Vstart > 0 and Vend > 0:
-            profit = round(Vend - Vstart, 2)
-            ret    = round((Vend - Vstart) / Vstart * 100, 2)
-        else:
-            profit = ret = None
-        out["portfolio"] = {
-            "balance_now":    Vend or None,
-            "start_capital":  Vstart or None,
-            "total_profit":   profit,
-            "total_return":   ret,
-        }
-    except Exception as e:
-        out["portfolio"] = {"error": str(e)}
-
-    # --- Scheduler status (auto-trade times)
-    try:
-        next_run = schedule.next_run()
-        out["scheduler"] = {
-            "active":   _scheduler_state["active"],
-            "times":    list(_scheduler_state.get("times") or []),
-            "next_run": next_run.strftime("%Y-%m-%d %H:%M UTC") if next_run else None,
-        }
-    except Exception as e:
-        out["scheduler"] = {"error": str(e)}
-
-    # --- Decision thresholds (single source of truth for UI threshold bars)
-    # `score_*` are the raw 0–1 cutoffs the manager actually compares against.
-    # `confidence` is the user-facing "how sure" value: |score − 0.5| × 2.
-    try:
-        from graph.manager_node import BUY_THRESHOLD, SELL_THRESHOLD, ACT_CONFIDENCE
-        out["thresholds"] = {
-            "score_buy":   BUY_THRESHOLD,            # e.g. 0.85
-            "score_sell":  SELL_THRESHOLD,           # e.g. 0.15
-            "confidence":  ACT_CONFIDENCE,           # e.g. 0.70 (= 70% on the user-facing bar)
-        }
-    except Exception as e:
-        out["thresholds"] = {"error": str(e)}
-
-    return out
-
-
-@app.get("/api/btc_chart")
-async def btc_chart(user: CurrentUser):
-    """
-    Return last 90 days of BTC OHLCV + indicators from the same Binance source
-    used by the market agent. Also returns trade history dates for BUY/SELL markers.
-    """
-    try:
-        from data.market import fetch_market_window
-        from memory.trading_memory import load_history
-        df = fetch_market_window()
-        rows = []
-        for _, r in df.iterrows():
-            rows.append({
-                "date":  str(r["date"]),
-                "open":  round(float(r["open"]),  2),
-                "high":  round(float(r["high"]),  2),
-                "low":   round(float(r["low"]),   2),
-                "close": round(float(r["close"]), 2),
-                "volume":round(float(r["volume"]),2),
-                "sma_20":round(float(r["sma_20"]),2) if r["sma_20"]==r["sma_20"] else None,
-                "sma_50":round(float(r["sma_50"]),2) if r["sma_50"]==r["sma_50"] else None,
-            })
-        trades = [
-            {"date": t["date"], "action": t["action"], "price": t.get("btc_price")}
-            for t in load_history(user["id"])
-            if t.get("execution_status") == "executed"
-        ]
-        return {"candles": rows, "trades": trades}
-    except Exception as e:
-        return {"error": str(e), "candles": [], "trades": []}
-
-
-@app.get("/api/backtest")
-async def backtest(user: CurrentUser, days: int = 90):
-    """Run backtest on last N days using market indicators only."""
-    try:
-        from backtest import run_backtest
-        return run_backtest(days)
-    except Exception as e:
-        return {"error": str(e)}
+        logger.exception("api/history: load_history failed for user %s", user["id"])
+        # Keep `rows: []` so the frontend can still render an empty table.
+        return _err("history_unavailable", str(e), rows=[])
 
 
 # ── Admin: cross-user performance metrics ───────────────────────────────────
@@ -1185,18 +1250,6 @@ def _user_performance(rows: list[dict]) -> dict | None:
                 max_dd = dd
     drawdown_pct = max_dd * 100.0
 
-    # vs BTC alpha: compares the user's CR to a pure buy-and-hold of BTC over
-    # the same window. We use the trade rows' own `btc_price` snapshots so the
-    # comparison is apples-to-apples (same start/end timestamps).
-    btc_start = float(first.get("btc_price") or 0)
-    btc_end   = float(last.get("btc_price")  or 0)
-    if btc_start > 0 and btc_end > 0:
-        btc_return = (btc_end - btc_start) / btc_start * 100.0
-        vs_btc     = cr - btc_return
-    else:
-        btc_return = None
-        vs_btc     = None
-
     return {
         "v_start":      round(v_start, 2),
         "v_end":        round(v_end, 2),
@@ -1205,8 +1258,6 @@ def _user_performance(rows: list[dict]) -> dict | None:
         "cr":           round(cr, 2),
         "ar":           round(ar, 2) if ar is not None else None,
         "drawdown_pct": round(drawdown_pct, 2),
-        "btc_return":   round(btc_return, 2) if btc_return is not None else None,
-        "vs_btc":       round(vs_btc, 2)     if vs_btc     is not None else None,
         "first_date":   str(first.get("date") or ""),
         "last_date":    str(last.get("date")  or ""),
     }
@@ -1228,13 +1279,11 @@ def admin_performance(user: AdminUser):
     sum_end   = 0.0
     earliest_start = None
     latest_end     = None
-    btc_start_overall = None
-    btc_end_overall   = None
-
     for u in list_users_with_trades():
         try:
             rows = load_history(u["id"])
         except Exception:
+            logger.exception("admin/performance: load_history failed for user %s", u.get("id"))
             continue
         perf = _user_performance(rows)
         if not perf:
@@ -1253,14 +1302,8 @@ def admin_performance(user: AdminUser):
         # Track the widest date span across all users for the system AR.
         if earliest_start is None or perf["first_date"] < earliest_start:
             earliest_start = perf["first_date"]
-            # Pair the system BTC start with whoever started the earliest so
-            # the system "vs BTC" line uses the same anchor.
-            if rows[0].get("btc_price"):
-                btc_start_overall = float(rows[0]["btc_price"])
         if latest_end is None or perf["last_date"] > latest_end:
             latest_end = perf["last_date"]
-            if rows[-1].get("btc_price"):
-                btc_end_overall = float(rows[-1]["btc_price"])
 
     system: dict = {
         "users":     len(users_out),
@@ -1268,8 +1311,6 @@ def admin_performance(user: AdminUser):
         "v_end":     round(sum_end, 2),
         "cr":        None,
         "ar":        None,
-        "btc_return": None,
-        "vs_btc":    None,
         "first_date": earliest_start,
         "last_date":  latest_end,
     }
@@ -1284,13 +1325,7 @@ def admin_performance(user: AdminUser):
                 system["ar"] = round(((sum_end / sum_start) ** (365.0 / days) - 1.0) * 100.0, 2)
             except (ValueError, OverflowError):
                 pass
-    if btc_start_overall and btc_end_overall:
-        btc_ret = (btc_end_overall - btc_start_overall) / btc_start_overall * 100.0
-        system["btc_return"] = round(btc_ret, 2)
-        if system["cr"] is not None:
-            system["vs_btc"] = round(system["cr"] - btc_ret, 2)
-
-    return {"system": system, "users": users_out}
+    return _ok(system=system, users=users_out)
 
 
 @app.get("/api/admin/system_health")
@@ -1322,7 +1357,7 @@ def admin_system_health(user: AdminUser):
         try:
             row = conn.execute(
                 "SELECT date, action, execution_status, action_reason "
-                "FROM trades ORDER BY date DESC LIMIT 1"
+                "FROM trades ORDER BY ts_utc DESC LIMIT 1"
             ).fetchone()
             out["last_run"] = dict(row) if row else None
 
@@ -1330,12 +1365,12 @@ def admin_system_health(user: AdminUser):
             err_row = conn.execute(
                 "SELECT COUNT(*) AS c FROM ("
                 "  SELECT execution_status FROM trades "
-                "  ORDER BY date DESC LIMIT 30"
+                "  ORDER BY ts_utc DESC LIMIT 30"
                 ") WHERE execution_status = 'error'"
             ).fetchone()
             total_row = conn.execute(
                 "SELECT COUNT(*) AS c FROM ("
-                "  SELECT 1 FROM trades ORDER BY date DESC LIMIT 30"
+                "  SELECT 1 FROM trades ORDER BY ts_utc DESC LIMIT 30"
                 ")"
             ).fetchone()
             out["errors_last30"] = {
@@ -1352,6 +1387,7 @@ def admin_system_health(user: AdminUser):
         finally:
             conn.close()
     except Exception as e:
+        logger.exception("admin/system_health: DB probe failed")
         out["error"] = str(e)
 
     # --- Scheduler state (in-process — no DB lookup)
@@ -1364,9 +1400,10 @@ def admin_system_health(user: AdminUser):
             "next_run": next_run.strftime("%Y-%m-%d %H:%M UTC") if next_run else None,
         }
     except Exception as e:
+        logger.exception("admin/system_health: scheduler probe failed")
         out["scheduler"] = {"active": False, "error": str(e)}
 
-    return out
+    return _ok(**out)
 
 
 # ── Admin: Users page ───────────────────────────────────────────────────────
@@ -1413,6 +1450,7 @@ def admin_users_list(user: AdminUser):
         try:
             rows = load_history(u["id"])
         except Exception:
+            logger.exception("admin/users: load_history failed for user %s", u.get("id"))
             rows = []
 
         perf = _user_performance(rows) if rows else None
@@ -1452,7 +1490,6 @@ def admin_users_list(user: AdminUser):
             "cr":              perf["cr"]            if perf else None,
             "ar":              perf["ar"]            if perf else None,
             "drawdown_pct":    perf["drawdown_pct"]  if perf else None,
-            "vs_btc":          perf["vs_btc"]        if perf else None,
         })
 
     # System aggregates for the KPI strip.
@@ -1461,16 +1498,16 @@ def admin_users_list(user: AdminUser):
         1 for u in out
         if u["last_trade_date"] and u["last_trade_date"] >= _yyyy_mm_dd_offset(-1)
     )
-    return {
-        "users": out,
-        "totals": {
+    return _ok(
+        users=out,
+        totals={
             "count":       len(out),
             "active_24h":  active_24h,
             "total_aum":   round(total_aum, 2),
             "with_keys":   sum(1 for u in out if u["has_keys"]),
             "suspended":   sum(1 for u in out if u["admin_suspended"]),
         },
-    }
+    )
 
 
 def _yyyy_mm_dd_offset(days: int) -> str:
@@ -1500,11 +1537,11 @@ def admin_user_suspend(
     from memory.trading_memory import set_user_suspended, get_user_by_id, append_audit
 
     if int(target_id) == int(user["id"]):
-        return {"ok": False, "error": "You can't suspend your own admin account."}
+        return _err("self_suspend_forbidden", "You can't suspend your own admin account.")
 
     target = get_user_by_id(target_id)
     if not target:
-        return {"ok": False, "error": "User not found."}
+        return _err("user_not_found", "User not found.")
 
     suspended = bool(body.get("suspended"))
     set_user_suspended(target_id, suspended, admin_id=user["id"])
@@ -1517,7 +1554,7 @@ def admin_user_suspend(
         metadata={"target_email": target.get("email")},
         ip=ip, user_agent=ua,
     )
-    return {"ok": True, "user_id": target_id, "suspended": suspended}
+    return _ok(user_id=target_id, suspended=suspended)
 
 
 @app.post("/api/admin/users/{target_id}/reveal")
@@ -1531,7 +1568,7 @@ def admin_user_reveal_email(
 
     target = get_user_by_id(target_id)
     if not target:
-        return {"ok": False, "error": "User not found."}
+        return _err("user_not_found", "User not found.")
 
     ip, ua = _request_fingerprint(request)
     append_audit(
@@ -1540,7 +1577,7 @@ def admin_user_reveal_email(
         target_id=target_id,
         ip=ip, user_agent=ua,
     )
-    return {"ok": True, "user_id": target_id, "email": target.get("email") or ""}
+    return _ok(user_id=target_id, email=target.get("email") or "")
 
 
 # ── Data preview endpoints (real agent inputs) ──────────────────────────────
@@ -1554,9 +1591,10 @@ def preview_market(user: AdminUser):
         from data.market import fetch_market_window
         from graph.market_node import summarize_window
         df = fetch_market_window()
-        return summarize_window(df)
+        return _ok(**summarize_window(df))
     except Exception as e:
-        return {"error": str(e)}
+        logger.exception("preview/market: failed")
+        return _err("preview_failed", str(e))
 
 
 @app.get("/api/preview/news")
@@ -1565,9 +1603,10 @@ def preview_news(user: AdminUser):
     try:
         from data.news import fetch_btc_news
         articles = fetch_btc_news()
-        return {"articles": articles[:10], "total": len(articles)}
+        return _ok(articles=articles[:10], total=len(articles))
     except Exception as e:
-        return {"error": str(e)}
+        logger.exception("preview/news: failed")
+        return _err("preview_failed", str(e))
 
 
 @app.get("/api/preview/economic")
@@ -1575,9 +1614,10 @@ def preview_economic(user: AdminUser):
     """Return the macro indicators the Economic Agent receives."""
     try:
         from data.economic import fetch_macro_indicators
-        return fetch_macro_indicators()
+        return _ok(**fetch_macro_indicators())
     except Exception as e:
-        return {"error": str(e)}
+        logger.exception("preview/economic: failed")
+        return _err("preview_failed", str(e))
 
 
 @app.get("/api/preview/onchain")
@@ -1585,9 +1625,10 @@ def preview_onchain(user: AdminUser):
     """Return the on-chain + derivatives indicators the OnChain Agent receives."""
     try:
         from data.onchain import fetch_onchain_indicators
-        return fetch_onchain_indicators()
+        return _ok(**fetch_onchain_indicators())
     except Exception as e:
-        return {"error": str(e)}
+        logger.exception("preview/onchain: failed")
+        return _err("preview_failed", str(e))
 
 
 # ── Confirm trade (step 2 of execution) ─────────────────────────────────────
@@ -1617,8 +1658,8 @@ def _maybe_run_friday_review(user_id: int) -> None:
     def _run():
         try:
             trigger_meta_review(user_id, op_n)
-        except Exception as e:
-            print(f"[meta-review] background failed for user {user_id}: {e}")
+        except Exception:
+            logger.exception("meta-review: background failed for user %s", user_id)
 
     threading.Thread(target=_run, daemon=True).start()
 
@@ -1644,18 +1685,20 @@ def confirm_trade(user: CurrentUser, body: ConfirmTradeIn = Body(default_factory
         _, _, base = _get_credentials(user["id"])
         is_live = (base == LIVE_BASE)
     except Exception:
+        logger.exception("confirm_trade: live-mode probe failed for user %s; defaulting to testnet", user["id"])
         is_live = False
     if is_live and confirm_live != "LIVE":
-        return {
-            "error": "Live trading requires confirm_live: \"LIVE\" in the request body.",
-            "needs_live_confirmation": True,
-        }
+        return _err(
+            "needs_live_confirmation",
+            "Live trading requires confirm_live: \"LIVE\" in the request body.",
+            needs_live_confirmation=True,
+        )
     # Pop THIS user's stashed analysis. If it's missing or expired, the user
     # has to run /api/run again — this prevents replaying or confirming
     # someone else's analysis.
     popped = _take_analysis(user["id"])
     if not popped:
-        return {"error": "No analysis available. Run analysis first."}
+        return _err("no_analysis", "No analysis available. Run analysis first.")
     analysis_state, _ = popped
 
     try:
@@ -1676,29 +1719,30 @@ def confirm_trade(user: CurrentUser, body: ConfirmTradeIn = Body(default_factory
         # trade result back immediately even if Anthropic is slow.
         _maybe_run_friday_review(user["id"])
 
-        return {
-            "action":           state.get("action"),
-            "score":            state.get("combined_score"),
-            "reason":           state.get("action_reason"),
-            "execution_status": state.get("execution_status"),
-            "order_id":         details.get("order_id"),
-            "side":             details.get("side"),
-            "symbol":           details.get("symbol"),
-            "amount":           details.get("amount"),
-            "balance_before":   details.get("balance_before"),
-            "balance_after":    details.get("balance_after"),
-            "position_pct":     details.get("position_pct"),
+        return _ok(
+            action           = state.get("action"),
+            score            = state.get("combined_score"),
+            reason           = state.get("action_reason"),
+            execution_status = state.get("execution_status"),
+            order_id         = details.get("order_id"),
+            side             = details.get("side"),
+            symbol           = details.get("symbol"),
+            amount           = details.get("amount"),
+            balance_before   = details.get("balance_before"),
+            balance_after    = details.get("balance_after"),
+            position_pct     = details.get("position_pct"),
             # Surfaced so the post-trade panel can reassure the user with
             # "we'll auto-sell at $X". Shape: {order_id, stop_price,
             # avg_fill, qty, stop_pct} on success or {error, ...} on a
             # failed-then-rolled-back BUY.
-            "stop_loss":        details.get("stop_loss"),
+            stop_loss        = details.get("stop_loss"),
             # On error path the manager packs an "error" string under
             # execution_details so we can show it to the admin/user.
-            "error_detail":     details.get("error"),
-        }
+            error_detail     = details.get("error"),
+        )
     except Exception as e:
-        return {"error": str(e)}
+        logger.exception("confirm_trade: trading_manager_node crashed for user %s", user["id"])
+        return _err("trade_failed", str(e))
 
 
 # ── Meta-Manager endpoint ────────────────────────────────────────────────────
@@ -1717,7 +1761,7 @@ async def meta(user: CurrentUser):
         from graph.meta_manager_node import (
             _lookback_rows, _get_previous_weights, _score_agents,
             _weight_changes,
-            _MIN_TRADES_FOR_ADJUSTMENT, _LOOKBACK_DAYS, _EQUAL_WEIGHT,
+            _LOOKBACK_DAYS, _EQUAL_WEIGHT,
         )
         from graph.manager_node import (
             ACT_CONFIDENCE, BUY_THRESHOLD, SELL_THRESHOLD, CONFLICT_THRESHOLD,
@@ -1732,8 +1776,10 @@ async def meta(user: CurrentUser):
                     if r.get("execution_status") == "executed"
                     and r.get("action") in ("BUY", "SELL")]
 
-        # Always compute scores from history (used for accuracy panel & weight justification)
-        if len(executed) >= _MIN_TRADES_FOR_ADJUSTMENT:
+        # Always compute scores from history when there's anything to score —
+        # the old gate that held everything at zero until 10 trades had been
+        # executed has been removed (per product decision).
+        if executed:
             agent_scores = _score_agents(recent)
         else:
             agent_scores = {n: {"score": 0, "wins": 0, "losses": 0, "skips": 0, "trades": 0}
@@ -1844,21 +1890,20 @@ async def meta(user: CurrentUser):
                 "volatility_regime": r.get("volatility_regime", ""),
             })
 
-        return {
-            "weights": weights,
-            "previous_weights": prev_weights,
-            "scores": {k: v for k, v in agent_scores.items()},
-            "changes": changes,
-            "lookback_days": _LOOKBACK_DAYS,
-            "min_trades_for_tuning": _MIN_TRADES_FOR_ADJUSTMENT,
-            "executed_trades": len(executed),
-            "total_rows": len(all_rows),
-            "logs": logs,
-            "position_size": last_pos,
-            "win_rate": round(win_rate, 4),
-            "consecutive_losses": consec_losses,
-            "volatility_regime": vol_regime,
-            "thresholds": {
+        return _ok(
+            weights            = weights,
+            previous_weights   = prev_weights,
+            scores             = {k: v for k, v in agent_scores.items()},
+            changes            = changes,
+            lookback_days      = _LOOKBACK_DAYS,
+            executed_trades    = len(executed),
+            total_rows         = len(all_rows),
+            logs               = logs,
+            position_size      = last_pos,
+            win_rate           = round(win_rate, 4),
+            consecutive_losses = consec_losses,
+            volatility_regime  = vol_regime,
+            thresholds = {
                 # 70% on the user-facing "directional confidence" bar
                 "act_confidence": ACT_CONFIDENCE,
                 # Underlying score thresholds (mirror of act_confidence around 0.5)
@@ -1868,7 +1913,7 @@ async def meta(user: CurrentUser):
                 "conflict":       CONFLICT_THRESHOLD,
             },
             # Meta-calibrated risk values (week-by-week tuning).
-            "risk_calibration": {
+            risk_calibration = {
                 "action_threshold":   meta_threshold,
                 "position_size_base": meta_position_base,
                 "bounds": {
@@ -1882,9 +1927,10 @@ async def meta(user: CurrentUser):
                     "sell_pct":         _DEFAULT_SELL_PCT_BASE,
                 },
             },
-        }
+        )
     except Exception as e:
-        return {"error": str(e)}
+        logger.exception("api/meta: failed for user %s", user["id"])
+        return _err("meta_unavailable", str(e))
 
 
 @app.get("/api/meta/latest_run")
@@ -1893,9 +1939,11 @@ async def meta_latest_run(user: CurrentUser):
     try:
         from memory.trading_memory import load_latest_meta_run
         run = load_latest_meta_run(user["id"])
-        return {"run": run}
+        return _ok(run=run)
     except Exception as e:
-        return {"error": str(e), "run": None}
+        logger.exception("api/meta/latest_run: failed for user %s", user["id"])
+        # Keep `run: None` so callers can render a "no runs yet" empty state.
+        return _err("meta_run_unavailable", str(e), run=None)
 
 
 @app.get("/api/meta/reviews")
@@ -1921,14 +1969,15 @@ async def meta_reviews(user: CurrentUser):
         else:
             next_label = f"in {days_to_friday} days"
 
-        return {
-            "reviews":           reviews,
-            "total_operations":  get_operation_count(user["id"]),
-            "next_review_label": next_label,
-            "days_to_friday":    days_to_friday,
-        }
+        return _ok(
+            reviews           = reviews,
+            total_operations  = get_operation_count(user["id"]),
+            next_review_label = next_label,
+            days_to_friday    = days_to_friday,
+        )
     except Exception as e:
-        return {"error": str(e), "reviews": []}
+        logger.exception("api/meta/reviews: failed for user %s", user["id"])
+        return _err("meta_reviews_unavailable", str(e), reviews=[])
 
 
 @app.get("/meta", response_class=HTMLResponse)
@@ -1944,13 +1993,13 @@ async def scheduler_status(user: CurrentUser):
     list (one entry = one daily slot). Non-admins receive the same payload
     so the UI can show "system schedule" alongside their per-user opt-in."""
     next_run = schedule.next_run()
-    return {
-        "active":     _scheduler_state["active"],
-        "times":      list(_scheduler_state.get("times") or []),
-        "tz_name":    _scheduler_state.get("tz_name", _SCHEDULER_TZ),
-        "next_run":   next_run.strftime("%Y-%m-%d %H:%M UTC") if next_run else None,
-        "max_times":  _MAX_RUN_TIMES,
-    }
+    return _ok(
+        active    = _scheduler_state["active"],
+        times     = list(_scheduler_state.get("times") or []),
+        tz_name   = _scheduler_state.get("tz_name", _SCHEDULER_TZ),
+        next_run  = next_run.strftime("%Y-%m-%d %H:%M UTC") if next_run else None,
+        max_times = _MAX_RUN_TIMES,
+    )
 
 
 @app.post("/api/scheduler/times")
@@ -1966,11 +2015,11 @@ async def scheduler_set_times(user: AdminUser, body: dict = Body(...)):
 
     raw = body.get("times")
     if raw is None:
-        return {"ok": False, "error": "Missing 'times' list."}
+        return _err("missing_times", "Missing 'times' list.")
     try:
         times = _normalise_run_times(raw)
     except ValueError as e:
-        return {"ok": False, "error": str(e)}
+        return _err("invalid_times", str(e))
 
     set_admin_run_times(times)
     pruned_users = prune_user_run_times_to(times)
@@ -1981,14 +2030,13 @@ async def scheduler_set_times(user: AdminUser, body: dict = Body(...)):
         _start_scheduler(times)
 
     next_run = schedule.next_run()
-    return {
-        "ok":            True,
-        "active":        _scheduler_state["active"],
-        "times":         times,
-        "tz_name":       _scheduler_state.get("tz_name", _SCHEDULER_TZ),
-        "next_run":      next_run.strftime("%Y-%m-%d %H:%M UTC") if next_run else None,
-        "users_pruned":  pruned_users,
-    }
+    return _ok(
+        active        = _scheduler_state["active"],
+        times         = times,
+        tz_name       = _scheduler_state.get("tz_name", _SCHEDULER_TZ),
+        next_run      = next_run.strftime("%Y-%m-%d %H:%M UTC") if next_run else None,
+        users_pruned  = pruned_users,
+    )
 
 
 @app.post("/api/scheduler/stop")
@@ -1996,7 +2044,7 @@ async def scheduler_stop(user: AdminUser):
     """Admin pauses the scheduler without erasing the saved times. Re-arming
     is `POST /api/scheduler/times` with the same list."""
     _stop_scheduler()
-    return {"status": "stopped"}
+    return _ok(status="stopped")
 
 
 # ── Per-user auto-trade controls (master toggle + opt-in slot list) ─────────
@@ -2011,12 +2059,12 @@ def my_auto_trade_status(user: CurrentUser):
         get_user_by_id, get_user_run_times, get_admin_run_times,
     )
     fresh = get_user_by_id(user["id"]) or {}
-    return {
-        "auto_enabled": bool(fresh.get("auto_trade_enabled")),
-        "user_times":   get_user_run_times(user["id"]),
-        "admin_times":  get_admin_run_times(),
-        "tz_name":      _scheduler_state.get("tz_name", _SCHEDULER_TZ),
-    }
+    return _ok(
+        auto_enabled = bool(fresh.get("auto_trade_enabled")),
+        user_times   = get_user_run_times(user["id"]),
+        admin_times  = get_admin_run_times(),
+        tz_name      = _scheduler_state.get("tz_name", _SCHEDULER_TZ),
+    )
 
 
 @app.put("/api/me/auto_trade")
@@ -2031,12 +2079,11 @@ def my_auto_trade_set(user: CurrentUser, body: dict = Body(...)):
     enabled = bool(body.get("enabled"))
     admin_times = get_admin_run_times()
     set_user_auto_trade(user["id"], enabled, default_times=admin_times if enabled else None)
-    return {
-        "ok":           True,
-        "auto_enabled": enabled,
-        "user_times":   get_user_run_times(user["id"]),
-        "admin_times":  admin_times,
-    }
+    return _ok(
+        auto_enabled = enabled,
+        user_times   = get_user_run_times(user["id"]),
+        admin_times  = admin_times,
+    )
 
 
 @app.put("/api/me/run_times")
@@ -2049,17 +2096,28 @@ def my_run_times_set(user: CurrentUser, body: dict = Body(...)):
     )
     raw = body.get("times")
     if raw is None or not isinstance(raw, list):
-        return {"ok": False, "error": "Missing 'times' list."}
+        return _err("missing_times", "Missing 'times' list.")
     admin_times = set(get_admin_run_times())
     valid = [t for t in raw if isinstance(t, str) and t in admin_times]
     # Dedupe + sort so the stored shape matches what we'd return on read.
     valid = sorted(set(valid))
     set_user_run_times(user["id"], valid)
-    return {
-        "ok":         True,
-        "user_times": valid,
-        "ignored":    [t for t in raw if t not in admin_times],
-    }
+    return _ok(
+        user_times = valid,
+        ignored    = [t for t in raw if t not in admin_times],
+    )
+
+
+# ── Last-analysis rehydration (read-only) ────────────────────────────────────
+
+@app.get("/api/last_analysis")
+async def last_analysis(user: CurrentUser):
+    """Return the most recent analysis snapshot for the current user, or
+    `{snapshot: null}` if they've never run an analysis. The trade page calls
+    this on load to restore the per-agent votes + suggestion so the previous
+    result stays visible until a new run overwrites it."""
+    snap = _peek_analysis_view(user["id"])
+    return _ok(snapshot=snap)
 
 
 # ── SSE: run all agents and stream events ─────────────────────────────────────
@@ -2068,7 +2126,10 @@ def my_run_times_set(user: CurrentUser, body: dict = Body(...)):
 def sse_ticket(user: CurrentUser):
     """Mint a short-lived single-use ticket the frontend can pass to
     `/api/run?ticket=...` (EventSource can't carry an Authorization header)."""
-    return {"ticket": _mint_sse_ticket(user["id"]), "expires_in": _SSE_TICKET_TTL_SECONDS}
+    return _ok(
+        ticket      = _mint_sse_ticket(user["id"]),
+        expires_in  = _SSE_TICKET_TTL_SECONDS,
+    )
 
 
 @app.get("/api/run")
@@ -2252,7 +2313,11 @@ def run_agents(mode: str = "full", ticket: str | None = None):
                             "consecutive_losses": report.get("consecutive_losses", 0),
                         }))
                 except Exception as e:
-                    events.put(_sse({"type": "agent_error", "name": "unknown", "error": str(e)}))
+                    # `name` is bound from future.result() above; if .result()
+                    # itself raised it stays unbound — fall back to "unknown".
+                    failed_name = locals().get("name") or "unknown"
+                    logger.exception("api/run: agent task failed for user %s (agent=%s)", user_id, failed_name)
+                    events.put(_sse({"type": "agent_error", "name": failed_name, "error": str(e)}))
 
         # Yield all queued events
         while not events.empty():
@@ -2287,6 +2352,29 @@ def run_agents(mode: str = "full", ticket: str | None = None):
                 preview_action = "HOLD"
                 preview_reason = f"Score {score:.0%} in neutral zone. {summary}"
 
+            # Persist the rehydration snapshot so the trade page can restore
+            # the per-agent votes + suggestion after a refresh / next visit.
+            meta_result = results.get("meta") or {}
+            meta_report = meta_result.get("meta_report") or {}
+            _store_analysis_view(user_id, {
+                "agents": {
+                    name: {
+                        "signal":     state.get(f"{name}_signal"),
+                        "confidence": state.get(f"{name}_confidence"),
+                        "reasons":    state.get(f"{name}_reasons") or [],
+                    }
+                    for name in ("market", "news", "economic", "onchain")
+                },
+                "weights":           state.get("agent_weights"),
+                "position_size":     meta_report.get("position_size") or {},
+                "volatility_regime": meta_report.get("volatility_regime", "normal"),
+                "preview": {
+                    "action": preview_action,
+                    "score":  score,
+                    "reason": preview_reason,
+                },
+            })
+
             yield _sse({
                 "type":   "analysis_complete",
                 "score":  score,
@@ -2303,10 +2391,10 @@ def run_agents(mode: str = "full", ticket: str | None = None):
             details = state.get("execution_details") or {}
             yield _sse({
                 "type":             "manager_done",
-                "action":           state["action"],
-                "score":            state["combined_score"],
-                "reason":           state["action_reason"],
-                "execution_status": state["execution_status"],
+                "action":           state.get("action") or "HOLD",
+                "score":            state.get("combined_score"),
+                "reason":           state.get("action_reason") or "",
+                "execution_status": state.get("execution_status") or "skipped",
                 "order_id":         details.get("order_id"),
                 "amount":           details.get("amount"),
                 "balance_before":   details.get("balance_before"),

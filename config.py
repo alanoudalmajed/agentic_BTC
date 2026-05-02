@@ -49,15 +49,18 @@ DRAWDOWN_LIMIT_USDT   = _env_float("DRAWDOWN_LIMIT_USDT",   -300.0)
 STOP_LOSS_PCT         = _env_float("STOP_LOSS_PCT",         0.03)
 
 # Trading manager thresholds (used by graph/manager_node.py)
-ACT_CONFIDENCE     = _env_float("ACT_CONFIDENCE",     0.70)
+# ACT_CONFIDENCE drives BUY_THRESHOLD = 0.5 + ACT/2 and SELL_THRESHOLD = 0.5 - ACT/2.
+# Lowered from 0.70 -> 0.60 so when all 4 agents agree at moderate-to-strong
+# confidence (~0.65–0.75), the combined score crosses the action threshold
+# (BUY at 0.80) instead of getting stuck in HOLD just below 0.85.
+ACT_CONFIDENCE     = _env_float("ACT_CONFIDENCE",     0.60)
 CONFLICT_THRESHOLD = _env_float("CONFLICT_THRESHOLD", 0.70)
 MIN_ACTIVE_AGENTS  = _env_int("MIN_ACTIVE_AGENTS",    3)
 
 # Meta-Manager (used by graph/meta_manager_node.py)
-META_LOOKBACK_DAYS             = _env_int("META_LOOKBACK_DAYS", 30)
-META_MIN_TRADES_FOR_ADJUSTMENT = _env_int("META_MIN_TRADES_FOR_ADJUSTMENT", 10)
-WEIGHT_MIN = _env_float("WEIGHT_MIN", 0.10)
-WEIGHT_MAX = _env_float("WEIGHT_MAX", 0.60)
+META_LOOKBACK_DAYS = _env_int("META_LOOKBACK_DAYS", 30)
+WEIGHT_MIN         = _env_float("WEIGHT_MIN", 0.10)
+WEIGHT_MAX         = _env_float("WEIGHT_MAX", 0.60)
 
 # Binance (used by wallet/binance_executor.py)
 MIN_NOTIONAL_USDT = _env_float("MIN_NOTIONAL_USDT", 10.0)

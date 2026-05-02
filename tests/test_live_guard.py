@@ -34,6 +34,11 @@ def isolated_app(monkeypatch):
 
     import memory.trading_memory as mem
     monkeypatch.setattr(mem, "_DB_PATH", tmp_db)
+    # Reset the once-only schema-init guard so the fresh tmp DB actually
+    # gets the schema. Without this, an earlier test (or app import) would
+    # have set _INITIALIZED=True against the real DB, and _get_conn here
+    # would skip _initialize_schema → "no such table: users".
+    monkeypatch.setattr(mem, "_INITIALIZED", False)
 
     # Force schema creation in the new DB.
     conn = mem._get_conn(); conn.close()
@@ -77,7 +82,10 @@ def test_switch_to_live_without_confirmation_is_rejected(isolated_app):
                       api_key="abc123key", api_secret="xyz456secret", use_testnet=False)
     body = r.json()
     assert body.get("needs_live_confirmation") is True
-    assert "ok" not in body
+    # Pass B added a standard `ok: false` to error responses; previous shape
+    # had no `ok` field at all.
+    assert body.get("ok") is False
+    assert body.get("error_code") == "needs_live_confirmation"
     assert "LIVE" in body.get("error", "")
 
 

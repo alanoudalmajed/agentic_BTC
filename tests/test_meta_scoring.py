@@ -52,8 +52,9 @@ def test_score_agents_rewards_correct_consensus():
 
 
 def test_score_agents_punishes_wrong_direction():
-    # BTC went UP; market said bearish (wrong) → -0.9; news said bullish (right)
-    # but is the only correct agent → solo bonus 2.5x.
+    # BTC went UP; market said bearish (wrong) → -0.9; news said bullish (right).
+    # Continuous formula: 2 agents issued signals, 1 correct → consensus_rate=0.5,
+    # multiplier = 1 + (1 - 0.5) = 1.5. So news gets 0.7 * 1.5 = 1.05.
     rows = [
         _row("2026-04-01", 70000,
              market_signal="bearish",  market_confidence=0.9,
@@ -62,14 +63,15 @@ def test_score_agents_punishes_wrong_direction():
     ]
     scores = _score_agents(rows)
     assert scores["market"]["score"] == pytest.approx(-0.9)
-    assert scores["news"]["score"]   == pytest.approx(0.7 * 2.5)   # solo bonus
+    assert scores["news"]["score"]   == pytest.approx(0.7 * 1.5)   # 1 of 2 → 1.5x
     assert scores["news"]["wins"]    == 1
     assert scores["market"]["losses"] == 1
 
 
-def test_score_agents_solo_dissenter_gets_25x_bonus():
+def test_score_agents_solo_dissenter_gets_continuous_bonus():
     # 3 agents bullish, 1 bearish. BTC goes DOWN. The lone bearish agent is
-    # the only one right → solo divergence multiplier (2.5x).
+    # the only one right out of 4 issued signals.
+    # Continuous formula: consensus_rate = 1/4 = 0.25, multiplier = 1.75.
     rows = [
         _row("2026-04-01", 70000,
              market_signal="bullish",  market_confidence=0.8,
@@ -83,8 +85,8 @@ def test_score_agents_solo_dissenter_gets_25x_bonus():
     assert scores["market"]["score"]   == pytest.approx(-0.8)
     assert scores["news"]["score"]     == pytest.approx(-0.7)
     assert scores["economic"]["score"] == pytest.approx(-0.6)
-    # On-chain was solo right → +0.9 * 2.5 = 2.25
-    assert scores["onchain"]["score"]  == pytest.approx(0.9 * 2.5)
+    # On-chain was 1 of 4 correct → multiplier 1.75 → +0.9 * 1.75 = 1.575
+    assert scores["onchain"]["score"]  == pytest.approx(0.9 * 1.75)
     assert scores["onchain"]["wins"]   == 1
 
 

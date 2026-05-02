@@ -133,6 +133,8 @@ def real_user(monkeypatch):
     tmp_db = Path(tempfile.mkdtemp()) / "trading.db"
     import memory.trading_memory as mem
     monkeypatch.setattr(mem, "_DB_PATH", tmp_db)
+    # Reset the once-only schema-init guard so the fresh tmp DB gets schema.
+    monkeypatch.setattr(mem, "_INITIALIZED", False)
     mem._get_conn().close()
 
     from auth.security import hash_password
@@ -157,8 +159,10 @@ def test_run_endpoint_emits_rate_limited_when_capped(real_user, monkeypatch):
     api_mod._run_history[user_id] = [now] * api_mod._RATE_LIMIT_RUNS
 
     client = TestClient(app)
-    token  = _token(user_id, "rl@example.com")
-    r      = client.get(f"/api/run?mode=analyze&token={token}")
+    # /api/run takes a one-time SSE ticket (the JWT can't be sent over
+    # EventSource). Mint a ticket directly so we exercise the rate-limit path.
+    ticket = api_mod._mint_sse_ticket(user_id)
+    r      = client.get(f"/api/run?mode=analyze&ticket={ticket}")
 
     body = r.text
     assert "rate_limited" in body

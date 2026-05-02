@@ -19,18 +19,17 @@
       </div>
       <div>
         <h2 class="text-body font-semibold text-ink-primary dark:text-on-surface">Connect your Binance account</h2>
-        <p class="text-label text-ink-secondary mt-1">These keys let the system place trades for you. We encrypt them — no one can read them, not even us.</p>
+        <p class="text-label text-ink-secondary mt-1">Keys are encrypted — only used to place your trades.</p>
       </div>
       <span id="key-state" class="ml-auto inline-block px-3 py-1 rounded-full text-micro uppercase bg-surface dark:bg-dk-bg text-ink-secondary">checking...</span>
     </div>
 
-    <!-- Security warning moved ABOVE the form (was a quiet footer below).
-         Preventive > corrective: users should read "no withdrawal permission"
-         BEFORE pasting credentials, not after. -->
+    <!-- Security warning sits ABOVE the form so users read it BEFORE
+         pasting credentials, not after. -->
     <div class="mb-5 p-3 bg-warn-bg dark:bg-[#1a170c] border border-warn/40 rounded-xl flex items-start gap-2">
       <span class="material-symbols-outlined text-warn text-[20px] mt-1" style="font-variation-settings:'FILL' 1">shield</span>
       <p class="text-label text-ink-primary dark:text-on-surface leading-relaxed">
-        <span class="font-semibold">Before you create the keys on Binance:</span> only enable <em>Spot Trading</em> permissions, never enable <em>Withdrawals</em>. That way, even if these keys leak, no one can move your money out of Binance.
+        <span class="font-semibold">When creating the keys on Binance:</span> enable <em>Spot Trading</em> only, never <em>Withdrawals</em>.
       </p>
     </div>
 
@@ -73,7 +72,7 @@
             Live (real money)
           </button>
         </div>
-        <p id="mode-hint" class="text-label text-ink-tertiary mt-2">Recommended while you're getting comfortable. Switch to Live only when you're ready to use real money.</p>
+        <p id="mode-hint" class="text-label text-ink-tertiary mt-2">Start in Practice. Switch to Live only when you're ready to use real money.</p>
         <!-- The original checkbox stays in the DOM so the existing submit
              handler keeps working untouched. JS keeps it in sync with the
              pill selection. -->
@@ -142,6 +141,10 @@
 <div class="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
 
   <!-- ─────────── A) Auto-trade schedule ─────────── -->
+  {# Compact toggle card matching the rest of Settings. Joining seeds the
+     user's opt-in list with every admin-defined slot (Option A); leaving
+     just flips the master flag off. Admin scheduling controls live on
+     /admin/scheduler — admins get a small text link to that page below. #}
   <section class="bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border p-4">
     <div class="flex items-center gap-3 mb-3">
       <div class="w-9 h-9 rounded-md bg-primary-soft dark:bg-[#3a2c00] flex items-center justify-center text-on-primary dark:text-primary flex-shrink-0">
@@ -149,70 +152,20 @@
       </div>
       <div class="flex-1 min-w-0">
         <h2 class="text-body font-semibold text-ink-primary dark:text-on-surface">Auto-trade schedule</h2>
-        <p class="text-label text-ink-secondary admin-only">Set when the system fires. Each user picks which slots include their wallet.</p>
-        <p class="text-label text-ink-secondary user-only">Pick which scheduled runs include your wallet.</p>
+        <p class="text-label text-ink-secondary">Choose whether your wallet joins scheduled auto-trading runs.</p>
       </div>
-      <span id="sched-state" class="inline-block px-2 py-1 rounded-full text-micro uppercase bg-surface dark:bg-dk-bg text-ink-secondary tabular">--</span>
+      <span id="sched-state" class="inline-block px-2 py-1 rounded-full text-micro uppercase bg-surface dark:bg-dk-bg text-ink-secondary tabular flex-shrink-0">--</span>
     </div>
 
-    <!-- ADMIN VIEW -->
-    <div class="admin-only space-y-3">
-      <!-- Presets row — inline label + buttons in one line to save vertical space. -->
-      <div class="flex items-center flex-wrap gap-2">
-        <span class="text-micro uppercase text-ink-secondary mr-1">Presets:</span>
-        <button type="button" data-preset="1" class="sched-preset px-2 py-1 text-label font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">1×</button>
-        <button type="button" data-preset="2" class="sched-preset px-2 py-1 text-label font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">2×</button>
-        <button type="button" data-preset="4" class="sched-preset px-2 py-1 text-label font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">4×</button>
-        <button type="button" data-preset="6" class="sched-preset px-2 py-1 text-label font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">6×</button>
-        <span class="text-micro text-ink-tertiary tabular ml-auto" id="sched-count">0 / 6</span>
+    <div class="flex items-center gap-3">
+      <button id="user-join-btn" type="button" role="switch" aria-checked="false"
+              class="relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full bg-border-default dark:bg-dk-border transition-colors focus:outline-none focus:ring-2 focus:ring-primary/40">
+        <span id="user-join-knob" class="inline-block h-5 w-5 translate-x-0.5 transform rounded-full bg-white shadow transition-transform"></span>
+      </button>
+      <div class="flex-1 min-w-0">
+        <p class="text-body font-semibold text-ink-primary dark:text-on-surface">Include my wallet</p>
+        <p id="user-next-run" class="text-label text-ink-tertiary">Auto-trade is off.</p>
       </div>
-
-      <!-- Run-time chips. AST fixed (DST-free) so no TZ picker. -->
-      <div>
-        <div id="admin-time-chips" class="flex flex-wrap gap-2 min-h-[28px] mb-2"></div>
-        <div class="flex items-center gap-2">
-          <input type="time" id="admin-time-add" class="w-28 tabular"/>
-          <button type="button" id="admin-time-add-btn"
-                  class="btn-control bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">
-            <span class="material-symbols-outlined text-[14px]">add</span>Add
-          </button>
-          <span class="text-micro text-ink-tertiary ml-1">AST · max <span id="sched-max">6</span></span>
-        </div>
-      </div>
-
-      <p class="text-label text-ink-secondary tabular" id="admin-next-run">--</p>
-
-      <div class="flex gap-2">
-        <button type="button" id="admin-times-save"
-                class="px-3 py-2 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-label rounded-md inline-flex items-center gap-2">
-          <span class="material-symbols-outlined text-[14px]">save</span>Save
-        </button>
-        <button type="button" id="admin-times-stop"
-                class="px-3 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-semibold text-label rounded-md hover:border-error hover:text-error inline-flex items-center gap-2">
-          <span class="material-symbols-outlined text-[14px]">pause</span>Pause
-        </button>
-      </div>
-    </div>
-
-    <!-- USER VIEW -->
-    <div class="user-only space-y-3">
-      <div class="flex items-center gap-3">
-        <button id="user-auto-toggle" type="button" role="switch" aria-checked="false"
-                class="relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full bg-border-default dark:bg-dk-border transition-colors focus:outline-none focus:ring-2 focus:ring-primary/40">
-          <span id="user-auto-toggle-knob" class="inline-block h-5 w-5 translate-x-0.5 transform rounded-full bg-white shadow transition-transform"></span>
-        </button>
-        <div class="flex-1 min-w-0">
-          <p class="text-body font-semibold text-ink-primary dark:text-on-surface">Include my wallet</p>
-          <p class="text-label text-ink-tertiary">Auto-trades at the slots you check.</p>
-        </div>
-      </div>
-
-      <div>
-        <p class="text-micro uppercase text-ink-secondary mb-2">System schedule</p>
-        <div id="user-times-list" class="space-y-1"></div>
-      </div>
-
-      <p class="text-label text-ink-secondary tabular" id="user-next-run"></p>
     </div>
   </section>
 
@@ -230,11 +183,25 @@
       <span id="risk-state" class="inline-block px-2 py-1 rounded-full text-micro uppercase bg-surface dark:bg-dk-bg text-ink-secondary">--</span>
     </div>
 
-    <!-- Hidden placeholders — JS still writes peak/current/drawdown to these. -->
-    <div class="hidden" aria-hidden="true">
-      <span id="risk-peak">--</span>
-      <span id="risk-current">--</span>
-      <span id="risk-drawdown">--</span>
+    <!-- Trigger / current strip — replaces the hidden placeholders so the
+         user sees what the safety rail will actually do. JS in
+         loadRiskState() (template script) computes:
+           trigger = peak_portfolio × (1 − stop_loss_pct)
+         and writes the formatted dollar amounts here. -->
+    <div id="risk-detail" class="hidden mb-3 p-3 rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border">
+      <div class="grid grid-cols-2 gap-3 text-label">
+        <div>
+          <p class="text-micro uppercase text-ink-tertiary mb-0.5">Triggers if portfolio drops to</p>
+          <p class="text-numeric tabular font-semibold text-error" id="risk-trigger">--</p>
+        </div>
+        <div>
+          <p class="text-micro uppercase text-ink-tertiary mb-0.5">Currently</p>
+          <p class="text-numeric tabular font-semibold text-ink-primary dark:text-on-surface" id="risk-current">--</p>
+        </div>
+      </div>
+      <p class="text-micro text-ink-tertiary mt-2 tabular">
+        Peak: <span id="risk-peak">--</span> · Drawdown: <span id="risk-drawdown">--</span>
+      </p>
     </div>
 
     <div class="space-y-3">
@@ -580,18 +547,35 @@ async function loadRiskState() {
     $('risk-pct').value       = Math.round((r.stop_loss_pct || 0.50) * 100);
     $('risk-pct-display').textContent = $('risk-pct').value + '%';
 
-    $('risk-peak').textContent    = r.peak_portfolio != null ? '$' + fmt(r.peak_portfolio) : '--';
+    // Trigger price = peak × (1 − stop_loss_pct). Both fields are already
+    // in the response — surface them so the user sees exactly what value
+    // will fire the safety rail.
+    const stopPct = Number(r.stop_loss_pct || 0.50);
+    const peak    = r.peak_portfolio != null ? Number(r.peak_portfolio) : null;
+    const trigger = peak != null ? peak * (1 - stopPct) : null;
+
+    $('risk-peak').textContent    = peak != null ? '$' + fmt(peak) : '--';
+    $('risk-trigger').textContent = trigger != null ? '$' + fmt(trigger) : '--';
     $('risk-current').textContent = r.current_portfolio != null ? '$' + fmt(r.current_portfolio) : '--';
 
     if (r.drawdown_pct != null) {
       const pct = (r.drawdown_pct * 100).toFixed(2) + '%';
-      const cls = r.drawdown_pct >= (r.stop_loss_pct || 0.50) ? 'text-error'
-                : r.drawdown_pct >= (r.stop_loss_pct || 0.50) * 0.5 ? 'text-warn'
+      const cls = r.drawdown_pct >= stopPct ? 'text-error'
+                : r.drawdown_pct >= stopPct * 0.5 ? 'text-warn'
                 : 'text-tertiary';
       $('risk-drawdown').textContent = pct;
-      $('risk-drawdown').className   = 'text-body font-semibold tabular ' + cls;
+      $('risk-drawdown').className   = 'tabular font-semibold ' + cls;
     } else {
       $('risk-drawdown').textContent = '--';
+      $('risk-drawdown').className   = 'tabular text-ink-tertiary';
+    }
+
+    // Reveal the detail strip only when there's something meaningful to
+    // show (i.e. a peak exists). Hide on first-time users with no data.
+    const detail = $('risk-detail');
+    if (detail) {
+      if (peak != null) detail.classList.remove('hidden');
+      else              detail.classList.add('hidden');
     }
 
     $('risk-last-check').textContent = r.last_check
@@ -673,35 +657,28 @@ $('risk-check-now').addEventListener('click', async () => {
 //   * a coloured progress bar (green → warn → red as usage approaches cap)
 //   * the input that controls the cap itself
 //
-// ── Auto-trade schedule (admin: edit slots · user: opt in to slots) ──────
+// ── Auto-trade schedule (Join / Leave only — Option A) ─────────────────
 //
-// Single card serves both audiences via .admin-only / .user-only swaps in
-// the markup. JS keeps two pieces of state in sync with the server:
+// Simplified UX: the user picks Join or Leave. Joining writes ALL admin
+// slots into the user's opt-in list (so the wallet participates in every
+// scheduled run), then flips the master flag on. Leaving flips the master
+// flag off; the slot list is left intact server-side so re-joining doesn't
+// require re-saving anything.
 //
-//   • _admin_times — the system-wide list of HH:MM slots (admin authoritative)
-//   • _user_times  — the slots THIS user opted into (subset of admin's list)
-//
-// Admin edits are buffered locally (chip add/remove) until "Save schedule"
-// hits POST /api/scheduler/times. User checkbox flips fire PUT
-// /api/me/run_times immediately — no save button needed since each slot is
-// a single-bit choice.
+// Editing the global schedule lives on /admin/scheduler (admins only).
+// State here is read-only outside of the Join / Leave action.
 
 let _admin_times      = [];
 let _user_times       = [];
 let _user_auto_on     = false;
 let _sched_active     = false;
 let _sched_next_run   = null;
-let _sched_max_times  = 6;
 let _sched_tz_name    = 'Asia/Riyadh';
-
-function _tzShort(name) {
-  return (name || '').split('/').pop().replace(/_/g, ' ') || 'local';
-}
 
 function paintSchedState() {
   const el = $('sched-state');
   if (!el) return;
-  const base = 'inline-block px-3 py-1 rounded-full text-micro uppercase tabular ';
+  const base = 'inline-block px-3 py-1 rounded-full text-micro uppercase tabular flex-shrink-0 ';
   if (_sched_active && _admin_times.length) {
     el.textContent = `${_admin_times.length}× / day`;
     el.className = base + 'bg-tertiary-soft dark:bg-[#0a1a10] text-tertiary';
@@ -714,199 +691,64 @@ function paintSchedState() {
   }
 }
 
-// ── Admin view ──────────────────────────────────────────────────────────
+function paintUserCard() {
+  const sw    = $('user-join-btn');
+  const knob  = $('user-join-knob');
+  const next  = $('user-next-run');
+  if (!sw || !knob || !next) return;
 
-function renderAdminChips() {
-  const c = $('admin-time-chips');
-  if (!c) return;
-  if (_admin_times.length === 0) {
-    c.innerHTML = '<p class="text-label text-ink-tertiary italic">No times set — pick a preset or add custom times.</p>';
-  } else {
-    c.innerHTML = _admin_times.map(t => `
-      <span class="inline-flex items-center gap-1 px-2 py-1 bg-surface dark:bg-dk-bg rounded-md border border-border-default dark:border-dk-border text-label tabular text-ink-primary dark:text-on-surface">
-        ${t}
-        <button type="button" data-remove="${t}" aria-label="Remove ${t}"
-                class="text-ink-tertiary hover:text-error inline-flex">
-          <span class="material-symbols-outlined text-[14px]">close</span>
-        </button>
-      </span>`).join('');
-    c.querySelectorAll('[data-remove]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        _admin_times = _admin_times.filter(t => t !== btn.dataset.remove);
-        renderAdminChips();
-        updateSchedCount();
-      });
-    });
-  }
-  updateSchedCount();
-}
-
-function updateSchedCount() {
-  const el = $('sched-count');
-  if (el) el.textContent = `${_admin_times.length} / ${_sched_max_times}`;
-  const max = $('sched-max');
-  if (max) max.textContent = String(_sched_max_times);
-}
-
-function applyPreset(n) {
-  // Evenly spaced N times starting at 00:00. 6 → 00,04,08,12,16,20.
-  const step = 24 / n;
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const h = Math.floor(i * step);
-    out.push(String(h).padStart(2, '0') + ':00');
-  }
-  _admin_times = out;
-  renderAdminChips();
-}
-
-function addCustomTime() {
-  const raw = ($('admin-time-add').value || '').trim();
-  if (!raw) { Toast.show('Pick a time first', 'info'); return; }
-  // Normalise to HH:MM (browsers already format the time input but be defensive).
-  const [hh, mm] = raw.split(':');
-  const t = `${String(parseInt(hh, 10) || 0).padStart(2,'0')}:${String(parseInt(mm, 10) || 0).padStart(2,'0')}`;
-  if (_admin_times.includes(t)) { Toast.show('Already in the list', 'info'); return; }
-  if (_admin_times.length >= _sched_max_times) {
-    Toast.show(`Maximum ${_sched_max_times} times allowed`, 'warn');
-    return;
-  }
-  _admin_times = [..._admin_times, t].sort();
-  renderAdminChips();
-}
-
-async function saveAdminTimes() {
-  try {
-    const r = await fetch('/api/scheduler/times', {
-      method:  'POST',
-      headers: { ...Auth.headers(), 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ times: _admin_times }),
-    }).then(r => r.json());
-    if (!r.ok) { Toast.show(r.error || 'Save failed', 'error'); return; }
-    Toast.show(_admin_times.length
-      ? `Schedule saved (${r.times.length}× / day)`
-      : 'Schedule cleared', 'success');
-    if (r.users_pruned > 0) {
-      Toast.show(`${r.users_pruned} user(s) had stale slots pruned`, 'info');
-    }
-    await loadSched();
-  } catch (e) {
-    Toast.show('Save failed: ' + e.message, 'error');
-  }
-}
-
-async function pauseAdminTimes() {
-  if (!confirm('Pause the schedule? The saved times stay; nothing fires until you save again.')) return;
-  try {
-    await fetch('/api/scheduler/stop', { method: 'POST', headers: Auth.headers() });
-    Toast.show('Schedule paused', 'info');
-    await loadSched();
-  } catch (e) {
-    Toast.show('Pause failed', 'error');
-  }
-}
-
-// ── User view ───────────────────────────────────────────────────────────
-
-function paintUserToggle() {
-  const sw   = $('user-auto-toggle');
-  const knob = $('user-auto-toggle-knob');
-  if (!sw || !knob) return;
+  // Toggle visual — green track on, neutral track off.
   sw.setAttribute('aria-checked', _user_auto_on ? 'true' : 'false');
   sw.className = 'relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary/40 ' +
     (_user_auto_on ? 'bg-tertiary' : 'bg-border-default dark:bg-dk-border');
   knob.className = 'inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ' +
     (_user_auto_on ? 'translate-x-[22px]' : 'translate-x-0.5');
-}
 
-function renderUserTimes() {
-  const list = $('user-times-list');
-  if (!list) return;
-  if (_admin_times.length === 0) {
-    list.innerHTML = '<p class="text-label text-ink-tertiary italic">No system schedule yet — ask the admin to configure run times.</p>';
-    return;
-  }
-  const tz = _tzShort(_sched_tz_name);
-  const muted = _user_auto_on ? '' : 'opacity-50';
-  list.innerHTML = _admin_times.map(t => {
-    const checked  = _user_times.includes(t) ? 'checked' : '';
-    const disabled = _user_auto_on ? '' : 'disabled';
-    return `
-      <label class="flex items-center gap-2 py-1 ${muted} ${_user_auto_on ? 'cursor-pointer' : ''}">
-        <input type="checkbox" ${checked} ${disabled} data-slot="${t}"
-               class="!w-4 !h-4 accent-primary"/>
-        <span class="text-label tabular text-ink-primary dark:text-on-surface">${t}</span>
-        <span class="text-micro uppercase text-ink-tertiary">${tz}</span>
-      </label>`;
-  }).join('');
-  list.querySelectorAll('input[data-slot]').forEach(cb => {
-    cb.addEventListener('change', saveUserTimes);
-  });
-}
+  // Disable toggle when admin has no schedule and user isn't joined —
+  // joining with zero slots would be a silent no-op.
+  const joinBlocked = !_admin_times.length && !_user_auto_on;
+  sw.disabled = joinBlocked;
+  sw.classList.toggle('opacity-50', joinBlocked);
+  sw.classList.toggle('cursor-not-allowed', joinBlocked);
 
-async function saveUserTimes() {
-  const checked = Array.from(
-    document.querySelectorAll('#user-times-list input[data-slot]:checked')
-  ).map(cb => cb.dataset.slot);
-  try {
-    const r = await fetch('/api/me/run_times', {
-      method:  'PUT',
-      headers: { ...Auth.headers(), 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ times: checked }),
-    }).then(r => r.json());
-    if (!r.ok) { Toast.show(r.error || 'Save failed', 'error'); return; }
-    _user_times = r.user_times || [];
-    paintUserNextRun();
-  } catch (e) {
-    Toast.show('Save failed', 'error');
-  }
+  next.textContent = _user_auto_on
+    ? 'Your wallet is included in scheduled runs.'
+    : 'Auto-trade is off.';
 }
 
 async function toggleUserAuto() {
   const next = !_user_auto_on;
   try {
+    // On Join: first POST all admin slots so the user participates in every
+    // scheduled run (Option A). The server's set_user_auto_trade only seeds
+    // when the saved list is empty, which wouldn't catch users carrying a
+    // partial list from the old per-slot UI — so we set the list explicitly.
+    if (next && _admin_times.length) {
+      const r1 = await fetch('/api/me/run_times', {
+        method:  'PUT',
+        headers: { ...Auth.headers(), 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ times: _admin_times }),
+      }).then(r => r.json());
+      if (!r1.ok) { Toast.show(r1.error || 'Update failed', 'error'); return; }
+      _user_times = r1.user_times || [];
+    }
+
     const r = await fetch('/api/me/auto_trade', {
       method:  'PUT',
       headers: { ...Auth.headers(), 'Content-Type': 'application/json' },
       body:    JSON.stringify({ enabled: next }),
     }).then(r => r.json());
     if (!r.ok) { Toast.show('Update failed', 'error'); return; }
+
     _user_auto_on = !!r.auto_enabled;
-    _user_times   = r.user_times || [];
-    paintUserToggle();
-    renderUserTimes();
-    paintUserNextRun();
-    Toast.show(_user_auto_on ? 'Auto-trade on' : 'Auto-trade off', _user_auto_on ? 'success' : 'info');
+    _user_times   = r.user_times || _user_times;
+    paintUserCard();
+    Toast.show(
+      _user_auto_on ? 'Joined schedule' : 'Left schedule',
+      _user_auto_on ? 'success' : 'info'
+    );
   } catch (e) {
     Toast.show('Update failed', 'error');
-  }
-}
-
-function paintUserNextRun() {
-  const el = $('user-next-run');
-  if (!el) return;
-  if (!_user_auto_on) {
-    el.textContent = 'Auto-trade is off — your wallet will not auto-trade.';
-  } else if (_user_times.length === 0) {
-    el.textContent = 'No slots checked — auto-trade is on but nothing will fire until you pick at least one.';
-  } else if (_sched_next_run) {
-    el.textContent = `Next system run: ${_sched_next_run}`;
-  } else {
-    el.textContent = '';
-  }
-}
-
-function paintAdminNextRun() {
-  const el = $('admin-next-run');
-  if (!el) return;
-  if (!_admin_times.length) {
-    el.textContent = 'No times configured. Pick a preset or add at least one.';
-  } else if (!_sched_active) {
-    el.textContent = 'Schedule paused. Click "Save schedule" to re-arm.';
-  } else if (_sched_next_run) {
-    el.textContent = `Next run: ${_sched_next_run}`;
-  } else {
-    el.textContent = `${_admin_times.length} time${_admin_times.length === 1 ? '' : 's'} configured.`;
   }
 }
 
@@ -919,44 +761,25 @@ async function loadSched() {
       fetch('/api/me/auto_trade',     { headers: Auth.headers() }).then(r => r.json()),
     ]);
 
-    _admin_times     = status.times || [];
-    _sched_active    = !!status.active;
-    _sched_next_run  = status.next_run || null;
-    _sched_tz_name   = status.tz_name || _sched_tz_name;
-    _sched_max_times = Number.isFinite(status.max_times) ? status.max_times : _sched_max_times;
+    _admin_times    = status.times || [];
+    _sched_active   = !!status.active;
+    _sched_next_run = status.next_run || null;
+    _sched_tz_name  = status.tz_name || _sched_tz_name;
 
     _user_auto_on = !!me.auto_enabled;
     _user_times   = me.user_times || [];
 
     paintSchedState();
-    renderAdminChips();
-    paintAdminNextRun();
-    paintUserToggle();
-    renderUserTimes();
-    paintUserNextRun();
+    paintUserCard();
   } catch (e) {
     paintSchedState();
-    const a = $('admin-next-run'); if (a) a.textContent = 'Status unavailable.';
-    const u = $('user-next-run');  if (u) u.textContent = 'Status unavailable.';
+    const u = $('user-next-run'); if (u) u.textContent = 'Unavailable';
   }
 }
 
 // ── Wire up controls ────────────────────────────────────────────────────
 
-document.querySelectorAll('.sched-preset').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const n = parseInt(btn.dataset.preset, 10);
-    if (n > 0 && n <= _sched_max_times) applyPreset(n);
-  });
-});
-
-$('admin-time-add-btn')?.addEventListener('click', addCustomTime);
-$('admin-time-add')?.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); addCustomTime(); }
-});
-$('admin-times-save')?.addEventListener('click', saveAdminTimes);
-$('admin-times-stop')?.addEventListener('click', pauseAdminTimes);
-$('user-auto-toggle')?.addEventListener('click', toggleUserAuto);
+$('user-join-btn')?.addEventListener('click', toggleUserAuto);
 
 loadKeyState();
 loadRiskState();

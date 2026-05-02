@@ -1,3 +1,4 @@
+import logging
 import os
 import hmac
 import hashlib
@@ -9,6 +10,8 @@ from dotenv import load_dotenv
 from config import TRADING_SYMBOL, MIN_NOTIONAL_USDT
 
 load_dotenv()
+
+logger = logging.getLogger("btc.wallet")
 
 LIVE_BASE    = "https://api.binance.com"
 TESTNET_BASE = "https://testnet.binance.vision"
@@ -146,10 +149,13 @@ def cancel_open_stop_orders(user_id: int | None = None) -> list[int]:
                 try:
                     cancel_order(o["orderId"], user_id)
                     cancelled.append(o["orderId"])
-                except Exception as ce:
-                    print(f"  WARNING: could not cancel order {o.get('orderId')}: {ce}")
-    except Exception as le:
-        print(f"  WARNING: could not list open orders: {le}")
+                except Exception:
+                    logger.warning(
+                        "cancel_open_stop_orders: could not cancel order %s",
+                        o.get("orderId"), exc_info=True,
+                    )
+    except Exception:
+        logger.warning("cancel_open_stop_orders: could not list open orders", exc_info=True)
     return cancelled
 
 

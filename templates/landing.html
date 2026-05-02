@@ -1,0 +1,372 @@
+{% extends "base.html" %}
+{% block title %}MetaBTC — A self-reviewing AI for daily BTC decisions{% endblock %}
+
+{# Match the dashboard's main padding so the landing reads as part of the
+   same product, not a separate marketing brand. #}
+{% block main_class %}pt-24 px-6 pb-12 min-h-screen max-w-[1280px] mx-auto{% endblock %}
+
+{% block content %}
+
+<!-- ─── 1) HERO ───────────────────────────────────────────────────────────
+     Two-column on lg: copy left, sample decision card right. The card uses
+     the exact visual language as the real dashboard hero so a visitor
+     recognizes the product the moment they sign in. -->
+<section class="mb-3">
+  <div class="lg:grid lg:grid-cols-12 lg:gap-6 lg:items-stretch">
+
+    <!-- Left: positioning + CTAs -->
+    <div class="lg:col-span-7 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-6 sm:p-8 mb-3 lg:mb-0 flex flex-col justify-center">
+      <div class="flex items-center gap-2 mb-3">
+        <span class="text-micro uppercase text-ink-secondary tracking-widest">MetaBTC</span>
+        <span class="px-2 py-0.5 rounded-full text-micro uppercase bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary">AI Trading</span>
+      </div>
+
+      <h1 class="text-display sm:text-4xl tracking-tight text-ink-primary dark:text-on-surface leading-tight mb-3">
+        One BTC decision a day.<br/>
+        <span class="text-ink-secondary">Reviewed by the AI itself.</span>
+      </h1>
+
+      <p class="text-body text-ink-secondary leading-relaxed mb-5 max-w-xl">
+        Four specialist agents read the market — price, macro, on-chain, news.
+        A Manager combines them. A Meta Agent re-tunes their trust weights every
+        week based on which agents have actually been right.
+      </p>
+
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <a href="/" class="inline-flex items-center justify-center gap-2 px-4 py-3 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-body rounded-md shadow-sm">
+          <span class="material-symbols-outlined text-[18px]">dashboard</span>
+          Open Dashboard
+        </a>
+        <a href="#pipeline" class="inline-flex items-center justify-center gap-2 px-4 py-3 bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface font-semibold text-body rounded-md transition-colors">
+          <span class="material-symbols-outlined text-[18px]">account_tree</span>
+          See how it decides
+        </a>
+      </div>
+    </div>
+
+    <!-- Right: sample decision card. "Sample" pill + green top accent;
+         identical type/spacing to the dashboard's hero. -->
+    <div class="lg:col-span-5">
+      <div class="relative overflow-hidden rounded-xl border border-border-default dark:border-dk-border bg-white dark:bg-dk-card h-full">
+        <div class="absolute top-0 left-0 right-0 h-2 bg-tertiary"></div>
+
+        <div class="p-5 sm:p-6">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-micro uppercase text-ink-secondary tracking-widest">Today's Decision</span>
+            <span class="px-2 py-0.5 rounded-full text-micro uppercase bg-warn-bg dark:bg-[#3a2c00] text-warn dark:text-primary border border-warn/40 dark:border-primary/40 font-semibold whitespace-nowrap">Sample · not live</span>
+          </div>
+
+          <p class="text-display tracking-tight text-tertiary leading-none mb-4" style="font-size: 40px; line-height: 1;">BUY</p>
+
+          <div class="flex items-center gap-4 mb-4">
+            <div>
+              <p class="text-micro uppercase text-ink-secondary mb-1">Confidence</p>
+              <p class="text-display tabular text-ink-primary dark:text-on-surface">66%</p>
+            </div>
+            <div class="h-10 w-px bg-border-default dark:bg-dk-border"></div>
+            <div>
+              <p class="text-micro uppercase text-ink-secondary mb-1">Trade size</p>
+              <p class="text-display tabular text-ink-primary dark:text-on-surface">12%</p>
+            </div>
+          </div>
+
+          <div class="pt-3 border-t border-border-default dark:border-dk-border">
+            <p class="text-micro uppercase text-ink-secondary mb-1">Why this decision</p>
+            <p class="text-body text-ink-primary dark:text-on-surface leading-relaxed">
+              Strong momentum across Market and On-Chain agents, with supportive
+              macro conditions. News sentiment is neutral.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+
+<!-- ─── 2) THE PIPELINE — the core differentiator. Mirrors the dashboard's
+     "How this decision was made" panel exactly: Tier ① Meta on top with
+     calibration + trust weights, column-locked dashed arrows down to the
+     Tier ② agent grid, fan-in arrows down to the Tier ③ Manager. Static
+     numbers — the whole section is labeled "Sample" so it can't be
+     mistaken for a live read. -->
+<section id="pipeline" class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6 mb-3">
+  <div class="flex items-center justify-between mb-5">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="material-symbols-outlined text-primary text-[20px]">account_tree</span>
+      <div class="min-w-0">
+        <h2 class="text-heading text-ink-primary dark:text-on-surface">How a decision is made</h2>
+        <p class="text-label text-ink-secondary mt-0.5">Meta sets the trust weights → four specialist agents read the market → the Manager picks the action.</p>
+      </div>
+    </div>
+    <span class="px-2 py-0.5 rounded-full text-micro uppercase bg-warn-bg dark:bg-[#3a2c00] text-warn dark:text-primary border border-warn/40 dark:border-primary/40 font-semibold whitespace-nowrap">Sample · not live</span>
+  </div>
+
+  <!-- Tier ①: Meta Agent — calibration + trust weights. -->
+  <p class="text-micro font-semibold text-ink-secondary uppercase tracking-widest text-center mb-2">① The Meta Agent sets each agent's trust weight</p>
+  <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-xl p-4 mb-1">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings:'FILL' 1">tune</span>
+        <p class="text-label font-bold text-ink-primary dark:text-on-surface uppercase tracking-wide">Meta Agent</p>
+      </div>
+      <div class="flex items-center gap-4 text-right">
+        <div>
+          <p class="text-micro text-ink-tertiary uppercase tracking-wide">Last re-tune</p>
+          <p class="text-label font-bold text-ink-primary dark:text-on-surface">10h ago</p>
+        </div>
+        <div class="h-6 w-px bg-border-default dark:bg-dk-border"></div>
+        <div>
+          <p class="text-micro text-ink-tertiary uppercase tracking-wide">Next re-tune</p>
+          <p class="text-label font-bold text-primary">in 4d · every 7 days</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Manager calibration -->
+    <p class="text-micro font-semibold text-ink-tertiary uppercase tracking-widest text-center mb-1.5">Manager calibration</p>
+    <div class="grid grid-cols-3 gap-2">
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border text-center">
+        <p class="text-micro text-ink-tertiary uppercase tracking-wide">Action threshold</p>
+        <p class="text-heading font-bold text-ink-primary dark:text-on-surface">35%</p>
+      </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border text-center">
+        <p class="text-micro text-ink-tertiary uppercase tracking-wide">Buy allocation</p>
+        <p class="text-heading font-bold text-ink-primary dark:text-on-surface">25%</p>
+      </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border text-center">
+        <p class="text-micro text-ink-tertiary uppercase tracking-wide">Sell allocation</p>
+        <p class="text-heading font-bold text-ink-primary dark:text-on-surface">20%</p>
+      </div>
+    </div>
+
+    <!-- Agent trust weights — 4 chips, matching the column order of the
+         agent grid below so the dashed arrows drop straight onto each
+         card. Numbers slightly tilt to Economy to mirror what the real
+         dashboard shows after a typical retune. -->
+    <p class="text-micro font-semibold text-ink-tertiary uppercase tracking-widest text-center mt-3 mb-1.5">Agent trust weights</p>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border text-center">
+        <p class="text-micro text-ink-tertiary uppercase tracking-wide">Market</p>
+        <p class="text-heading font-bold text-ink-primary dark:text-on-surface tabular mt-1">22%</p>
+        <p class="text-micro text-ink-tertiary mt-1">→ steady</p>
+      </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border text-center">
+        <p class="text-micro text-ink-tertiary uppercase tracking-wide">News</p>
+        <p class="text-heading font-bold text-ink-primary dark:text-on-surface tabular mt-1">24%</p>
+        <p class="text-micro text-tertiary mt-1">↑ +2pp</p>
+      </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border text-center">
+        <p class="text-micro text-ink-tertiary uppercase tracking-wide">Economy</p>
+        <p class="text-heading font-bold text-ink-primary dark:text-on-surface tabular mt-1">30%</p>
+        <p class="text-micro text-tertiary mt-1">↑ +5pp</p>
+      </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border text-center">
+        <p class="text-micro text-ink-tertiary uppercase tracking-wide">On-Chain</p>
+        <p class="text-heading font-bold text-ink-primary dark:text-on-surface tabular mt-1">24%</p>
+        <p class="text-micro text-error mt-1">↓ −3pp</p>
+      </div>
+    </div>
+
+    <p class="text-label text-ink-secondary mt-3 italic text-center">
+      "Macro tape and news flow drove most of last week's correct calls — leaning into Economy, easing On-Chain after two false positives."
+    </p>
+  </div>
+
+  <!-- Down arrows: Meta → 4 agents. Column-locked, hidden on mobile where
+       the chip + agent grids both collapse to 2-col. -->
+  <svg width="100%" height="36" class="hidden lg:block mt-1 mb-1" viewBox="0 0 400 36" preserveAspectRatio="none">
+    <line x1="50"  y1="0" x2="50"  y2="36" stroke="#F3BA2F" stroke-width="1.5" stroke-dasharray="4,3"/>
+    <line x1="150" y1="0" x2="150" y2="36" stroke="#F3BA2F" stroke-width="1.5" stroke-dasharray="4,3"/>
+    <line x1="250" y1="0" x2="250" y2="36" stroke="#F3BA2F" stroke-width="1.5" stroke-dasharray="4,3"/>
+    <line x1="350" y1="0" x2="350" y2="36" stroke="#F3BA2F" stroke-width="1.5" stroke-dasharray="4,3"/>
+  </svg>
+
+  <!-- Tier ②: 4 agent cards. Each shows what it reads + a sample
+       Bullish/Bearish + confidence to match the live dashboard layout. -->
+  <p class="text-micro font-semibold text-ink-secondary uppercase tracking-widest text-center mb-2">② Four specialist agents analyze the market — weighted by Meta's trust scores</p>
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-md p-3">
+      <div class="flex items-center gap-2 mb-1.5">
+        <span class="material-symbols-outlined text-primary text-[18px]">trending_up</span>
+        <p class="text-label font-bold text-ink-primary dark:text-on-surface">Market</p>
+      </div>
+      <p class="text-micro text-ink-secondary leading-snug mb-2">Reads price action &amp; momentum.</p>
+      <div class="flex items-baseline justify-between pt-2 border-t border-border-default dark:border-dk-border">
+        <p class="text-label font-semibold text-tertiary">▲ Bullish</p>
+        <p class="text-numeric tabular text-ink-primary dark:text-on-surface">58%</p>
+      </div>
+    </div>
+
+    <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-md p-3">
+      <div class="flex items-center gap-2 mb-1.5">
+        <span class="material-symbols-outlined text-primary text-[18px]">newspaper</span>
+        <p class="text-label font-bold text-ink-primary dark:text-on-surface">News</p>
+      </div>
+      <p class="text-micro text-ink-secondary leading-snug mb-2">Reads recent BTC news.</p>
+      <div class="flex items-baseline justify-between pt-2 border-t border-border-default dark:border-dk-border">
+        <p class="text-label font-semibold text-tertiary">▲ Bullish</p>
+        <p class="text-numeric tabular text-ink-primary dark:text-on-surface">78%</p>
+      </div>
+    </div>
+
+    <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-md p-3">
+      <div class="flex items-center gap-2 mb-1.5">
+        <span class="material-symbols-outlined text-primary text-[18px]">account_balance</span>
+        <p class="text-label font-bold text-ink-primary dark:text-on-surface">Economy</p>
+      </div>
+      <p class="text-micro text-ink-secondary leading-snug mb-2">Reads macro: equities &amp; rates.</p>
+      <div class="flex items-baseline justify-between pt-2 border-t border-border-default dark:border-dk-border">
+        <p class="text-label font-semibold text-tertiary">▲ Bullish</p>
+        <p class="text-numeric tabular text-ink-primary dark:text-on-surface">61%</p>
+      </div>
+    </div>
+
+    <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-md p-3">
+      <div class="flex items-center gap-2 mb-1.5">
+        <span class="material-symbols-outlined text-primary text-[18px]">hub</span>
+        <p class="text-label font-bold text-ink-primary dark:text-on-surface">On-Chain</p>
+      </div>
+      <p class="text-micro text-ink-secondary leading-snug mb-2">Reads whale &amp; exchange flows.</p>
+      <div class="flex items-baseline justify-between pt-2 border-t border-border-default dark:border-dk-border">
+        <p class="text-label font-semibold text-tertiary">▲ Bullish</p>
+        <p class="text-numeric tabular text-ink-primary dark:text-on-surface">66%</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Down arrows: 4 agents → Manager (fan-IN) -->
+  <svg width="100%" height="36" class="mt-2" viewBox="0 0 400 36" preserveAspectRatio="none">
+    <line x1="50"  y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <line x1="150" y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <line x1="250" y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <line x1="350" y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+  </svg>
+
+  <!-- Tier ③: Manager Agent -->
+  <p class="text-micro font-semibold text-ink-secondary uppercase tracking-widest text-center mb-2">③ The Manager Agent makes the final call</p>
+  <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-xl p-3 sm:p-4 max-w-xl mx-auto">
+    <div class="flex items-center justify-center gap-2 mb-2">
+      <span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings:'FILL' 1">gavel</span>
+      <p class="text-label font-bold text-ink-primary dark:text-on-surface uppercase tracking-wide">Manager Agent</p>
+    </div>
+    <p class="text-label text-ink-secondary text-center mb-3">Combines all four agents' signals using Meta's trust scores, then picks BUY, SELL, or HOLD by the <span class="text-primary font-semibold">rules Meta set above</span>.</p>
+    <div class="grid grid-cols-3 gap-2 text-center">
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border">
+        <p class="text-micro text-ink-tertiary uppercase tracking-wide">Action</p>
+        <p class="text-heading font-black text-tertiary">BUY</p>
+      </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border">
+        <p class="text-micro text-ink-tertiary uppercase tracking-wide">How sure</p>
+        <p class="text-heading font-bold text-ink-primary dark:text-on-surface">66%</p>
+      </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border">
+        <p class="text-micro text-ink-tertiary uppercase tracking-wide">How much</p>
+        <p class="text-heading font-bold text-ink-primary dark:text-on-surface">12% of wallet</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ─── 3) WHY METABTC ──────────────────────────────────────────────────
+     Three pillars in equal-weight cards. Each pillar is the answer to a
+     concrete user worry, not a feature list. Compact spacing matches the
+     dashboard's metric strips. -->
+<section class="mb-3">
+  <div class="mb-3">
+    <p class="text-micro uppercase text-ink-secondary tracking-widest mb-1">Why MetaBTC</p>
+    <h2 class="text-display text-ink-primary dark:text-on-surface">Three things that make it different</h2>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+    <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5">
+      <div class="w-9 h-9 rounded-md bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary flex items-center justify-center mb-3">
+        <span class="material-symbols-outlined text-[20px]">groups</span>
+      </div>
+      <h3 class="text-heading text-ink-primary dark:text-on-surface mb-1.5">Specialists, not a single oracle</h3>
+      <p class="text-body text-ink-secondary leading-relaxed">
+        One model trying to read everything misses signal. Four specialists each
+        own a domain — price, news, macro, on-chain — and disagree out loud.
+      </p>
+    </div>
+
+    <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5">
+      <div class="w-9 h-9 rounded-md bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary flex items-center justify-center mb-3">
+        <span class="material-symbols-outlined text-[20px]">tune</span>
+      </div>
+      <h3 class="text-heading text-ink-primary dark:text-on-surface mb-1.5">Self-reviewing trust weights</h3>
+      <p class="text-body text-ink-secondary leading-relaxed">
+        Every 7 days the Meta Agent grades each specialist on recent accuracy and
+        rebalances how much each one counts. No agent gets to be wrong forever.
+      </p>
+    </div>
+
+    <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5">
+      <div class="w-9 h-9 rounded-md bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary flex items-center justify-center mb-3">
+        <span class="material-symbols-outlined text-[20px]">visibility</span>
+      </div>
+      <h3 class="text-heading text-ink-primary dark:text-on-surface mb-1.5">Auditable, not a black box</h3>
+      <p class="text-body text-ink-secondary leading-relaxed">
+        Every decision shows the agent votes, the trust weights they were
+        weighed by, the confidence score, and a human-readable reason.
+      </p>
+    </div>
+  </div>
+</section>
+
+
+<!-- ─── 4) EXPLAINABILITY ROW — same pattern as the dashboard's compact
+     icon-list strips. Five rows that name what gets surfaced for every
+     decision. Reinforces the "auditable" pillar above with concrete detail. -->
+<section class="mb-3 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-6 sm:p-8">
+  <div class="lg:grid lg:grid-cols-12 lg:gap-8">
+    <div class="lg:col-span-5 mb-5 lg:mb-0">
+      <p class="text-micro uppercase text-ink-secondary tracking-widest mb-1">Every decision, fully shown</p>
+      <h2 class="text-display text-ink-primary dark:text-on-surface mb-3">You can audit any call before you act on it</h2>
+      <p class="text-body text-ink-secondary leading-relaxed">
+        MetaBTC doesn't hand you a number. It hands you the agents that voted,
+        the weights they carried, the threshold they had to clear, and the
+        plain-language reason behind the action.
+      </p>
+    </div>
+
+    <ul class="lg:col-span-7 space-y-3">
+      {% set trust_rows = [
+        ('description',     'Decision reason',    'A short, human-readable explanation of why the system chose this action.'),
+        ('how_to_vote',     'Agent votes',        'See what each of the four agents recommended — the agreement and the disagreement.'),
+        ('insights',        'Confidence levels',  'A 0–100% score reflecting how strongly the signals agree.'),
+        ('balance',         'Trust weights',      'How much each agent currently counts, set by the Meta Agent.'),
+        ('shield',          'Risk settings',      'The action threshold and position sizes Meta calibrated for the week.'),
+      ] %}
+      {% for icon, label, body in trust_rows %}
+        <li class="flex items-start gap-3 pb-3 last:pb-0 border-b border-border-default dark:border-dk-border last:border-0">
+          <span class="material-symbols-outlined text-primary text-[20px] flex-shrink-0 mt-0.5">{{ icon }}</span>
+          <div class="min-w-0">
+            <p class="text-heading text-ink-primary dark:text-on-surface mb-0.5">{{ label }}</p>
+            <p class="text-body text-ink-secondary leading-relaxed">{{ body }}</p>
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+
+
+<!-- ─── 5) FINAL CTA — soft primary band, same treatment as the onboarding
+     banner on the dashboard so the page closes in a familiar visual register. -->
+<section class="bg-primary-soft dark:bg-[#3a2c00] border border-primary/40 rounded-xl p-6 sm:p-10 text-center">
+  <h2 class="text-display text-ink-primary dark:text-on-surface mb-2">
+    Ready to see today's BTC decision?
+  </h2>
+  <p class="text-body text-ink-secondary mb-5 max-w-md mx-auto">
+    Open the dashboard for the live signal, your wallet, and the full agent breakdown.
+  </p>
+  <a href="/" class="inline-flex items-center justify-center gap-2 px-5 py-3 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-body rounded-md shadow-sm">
+    <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+    Open Dashboard
+  </a>
+</section>
+
+{% endblock %}

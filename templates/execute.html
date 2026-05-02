@@ -16,7 +16,7 @@
   <span class="material-symbols-outlined text-error text-[20px]">paid</span>
   <div class="flex-1 min-w-0">
     <p class="text-label font-semibold text-error">Live mode — real money</p>
-    <p class="text-label text-ink-secondary">Any trade you confirm on this page routes a real Binance order against your funds.</p>
+    <p class="text-label text-ink-secondary">Confirming places a real Binance order.</p>
   </div>
   <span class="px-2 py-1 rounded-md text-micro uppercase bg-error text-white">LIVE</span>
 </div>
@@ -25,16 +25,41 @@
   <div>
     <p class="text-micro uppercase text-ink-secondary tracking-wider mb-1">Make a trade</p>
     <h1 class="text-display text-ink-primary dark:text-on-surface">New Trade</h1>
-    <div class="flex items-center gap-2 mt-2">
-      <span class="w-2 h-2 rounded-full bg-tertiary" id="hdr-dot"></span>
-      <span class="text-label font-semibold text-ink-secondary" id="hdr-phase">Ready to start</span>
-    </div>
   </div>
-  <button id="btn-analyze"
-          class="px-4 py-3 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-body rounded-md shadow-sm flex items-center gap-2 whitespace-nowrap">
-    <span class="material-symbols-outlined text-[18px]">play_arrow</span>
-    Run Analysis Now
-  </button>
+  <div class="flex items-center gap-3 flex-wrap sm:flex-nowrap justify-end">
+    <!-- BTC price chip removed from this header — the top nav already shows
+         live price + change% + clock, no need to duplicate it here. -->
+
+    <!-- Right-cluster status column: Last-analysis stamp on top (hidden
+         until the first run completes or a snapshot rehydrates the page),
+         and a tiny phase line ALWAYS visible below it. The phase line
+         carries operational state ("Ready", "Cooling down (Ns)",
+         "Trade error", "Showing previous analysis") in a subtle micro
+         size so it doesn't compete with the display heading on the left. -->
+    <div class="flex flex-col items-end gap-0.5 text-right">
+      <div id="last-analysis-stamp" class="hidden flex-col items-end gap-0.5">
+        <div class="flex items-center gap-2">
+          <span id="last-analysis-snapshot-pill" class="hidden px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wide bg-warn-bg dark:bg-[#1a170c] text-warn border border-warn/30">Snapshot</span>
+          <span class="text-micro uppercase text-ink-tertiary tracking-wider">Last analysis</span>
+        </div>
+        <p class="text-label font-semibold text-ink-primary dark:text-on-surface tabular leading-none">
+          <span id="last-analysis-rel">--</span>
+          <span class="text-ink-tertiary mx-0.5">·</span>
+          <span id="last-analysis-abs" class="text-ink-secondary">--</span>
+        </p>
+      </div>
+      <p class="flex items-center justify-end gap-1.5">
+        <span class="w-1.5 h-1.5 rounded-full bg-tertiary" id="hdr-dot"></span>
+        <span class="text-micro text-ink-tertiary" id="hdr-phase">Ready to start</span>
+      </p>
+    </div>
+
+    <button id="btn-analyze"
+            class="px-4 py-3 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-body rounded-md shadow-sm flex items-center gap-2 whitespace-nowrap">
+      <span class="material-symbols-outlined text-[18px]">play_arrow</span>
+      Run Analysis Now
+    </button>
+  </div>
 </header>
 
 <!-- BTC candlestick chart moved to /overview as the page anchor. -->
@@ -44,7 +69,7 @@
   <div class="flex items-center gap-2 mb-4">
     <div id="step1-num" class="w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center text-label font-semibold">1</div>
     <h2 class="text-heading text-ink-primary dark:text-on-surface">Step 1 — What each Agent sees</h2>
-    <span class="text-label text-ink-secondary ml-auto" id="step1-status">All four Agents check the market at the same time</span>
+    <span class="text-micro tabular text-ink-tertiary ml-auto" id="step1-status">4 Agents · parallel</span>
     <!-- Admin-only Inspector trigger. Lives next to the section title (not the
          primary CTA) so it doesn't compete with "Run Analysis" — Proximity
          principle: it operates on the agents, sits with the agents. -->
@@ -67,55 +92,49 @@
      the section; if not, Step 2 stays out of the way until the user runs
      analysis. -->
 <section id="step-decision" class="mb-6 hidden transition-opacity duration-500">
-  <div class="flex items-center justify-between mb-4">
-    <div class="flex items-center gap-2">
-      <div id="step2-num" class="w-6 h-6 rounded-full bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-tertiary flex items-center justify-center text-label font-semibold">2</div>
-      <h2 class="text-heading text-ink-primary dark:text-on-surface">Step 2 — Our Suggestion</h2>
-    </div>
-    <!-- Last-run timestamp. Populated from /api/last_analysis on load and
-         refreshed on every analysis_complete. Hidden until we have a value. -->
-    <div id="last-analysis-stamp" class="hidden flex items-center gap-1.5 text-label text-ink-secondary">
-      <span class="material-symbols-outlined text-[14px]">schedule</span>
-      <span>Last analysis: <span id="last-analysis-rel" class="font-semibold text-ink-primary dark:text-on-surface">--</span> · <span id="last-analysis-abs" class="tabular">--</span></span>
-    </div>
+  <div class="flex items-center gap-2 mb-4">
+    <div id="step2-num" class="w-6 h-6 rounded-full bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-tertiary flex items-center justify-center text-label font-semibold">2</div>
+    <h2 class="text-heading text-ink-primary dark:text-on-surface">Step 2 — What we'd do</h2>
   </div>
 
+  <!-- Hidden meta IDs — see comment below. Pulled out of the grid so they
+       don't influence layout. -->
+  <div class="hidden" aria-hidden="true">
+    <span id="meta-buy-pct">--</span>
+    <span id="meta-sell-pct">--</span>
+    <span id="meta-vol">--</span>
+    <span id="conf-act-pct">70%</span>
+  </div>
+
+  <!-- Step 2 layout (reverted to the user-preferred structure):
+       Left  col-7 : Agent votes (full height)
+       Right col-5 : Decision card stacked — Suggestion on top, divider,
+                     Place-the-trade on bottom (one outer card so it
+                     visually balances against the votes card on the left).
+       This puts the per-agent breakdown next to the action, which is what
+       the user instinctively scans first. -->
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
 
-    <!-- Context strip removed — the four readouts (If we buy / If we sell /
-         Market mood / Acts when ≥) felt like a noisy sidebar of low-signal
-         numbers competing with the headline Suggestion. The same values are
-         already implied by the suggestion itself + are surfaced inline in
-         the trade preview. IDs are kept as hidden spans so existing JS
-         writes/reads don't error. -->
-    <div class="hidden" aria-hidden="true">
-      <span id="meta-buy-pct">--</span>
-      <span id="meta-sell-pct">--</span>
-      <span id="meta-vol">--</span>
-      <span id="conf-act-pct">70%</span>
-    </div>
-
-    <!-- LEFT column — Agent votes (full height). Sits beside the action so
-         the admin can scan the per-agent breakdown while reading the
-         suggestion + execute controls on the right. -->
+    <!-- LEFT: Agent votes — supporting evidence per agent -->
     <div class="lg:col-span-7 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 flex flex-col">
       <div class="flex items-center justify-between mb-3">
-        <h3 class="text-body font-semibold text-ink-primary dark:text-on-surface">How each AI voted<span class="help-icon" data-tip="Each Agent's signal = direction (Bullish or Bearish) × confidence × weight.">?</span></h3>
+        <div class="flex items-center gap-2">
+          <span class="material-symbols-outlined text-primary text-[18px]">how_to_vote</span>
+          <h3 class="text-heading text-ink-primary dark:text-on-surface">Agent votes<span class="help-icon" data-tip="Each Agent's signal = direction (Bullish or Bearish) × confidence × weight.">?</span></h3>
+        </div>
         <span id="meta-badge" class="text-micro uppercase px-2 py-1 rounded-md bg-surface dark:bg-dk-bg text-ink-secondary">waiting</span>
       </div>
       <div class="space-y-2 flex-1" id="impact-container"></div>
     </div>
 
-    <!-- RIGHT column — Unified card: Suggestion (top) + internal divider +
-         Place the trade (bottom). One outer card so it visually balances
-         against the LEFT votes card (no card-vs-card whitespace). The trade
-         section uses flex-1 + mt-auto on the confirm button so the action
-         sits at the bottom edge of the card regardless of section height. -->
+    <!-- RIGHT: Decision card — Suggestion (top) + divider + Place the trade (bottom).
+         One outer card so the right column reads as a single decision unit
+         instead of two stacked cards floating in whitespace. -->
     <div class="lg:col-span-5 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl flex flex-col">
 
-    <!-- Suggestion section. Empty state shows a single calm placeholder; filled
-         state shows action → confidence → bar → plain English → max loss in
-         a clear top-to-bottom hierarchy. JS toggles which block is visible. -->
+    <!-- Suggestion section — the action word IS the heading. The old
+         "SUGGESTION" caps label above the BUY/SELL/HOLD word was redundant
+         (the section title "What we'd do" already labels this); dropped. -->
     <div class="p-6 flex flex-col" id="score-card">
 
       <!-- Empty state — replaces the wall of "--" placeholders -->
@@ -130,9 +149,10 @@
       <!-- Filled state — revealed by analysis_complete -->
       <div id="decision-filled" class="hidden flex-1 flex flex-col">
 
-        <!-- Hero block: action + plain-English subhead -->
+        <!-- Hero block: action + plain-English subhead. The "SUGGESTION"
+             tiny caps label was dropped — the Step 2 heading already
+             names this column. -->
         <div class="text-center">
-          <p class="text-micro uppercase text-ink-secondary tracking-wider mb-1">Suggestion</p>
           <p id="mgr-action" class="text-display text-ink-tertiary leading-none mb-2">--</p>
           <p class="text-body font-semibold text-ink-secondary mb-4">
             <span id="mgr-confidence" class="text-ink-primary dark:text-on-surface">--</span>
@@ -178,16 +198,14 @@
         </div>
       </div>
     </div>
+    <!-- /end Suggestion section (top of right column) -->
 
     <!-- Subtle internal divider between Suggestion and Place-the-trade -->
     <div class="border-t border-border-default/60 dark:border-dk-border/60"></div>
 
-    <!-- Execute Controls — every user trades on their own connected Binance
-         wallet. Backend gate is `CurrentUser` so anyone signed in + with keys
-         saved in Settings can confirm. Sits directly under the Suggestion so
-         the decision → action flow reads top-to-bottom without distraction.
-         flex-1 makes this section fill the remaining card height; the confirm
-         button uses mt-auto to anchor at the bottom edge. -->
+    <!-- Execute Controls — bottom half of right column. flex-1 makes
+         this section fill the remaining card height; the confirm button
+         uses mt-auto to anchor at the bottom edge. -->
     <div class="p-5 flex-1 flex flex-col">
       <div id="exec-pre" class="flex-1 flex flex-col">
         <div class="flex items-center justify-between mb-3">
@@ -204,7 +222,7 @@
 
         <div id="auto-controls">
           <p class="text-label text-ink-secondary leading-relaxed">
-            Go with our suggestion. The system picks how much to trade and follows your safety rules.
+            We pick the trade size and apply your safety rules.
           </p>
         </div>
 
@@ -215,7 +233,7 @@
           <div class="user-only mb-3 flex items-start gap-2 rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border px-3 py-2">
             <span class="material-symbols-outlined text-ink-secondary text-[16px] mt-1">info</span>
             <p class="text-label text-ink-secondary leading-relaxed">
-              You're choosing against the AI's suggestion. That's allowed — just be sure: any loss here is on your own call, not the system's.
+              You're overriding the AI's suggestion. Any loss is on your own call.
             </p>
           </div>
           <div class="flex gap-2 mb-3">
@@ -233,19 +251,23 @@
             <input id="pct-slider" type="range" min="1" max="100" value="10" class="w-full accent-primary"/>
             <!-- Quick-pick chips so users don't need to drag for round numbers -->
             <div class="flex gap-1 mt-2">
-              <button type="button" data-pct="25" class="pct-chip flex-1 py-1 text-micro uppercase rounded-mdborder border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">25%</button>
-              <button type="button" data-pct="50" class="pct-chip flex-1 py-1 text-micro uppercase rounded-mdborder border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">50%</button>
-              <button type="button" data-pct="75" class="pct-chip flex-1 py-1 text-micro uppercase rounded-mdborder border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">75%</button>
-              <button type="button" data-pct="100" class="pct-chip flex-1 py-1 text-micro uppercase rounded-mdborder border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">Max</button>
+              <button type="button" data-pct="25" class="pct-chip flex-1 py-1 text-micro uppercase rounded-md border border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">25%</button>
+              <button type="button" data-pct="50" class="pct-chip flex-1 py-1 text-micro uppercase rounded-md border border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">50%</button>
+              <button type="button" data-pct="75" class="pct-chip flex-1 py-1 text-micro uppercase rounded-md border border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">75%</button>
+              <button type="button" data-pct="100" class="pct-chip flex-1 py-1 text-micro uppercase rounded-md border border-border-default dark:border-dk-border text-ink-secondary hover:border-primary hover:text-ink-primary dark:hover:text-on-surface">Max</button>
             </div>
           </div>
-          <p class="text-label text-ink-secondary mt-2" id="manual-desc">Pick Buy or Sell and choose how much of your money to use.</p>
+          <p class="text-label text-ink-secondary mt-2" id="manual-desc">Pick Buy or Sell, then choose how much.</p>
         </div>
 
         <button id="btn-confirm" disabled
                 class="w-full mt-auto py-3 bg-primary/30 text-on-primary/50 font-semibold text-body rounded-md cursor-not-allowed flex items-center justify-center gap-2">
-          <span class="material-symbols-outlined text-[18px]">check_circle</span> Confirm &amp; place trade
+          <span class="material-symbols-outlined text-[18px]">check_circle</span>
+          <span id="btn-confirm-label">Confirm &amp; place trade</span>
         </button>
+        <p id="btn-confirm-hint" class="text-micro text-ink-tertiary text-center mt-2">
+          Run a fresh analysis to enable Confirm.
+        </p>
       </div>
 
       <!-- Post-trade result panel — three visually distinct states: executed
@@ -354,9 +376,13 @@
         </div>
       </div>
     </div>
+    <!-- /end Place-the-trade (bottom of right column) -->
 
-    </div><!-- /right column -->
   </div>
+  <!-- /end RIGHT: Decision card (Suggestion + divider + Place the trade) -->
+
+  </div>
+  <!-- /end Step 2 grid -->
 </section>
 
 <!-- Confirmation modal — shown before any real trade.
@@ -475,7 +501,7 @@
       <span id="insp-meta-tokens">--</span>
     </div>
     <button id="insp-copy-all"
-            class="flex-shrink-0 px-2 py-1 text-micro uppercase rounded-mdborder border-border-default dark:border-dk-border text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface flex items-center gap-1"
+            class="flex-shrink-0 px-2 py-1 text-micro uppercase rounded-md border border-border-default dark:border-dk-border text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface flex items-center gap-1"
             title="Copy the active tab's full payload as JSON">
       <span class="material-symbols-outlined text-xs">content_copy</span>
       Copy all
@@ -496,7 +522,7 @@
           <span class="material-symbols-outlined text-xs">content_copy</span>Copy
         </button>
       </div>
-      <pre id="insp-input" class="text-micro tabular leading-relaxed bg-surface dark:bg-dk-bg p-3 rounded-mdborder border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface"><span class="text-ink-tertiary italic">Awaiting analysis...</span></pre>
+      <pre id="insp-input" class="text-micro tabular leading-relaxed bg-surface dark:bg-dk-bg p-3 rounded-md border border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface"><span class="text-ink-tertiary italic">Awaiting analysis...</span></pre>
     </div>
 
     <!-- Prompt — collapsed to first 500 chars by default with "Show full" -->
@@ -514,7 +540,7 @@
           </button>
         </div>
       </div>
-      <pre id="insp-prompt" class="text-micro tabular leading-relaxed bg-surface dark:bg-dk-bg p-3 rounded-mdborder border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface"><span class="text-ink-tertiary italic">Awaiting analysis...</span></pre>
+      <pre id="insp-prompt" class="text-micro tabular leading-relaxed bg-surface dark:bg-dk-bg p-3 rounded-md border border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface"><span class="text-ink-tertiary italic">Awaiting analysis...</span></pre>
     </div>
 
     <!-- Output -->
@@ -529,7 +555,7 @@
           <span class="material-symbols-outlined text-xs">content_copy</span>Copy
         </button>
       </div>
-      <pre id="insp-output" class="text-micro tabular leading-relaxed bg-surface dark:bg-dk-bg p-3 rounded-mdborder border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface"><span class="text-ink-tertiary italic">Awaiting analysis...</span></pre>
+      <pre id="insp-output" class="text-micro tabular leading-relaxed bg-surface dark:bg-dk-bg p-3 rounded-md border border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface"><span class="text-ink-tertiary italic">Awaiting analysis...</span></pre>
     </div>
   </div>
 </div>
@@ -537,6 +563,10 @@
 {% endblock %}
 
 {% block scripts %}
+{# Pure helpers (formatters, sigColor, humanizeReason) live in execute.js so
+   inline code stays focused on DOM wiring + SSE handling. Loaded BEFORE the
+   inline <script> below so its top-level functions are already global. #}
+<script src="/static/js/execute.js"></script>
 <script>
 // Page is open to any signed-in user. Every user trades on their own
 // connected Binance wallet, so the Confirm panel is visible and functional
@@ -581,58 +611,14 @@ const AGENTS = [
           <span id="${a.id}-conf" class="text-body font-semibold text-ink-secondary">--</span>
         </div>
       </div>
-      <!-- Why sits directly under signal/confidence so the LLM's reasoning is
-           the first thing readers see. Admin debug sections (Fields / Raw API
-           Input / Raw LLM Output) follow below for ops inspection. -->
+      <!-- Why — first reason visible by default; "Show details" reveals the
+           rest. Admin Fields / Raw API Input / Raw LLM Output blocks were
+           removed from the card body to reduce visual weight; all that data
+           is still available to admins via the Inspector drawer (button at
+           the top-right of the agent grid). -->
       <div class="mt-3 pt-3 border-t border-border-default dark:border-dk-border">
         <p class="text-micro uppercase text-ink-secondary mb-2">Why</p>
         <div id="${a.id}-reasons" class="text-label text-ink-primary dark:text-on-surface leading-relaxed"><span class="text-ink-secondary italic">Run analysis to see why.</span></div>
-      </div>
-
-      <!-- Admin-only (always — bypasses the view-mode toggle so real admins
-           see Fields/Input/Output even while previewing the user UI). Source
-           of truth = _inspectorState[id].{input,raw}, also in the Inspector.
-           All three sections collapsed by default — admin opens what they need. -->
-      <div class="admin-actual-only mt-3 pt-3 border-t border-border-default dark:border-dk-border space-y-2">
-        <div class="rounded-md bg-surface/40 dark:bg-dk-bg/40 border border-border-default/60 dark:border-dk-border/60 p-3">
-          <button type="button"
-                  data-card-section-toggle="${a.id}-fields"
-                  class="w-full flex items-center justify-between hover:opacity-80">
-            <span class="flex items-center gap-1 text-micro uppercase text-ink-tertiary tracking-wider">
-              <span class="material-symbols-outlined text-[14px] transition-transform card-section-chev">chevron_right</span>
-              <span class="material-symbols-outlined text-[14px]">view_column</span>
-              Fields requested from API
-            </span>
-            <span class="text-micro tabular text-ink-tertiary" id="${a.id}-fields-count"></span>
-          </button>
-          <div id="${a.id}-fields" class="hidden mt-2 text-micro tabular leading-relaxed flex flex-wrap gap-1">
-            <span class="text-ink-tertiary italic">Run analysis to load.</span>
-          </div>
-        </div>
-        <div class="rounded-md bg-surface/40 dark:bg-dk-bg/40 border border-border-default/60 dark:border-dk-border/60 p-3">
-          <button type="button"
-                  data-card-section-toggle="${a.id}-input"
-                  class="w-full flex items-center justify-between hover:opacity-80">
-            <span class="flex items-center gap-1 text-micro uppercase text-ink-tertiary tracking-wider">
-              <span class="material-symbols-outlined text-[14px] transition-transform card-section-chev">chevron_right</span>
-              Raw API Input (JSON)
-            </span>
-            <span class="text-micro tabular text-ink-tertiary" id="${a.id}-input-size"></span>
-          </button>
-          <pre id="${a.id}-input-json" class="hidden mt-2 text-micro tabular leading-relaxed bg-white dark:bg-dk-card p-3 rounded-mdborder border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface h-48 overflow-y-auto"><span class="text-ink-tertiary italic">Run analysis to load.</span></pre>
-        </div>
-        <div class="rounded-md bg-surface/40 dark:bg-dk-bg/40 border border-border-default/60 dark:border-dk-border/60 p-3">
-          <button type="button"
-                  data-card-section-toggle="${a.id}-output"
-                  class="w-full flex items-center justify-between hover:opacity-80">
-            <span class="flex items-center gap-1 text-micro uppercase text-ink-tertiary tracking-wider">
-              <span class="material-symbols-outlined text-[14px] transition-transform card-section-chev">chevron_right</span>
-              Raw LLM Output
-            </span>
-            <span class="text-micro tabular text-ink-tertiary" id="${a.id}-output-size"></span>
-          </button>
-          <pre id="${a.id}-output-json" class="hidden mt-2 text-micro tabular leading-relaxed bg-white dark:bg-dk-card p-3 rounded-mdborder border-border-default dark:border-dk-border whitespace-pre-wrap text-ink-primary dark:text-on-surface h-48 overflow-y-auto"><span class="text-ink-tertiary italic">Run analysis to load.</span></pre>
-        </div>
       </div>
     </div>`).join('');
 
@@ -780,7 +766,7 @@ function sigBadge(id, sig) {
   }
 }
 
-function sigColor(s) { return s === 'bullish' ? 'text-tertiary' : s === 'bearish' ? 'text-error' : 'text-ink-secondary'; }
+// sigColor() lives in static/js/execute.js
 
 // `updateScoreRing` removed — the score ring was replaced by the Decision card.
 
@@ -822,9 +808,8 @@ $('btn-analyze').addEventListener('click', startAnalysis);
 
 // Auto-run was removed: opening this page used to fire the (rate-limited,
 // LLM-billed) pipeline automatically. That cost real money for users who
-// were just glancing at the page. Now the user must click "Check the market"
-// explicitly. The header phase text below cues that it's idle.
-$('hdr-phase').textContent = 'Click "Check the market" to start';
+// were just glancing at the page. The default HTML phase text "Ready to
+// start" stays in place until the user clicks Run Analysis Now.
 $('btn-confirm').addEventListener('click', openConfirmModal);
 $('confirm-cancel').addEventListener('click', closeConfirmModal);
 $('confirm-go').addEventListener('click', () => {
@@ -1289,7 +1274,9 @@ function handleEvent(d, es) {
       reasonsEl.innerHTML = '';
       const reasons = d.reasons || [];
       if (reasons.length) {
-        const VISIBLE = 2;
+        // Show only the first reason by default (P2 cleanup); the rest live
+        // behind a "Show details" toggle so the card stays light at a glance.
+        const VISIBLE = 1;
         const head = reasons.slice(0, VISIBLE);
         const tail = reasons.slice(VISIBLE);
         head.forEach(r => {
@@ -1311,10 +1298,10 @@ function handleEvent(d, es) {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'mt-1 text-micro uppercase text-primary hover:underline';
-          btn.textContent = `Show ${tail.length} more`;
+          btn.textContent = 'Show details';
           btn.addEventListener('click', () => {
             const isHidden = hidden.classList.toggle('hidden');
-            btn.textContent = isHidden ? `Show ${tail.length} more` : 'Show less';
+            btn.textContent = isHidden ? 'Show details' : 'Hide details';
           });
           reasonsEl.appendChild(btn);
         }
@@ -1398,6 +1385,9 @@ function handleEvent(d, es) {
       $('step2-num').className = 'w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center text-label font-semibold';
       $('btn-confirm').disabled = false;
       $('btn-confirm').className = 'w-full mt-4 py-3 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-body rounded-md flex items-center justify-center gap-2';
+      // Fresh analysis complete → server-side stash is valid, hide the
+      // "run analysis to enable Confirm" hint.
+      const _hint = $('btn-confirm-hint'); if (_hint) _hint.classList.add('hidden');
       // Decision card: hide empty placeholder, reveal the filled hierarchy.
       const _emp = $('decision-empty');   if (_emp) _emp.classList.add('hidden');
       const _fil = $('decision-filled');  if (_fil) _fil.classList.remove('hidden');
@@ -1431,7 +1421,11 @@ function handleEvent(d, es) {
       $('mgr-action').className   = 'text-display leading-none mb-2 ' +
         (previewAction === 'BUY' ? 'text-tertiary' : previewAction === 'SELL' ? 'text-error' : 'text-ink-secondary');
 
-      $('mgr-confidence').textContent = scorePct != null ? scorePct + '%' : '--';
+      // Confidence = magnitude of conviction = |score − 0.5| × 2. The score
+      // itself is a directional position (0=SELL, 0.5=HOLD, 1=BUY); displaying
+      // it as "X% confident" mislabels strong SELLs as low-confidence.
+      const confidencePct = previewScore != null ? Math.round(Math.abs(previewScore - 0.5) * 200) : null;
+      $('mgr-confidence').textContent = confidencePct != null ? confidencePct + '%' : '--';
       // Direction reflects the combined score, not the action. HOLD with
       // score 0.81 means "bullish-leaning, below action threshold" — labelling
       // it Neutral misleads. Only the narrow band around 0.50 is truly Neutral.
@@ -1522,30 +1516,25 @@ function resetAnalyzeBtn() {
 //   2. restoreLastAnalysis() — fetches /api/last_analysis and, if a snapshot
 //      exists, replays its per-agent / meta / preview values into the UI so
 //      the user sees their previous result instead of the empty state.
-function _formatRelativeTime(tsSeconds) {
-  const diff = Math.max(0, (Date.now() / 1000) - tsSeconds);
-  if (diff < 60)        return 'just now';
-  if (diff < 3600)      return `${Math.round(diff / 60)}m ago`;
-  if (diff < 86400)     return `${Math.round(diff / 3600)}h ago`;
-  return `${Math.round(diff / 86400)}d ago`;
-}
+// _formatRelativeTime() and _formatAbsoluteTime() live in static/js/execute.js
 
-function _formatAbsoluteTime(tsSeconds) {
-  const d = new Date(tsSeconds * 1000);
-  const pad = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function updateLastAnalysisStamp(tsSeconds) {
+function updateLastAnalysisStamp(tsSeconds, opts) {
   if (!tsSeconds) return;
+  const isSnapshot = !!(opts && opts.snapshot);
   const wrap = $('last-analysis-stamp');
   const rel  = $('last-analysis-rel');
   const abs  = $('last-analysis-abs');
+  const pill = $('last-analysis-snapshot-pill');
   if (!wrap || !rel || !abs) return;
   rel.textContent = _formatRelativeTime(tsSeconds);
   abs.textContent = _formatAbsoluteTime(tsSeconds);
   wrap.classList.remove('hidden');
   wrap.classList.add('flex');
+  // Snapshot pill only shows on restore — clears on every fresh analysis_complete.
+  if (pill) {
+    if (isSnapshot) pill.classList.remove('hidden');
+    else            pill.classList.add('hidden');
+  }
   // Keep the relative label fresh for the lifetime of the page view.
   if (window._lastStampInterval) clearInterval(window._lastStampInterval);
   window._lastStampInterval = setInterval(() => {
@@ -1582,12 +1571,36 @@ function restoreLastAnalysis() {
         const reasonsEl = $(a.id + '-reasons');
         reasonsEl.innerHTML = '';
         if (reasons.length) {
-          reasons.slice(0, 2).forEach(r => {
+          // Snapshot rehydration mirrors the agent_done handler — show only
+          // the first reason by default, "Show details" reveals the rest.
+          const head = reasons.slice(0, 1);
+          const tail = reasons.slice(1);
+          head.forEach(r => {
             const div = document.createElement('div');
             div.className = 'mb-1';
             div.textContent = '• ' + r;
             reasonsEl.appendChild(div);
           });
+          if (tail.length) {
+            const hidden = document.createElement('div');
+            hidden.className = 'hidden';
+            tail.forEach(r => {
+              const div = document.createElement('div');
+              div.className = 'mb-1';
+              div.textContent = '• ' + r;
+              hidden.appendChild(div);
+            });
+            reasonsEl.appendChild(hidden);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'mt-1 text-micro uppercase text-primary hover:underline';
+            btn.textContent = 'Show details';
+            btn.addEventListener('click', () => {
+              const isHidden = hidden.classList.toggle('hidden');
+              btn.textContent = isHidden ? 'Show details' : 'Hide details';
+            });
+            reasonsEl.appendChild(btn);
+          }
         } else {
           const span = document.createElement('span');
           span.className = 'text-ink-secondary italic';
@@ -1619,7 +1632,8 @@ function restoreLastAnalysis() {
       $('mgr-action').textContent = previewAction;
       $('mgr-action').className   = 'text-display leading-none mb-2 ' +
         (previewAction === 'BUY' ? 'text-tertiary' : previewAction === 'SELL' ? 'text-error' : 'text-ink-secondary');
-      $('mgr-confidence').textContent = scorePct != null ? scorePct + '%' : '--';
+      const confidencePct = previewScore != null ? Math.round(Math.abs(previewScore - 0.5) * 200) : null;
+      $('mgr-confidence').textContent = confidencePct != null ? confidencePct + '%' : '--';
       const _dirLabel = previewScore == null ? '--'
                       : previewScore >= 0.55 ? 'Bullish'
                       : previewScore <= 0.45 ? 'Bearish' : 'Neutral';
@@ -1646,48 +1660,13 @@ function restoreLastAnalysis() {
       // /api/confirm_trade has its own TTL and may already be empty.
       $('hdr-phase').textContent = 'Showing previous analysis — run again to trade';
 
-      updateLastAnalysisStamp(snap.ts);
+      updateLastAnalysisStamp(snap.ts, { snapshot: true });
     })
     .catch(() => { /* no-op: page falls back to empty state */ });
 }
 
 
-// Translate technical "reason" strings into plain English the user can grasp
-// at a glance. Returns '' when nothing matches — the caller falls back to the
-// raw text.
-function humanizeReason(reason, action) {
-  if (!reason) return '';
-  const r = reason.toLowerCase();
-
-  if (r.includes('drawdown')) {
-    return "Trading is on pause — losses have reached the limit you set.";
-  }
-  if (r.includes('daily trade cap') || r.includes('trade cap reached')) {
-    return "Already traded today. We only place one trade per day for safety.";
-  }
-  if (r.includes('daily loss') && r.includes('limit')) {
-    return "Today's losses hit the safety limit. Trading paused for the rest of the day.";
-  }
-  if (r.includes('cooldown') || r.includes('consecutive losses')) {
-    return "Recent trades lost money. Pausing briefly to avoid bigger losses.";
-  }
-  if (r.includes('conflict')) {
-    return "The Agents strongly disagreed — one says Up, another says Down. Better to wait than guess.";
-  }
-  if (r.includes('neutral zone')) {
-    return "Signals are mixed — not confidently Up or Down — we'll wait.";
-  }
-  if (r.includes('bullish') && action === 'BUY') {
-    return "Most Agents see BTC moving Up.";
-  }
-  if (r.includes('bearish') && action === 'SELL') {
-    return "Most Agents see BTC moving Down.";
-  }
-  if (r.includes('manual')) {
-    return "You overrode the system's suggestion.";
-  }
-  return '';
-}
+// humanizeReason() lives in static/js/execute.js
 
 // ── Post-trade result panel renderer ─────────────────────────────────────
 // Drives the three-state UI (executed / skipped / error) in #exec-result.
@@ -1737,8 +1716,24 @@ function renderResultPanel(res, action) {
   tag.className     = 'text-micro uppercase tracking-wider px-2 py-1 rounded-full ' + tagBg;
 
   // ── One-line summary under the hero ──────────────────────────────────
+  // Compute BTC actually transacted from the balance delta. `res.amount`
+  // is USDT-spent on BUY and BTC-sold on SELL (legacy two-meaning column),
+  // so trusting it directly mislabels half of trades. balance_before/_after
+  // are the source of truth — derive BTC and USDT from those.
   if (status === 'executed') {
-    let line = `${action === 'BUY' ? 'Bought' : 'Sold'} ${res.amount ? Number(res.amount).toFixed(6) : '--'} BTC`;
+    const _bb = res.balance_before || {};
+    const _ba = res.balance_after  || {};
+    const _btcBefore = Number(_bb.BTC  || 0);
+    const _btcAfter  = Number(_ba.BTC  || 0);
+    const _usdtBefore = Number(_bb.USDT || 0);
+    const _usdtAfter  = Number(_ba.USDT || 0);
+    const _btcDelta  = Math.abs(_btcAfter  - _btcBefore);
+    const _usdtDelta = Math.abs(_usdtAfter - _usdtBefore);
+    const _btcStr  = _btcDelta  > 0 ? Number(_btcDelta).toFixed(6) : '--';
+    const _usdtStr = _usdtDelta > 0 ? '$' + fmt(_usdtDelta)        : null;
+    let line = action === 'BUY'
+      ? `Bought ${_btcStr} BTC${_usdtStr ? ' for ' + _usdtStr : ''}`
+      : `Sold ${_btcStr} BTC${_usdtStr ? ' for ' + _usdtStr : ''}`;
     if (res.stop_loss && res.stop_loss.avg_fill) {
       line += ` at $${fmt(res.stop_loss.avg_fill)}`;
     }
@@ -1760,10 +1755,17 @@ function renderResultPanel(res, action) {
   };
 
   // ── Order block (executed only) ─────────────────────────────────────
+  // Render BTC quantity from the balance delta (source of truth) — same
+  // reason as the one-line summary above: `res.amount` means USDT on BUY
+  // and BTC on SELL, so trusting it directly mislabels BUYs as huge BTC
+  // amounts (e.g. "Bought 843 BTC" when really 0.010750 BTC at $78k).
   setVisible('result-order', status === 'executed');
   if (status === 'executed') {
     $('result-order-id').textContent = res.order_id || '--';
-    $('result-amount').textContent   = res.amount ? `${Number(res.amount).toFixed(6)} BTC` : '--';
+    const _bb = res.balance_before || {};
+    const _ba = res.balance_after  || {};
+    const _btcDelta = Math.abs(Number(_ba.BTC || 0) - Number(_bb.BTC || 0));
+    $('result-amount').textContent   = _btcDelta > 0 ? `${Number(_btcDelta).toFixed(6)} BTC` : '--';
   }
 
   // ── Position delta block ────────────────────────────────────────────
@@ -1885,7 +1887,8 @@ async function confirmTrade() {
 
     // Subhead — direction reflects the executed score, not the action label.
     // A HOLD with bullish-leaning score is still bullish; only ~0.50 is Neutral.
-    $('mgr-confidence').textContent = scorePct + '%';
+    const confidencePct = isNaN(score) ? null : Math.round(Math.abs(score - 0.5) * 200);
+    $('mgr-confidence').textContent = confidencePct != null ? confidencePct + '%' : '--';
     const _dirLabelExec = isNaN(score)   ? '--'
                         : score >= 0.55  ? 'Bullish'
                         : score <= 0.45  ? 'Bearish'
@@ -1995,28 +1998,7 @@ function _setInspectorAvailable() {
   btn.title = 'Open the agent inspector';
 }
 
-// Pretty-format a value for the <pre> blocks. Strings stay as-is (already
-// formatted by the LLM); objects become indented JSON.
-function _fmtInspectorValue(v) {
-  if (v == null) return null;
-  if (typeof v === 'string') return v;
-  try { return JSON.stringify(v, null, 2); } catch (e) { return String(v); }
-}
-
-// Byte-size estimate (characters, not strict bytes — close enough for the
-// admin to spot "this prompt is huge"). Uses TextEncoder when available.
-function _approxSize(s) {
-  if (s == null || s === '') return null;
-  try { return new TextEncoder().encode(s).length; }
-  catch (e) { return s.length; }
-}
-
-function _humanSize(n) {
-  if (n == null) return '--';
-  if (n < 1024) return n + 'B';
-  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + 'KB';
-  return (n / 1024 / 1024).toFixed(1) + 'MB';
-}
+// _fmtInspectorValue(), _approxSize(), _humanSize() live in static/js/execute.js
 
 function _renderInspectorIfActive(id) {
   if (id === _inspectorActiveTab) _renderInspector(id);

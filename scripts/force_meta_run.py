@@ -1,6 +1,6 @@
 """
 One-off: force the Meta-Manager to run a full analysis (bypasses the
-Friday-only schedule). Output is stored in the meta_runs table as
+rolling 7-day schedule). Output is stored in the meta_runs table as
 PENDING — it will be picked up by the NEXT trade, not retroactively
 applied to the latest trade row.
 
@@ -15,10 +15,11 @@ sys.path.insert(0, str(ROOT))
 
 import graph.meta_manager_node as mm
 
-# ── Override the Friday gate so meta runs full analysis right now.
+# ── Override the rolling 7-day gate so meta runs full analysis right now.
 # meta_manager_node will save the run to meta_runs (triggered_by="weekly").
-# We override that to mark it as a forced run for clarity.
-mm._is_meta_run_day = lambda: True
+# We override that to mark it as a forced run for clarity. The signature
+# now takes a `last_run_date` argument; we accept and ignore it.
+mm._is_meta_run_due = lambda *_args, **_kw: True
 
 print("=" * 70)
 print("  FORCING META-MANAGER FULL RUN (Friday gate bypassed)")

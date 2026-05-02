@@ -26,6 +26,8 @@ def two_users(monkeypatch):
 
     import memory.trading_memory as mem
     monkeypatch.setattr(mem, "_DB_PATH", tmp_db)
+    # Reset the once-only schema-init guard so the fresh tmp DB gets schema.
+    monkeypatch.setattr(mem, "_INITIALIZED", False)
     mem._get_conn().close()
 
     from auth.security import hash_password
@@ -48,8 +50,10 @@ def test_each_user_gets_their_own_slot(two_users):
     api._store_analysis(a, {"action": "BUY",  "user_marker": "A"})
     api._store_analysis(b, {"action": "SELL", "user_marker": "B"})
 
-    state_a = api._take_analysis(a)
-    state_b = api._take_analysis(b)
+    # _take_analysis returns (state, ts) so callers can replay if a second
+    # confirm-trade attempt arrives within the TTL window.
+    state_a, _ts_a = api._take_analysis(a)
+    state_b, _ts_b = api._take_analysis(b)
 
     assert state_a == {"action": "BUY",  "user_marker": "A"}
     assert state_b == {"action": "SELL", "user_marker": "B"}
@@ -71,7 +75,8 @@ def test_user_b_cannot_take_user_a_state(two_users):
     # B has nothing of their own
     assert api._take_analysis(b) is None
     # …and A's state is still safely tucked away
-    assert api._take_analysis(a) == {"action": "BUY", "user_marker": "A"}
+    state_a, _ts_a = api._take_analysis(a)
+    assert state_a == {"action": "BUY", "user_marker": "A"}
 
 
 def test_stale_state_is_evicted(two_users):

@@ -1,0 +1,29 @@
+{# Shared admin-page header: small banner + sub-nav.
+   `active_admin` (string) marks which sub-tab to highlight, e.g. "home",
+   "users", "meta", "decisions", "scheduler".
+   Pages must pass it via the page's `_render(...)` ctx.
+#}
+<header class="mb-5">
+  <div class="flex items-center gap-2 mb-3">
+    <span class="material-symbols-outlined text-admin text-[18px]" style="font-variation-settings:'FILL' 1">shield_person</span>
+    <span class="px-2 py-0.5 rounded-full text-micro uppercase tracking-wider bg-admin-bg dark:bg-[#2a1f4a] text-admin font-semibold">Admin</span>
+    <h1 class="text-display text-ink-primary dark:text-on-surface">{% block admin_title %}Admin{% endblock %}</h1>
+  </div>
+
+  <nav class="flex flex-wrap items-center gap-1 border-b border-border-default dark:border-dk-border pb-1">
+    {% set tabs = [
+      ('/admin',           'home',       'Overview'),
+      ('/admin/users',     'users',      'Users'),
+      ('/admin/meta',      'meta',       'Meta Agent'),
+      ('/admin/decisions', 'decisions',  'Decisions'),
+      ('/admin/scheduler', 'scheduler',  'Scheduler'),
+    ] %}
+    {% for href, key, label in tabs %}
+      {% if active_admin == key %}
+        <a href="{{ href }}" class="px-3 py-1.5 text-label font-semibold rounded-t-md bg-admin-bg dark:bg-[#2a1f4a] text-admin border-b-2 border-admin -mb-1">{{ label }}</a>
+      {% else %}
+        <a href="{{ href }}" class="px-3 py-1.5 text-label font-medium text-ink-secondary hover:text-admin hover:bg-admin-bg/50 rounded-t-md transition-colors">{{ label }}</a>
+      {% endif %}
+    {% endfor %}
+  </nav>
+</header>

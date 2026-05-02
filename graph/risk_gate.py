@@ -56,7 +56,9 @@ def check_risk_gates(user_id: int) -> tuple[bool, str, dict]:
     Returns:
         (passed, blocking_reason, summary)
     """
-    rows = load_history(user_id)
+    # Drawdown gate only reads `cumulative_pnl_usdt` from the most recent
+    # row, so 200 is more than enough — keeps the scan bounded.
+    rows = load_history(user_id, limit=200)
     cumul_pnl = _cumulative_pnl(rows)
 
     summary = {

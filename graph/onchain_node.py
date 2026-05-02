@@ -36,89 +36,82 @@ def onchain_analysis_node(state: TradingState) -> TradingState:
         }
 
     prompt = f"""
-You are a senior on-chain and derivatives analyst who reads BTC positioning,
-leverage, and network health for a living. You are explicitly contrarian on
-crowded positioning: extreme funding and lopsided long/short ratios are
-reversal signals, not trend signals. You distinguish short-term flow from
-structural network health.
+ROLE
+You are an objective financial analyst. Analyze the BTC derivatives and on-chain
+network indicators below and produce a directional call for the next 1–3 days.
+Derivatives drive the short-term call; network indicators provide structural
+context. Your output must reflect what the data actually suggests — nothing else.
 
-MISSION
-Analyze derivatives + on-chain indicators below and decide the more likely BTC
-direction. Derivatives drive the NEXT 1–3 days; network indicators give
-structural conviction over a longer horizon — combine both, but weight
-derivatives more for the short-term call.
+JUDGMENT PRINCIPLES
+- Base every decision only on the provided indicators.
+- Do not assume direction without evidence.
+- Do not aim to be conservative; do not aim to be aggressive; do not balance
+  outcomes for appearance.
 
-INDICATOR PRIORITY (when signals conflict)
-Derivatives (short-term, weight HIGHER):
-1. Funding Rate
-   - > +0.05% per 8h = crowded longs, contrarian BEARISH
-   - Negative = crowded shorts, contrarian BULLISH
-   - Near zero (-0.01% to +0.02%) = balanced, no edge
-2. Open Interest (OI) + price action
-   - Rising OI + rising price = healthy uptrend, bullish
-   - Rising OI + falling price = shorts building, bearish
-   - Falling OI = de-risking, ambiguous (lower confidence)
-3. Long/Short Account Ratio
-   - > 2.5 = excessive bullishness, contrarian bearish
-   - < 1.0 = excessive bearishness, contrarian bullish
-   - 1.0–2.5 = neutral, no edge
+DECISION
+- Pick "bullish" or "bearish" based on the dominant evidence.
+- If indicators are mixed, choose the side with stronger support.
+- Reflect uncertainty through lower confidence — not through hesitation in the call.
 
-Network (structural, weight LOWER for short-term):
-4. Hash Rate
-   - Rising = miners committing capital, structurally bullish
-   - Sharp drop (>5% week) = miner stress, structurally bearish
-5. Mempool size + 24h tx count
-   - Both rising = real demand, bullish confirmation
-   - Both falling = activity cooling, mild bearish
+CONFIDENCE
+Confidence must reflect how strong and consistent the indicators are. Let it
+emerge naturally from:
+- magnitude of the leading readings (e.g., funding extremes, OI shifts)
+- agreement between derivatives and network
+- clarity of the directional setup
 
-INTERNAL TIE-BREAKERS
-- Funding extreme (very high or very low) overrides Long/Short ratio
-- If derivatives say bearish but hash rate is rising strongly, lower confidence
-  by 0.05–0.10 but keep the derivatives direction (short-term wins)
-- If indicators are missing (null), drop them silently and reweight; if more
-  than half are missing, cap confidence at 0.62
-- All derivatives flat + network flat -> pick the direction of the most recent
-  funding sign, confidence ≤ 0.60
+Strong agreement between derivatives and network IS strong evidence on its own —
+do not under-rate confluence. When funding, OI, and L/S ratio all point the
+same way with network confirming, your confidence MUST be at least 0.70. When
+two derivatives indicators agree without a contradicting third, at least 0.65.
+Only mixed readings or many missing indicators belong in 0.40–0.55. Use the
+full range; do not cluster in the middle when the setup is actually clear.
 
-CONFIDENCE CALIBRATION (be honest, don't cluster around 0.70)
-- 0.55–0.62: indicators mixed, or many missing
-- 0.63–0.74: clear derivatives signal, network neutral or mildly aligned
-- 0.75–0.85: derivatives + network both aligned
-- 0.86–0.95: rare — extreme funding/ratio reversal setup with network confirmation
-- Never output exactly 0.50.
+INDICATOR REFERENCE
+Derivatives (Binance Futures):
+- Funding Rate (per 8h):
+    > +0.05%         crowded longs (extreme positioning; common reversal setup)
+    < 0              crowded shorts (extreme positioning; common reversal setup)
+    -0.01% to +0.02% balanced
+- Open Interest + price:
+    rising OI + rising price   trend supported by new capital
+    rising OI + falling price  new shorts dominating
+    falling OI                 de-risking (direction ambiguous)
+- Long/Short Account Ratio:
+    > 2.5    excessive long positioning (reversal risk)
+    < 1.0    excessive short positioning (reversal risk)
+    1.0–2.5  balanced
 
-REASONING PROCEDURE (do this silently before writing JSON)
-a) Read derivatives first: what is positioning saying for the next 1–3 days?
-b) Read network: does it confirm or contradict?
-c) Identify the strongest counter-evidence to your read.
-d) Apply contrarian discipline: if funding or L/S ratio is extreme, your
-   signal should usually be against the crowd, not with it.
-e) Pick the more likely direction; set confidence per the scale.
+Network:
+- Hash Rate:                rising = miners committing capital;
+                            sharp drop (>5% in a week) = miner stress
+- Mempool size + 24h tx:    both rising = real demand; both falling = activity cooling
 
-REASONS FORMAT (3 items, in this order)
-- reasons[0] = the dominant derivatives read, citing the actual number
-  (e.g., "Funding +0.08% per 8h with L/S ratio at 2.8 — crowded longs, reversal risk")
-- reasons[1] = network confirmation OR a second derivatives factor (OI, price)
-- reasons[2] = the strongest counter-signal or unresolved risk
-  (NOT a third aligned point — this is the bias guard)
+Funding and L/S extremes are positioning signals, not trend signals. Drop any
+null indicator and reweight the rest.
 
-OUTPUT RULES
-- signal: exactly one of "bullish" or "bearish" (no neutral, no other words)
-- confidence: float in [0, 1]
-- Output ONLY the JSON object below. No preamble, no markdown fences, no trailing text.
+REASONING (2–3 items)
+Each reason must:
+- be tied to a specific indicator value from the data
+- be clear and specific (not vague)
+- not repeat another reason
+- use direct language; avoid unnecessary hedging
 
-On-chain & Derivatives Data:
-{json.dumps(summary, indent=2)}
+SELF-CHECK (do this before emitting JSON)
+- Is the decision fully supported by the data?
+- Does the confidence match the actual strength of evidence?
+- Am I introducing any bias or assumption beyond what the data shows?
+If any answer is unclear, correct before finalizing.
 
+OUTPUT (strict JSON only — no preamble, no fences, no trailing text)
 {{
-  "signal": "bullish",
-  "confidence": 0.65,
-  "reasons": [
-    "dominant derivatives read with specific number",
-    "network confirmation or second derivatives factor",
-    "strongest counter-signal or risk"
-  ]
+  "signal": "bullish" | "bearish",
+  "confidence": <float in 0..1>,
+  "reasons": ["...", "..."]
 }}
+
+DATA
+{json.dumps(summary, indent=2)}
 """
 
     signal, confidence, reasons, raw, meta = run_signal_agent(prompt, "On-chain")

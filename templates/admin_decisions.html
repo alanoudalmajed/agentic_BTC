@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Admin · Decisions · MetaBTC{% endblock %}
+
+{% block content %}
+{% include "partials/_admin_header.html" %}
+
+<section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 mb-3">
+  <h2 class="text-heading text-ink-primary dark:text-on-surface mb-1">Decision audit</h2>
+  <p class="text-label text-ink-secondary mb-4">
+    Per-trade agent inputs/outputs, manager gates, model latency, and tokens.
+    Sourced from <code class="text-micro">/api/history</code> — every trade row carries the
+    five explainability blobs (<code class="text-micro">explanation_json</code>,
+    <code class="text-micro">agent_snapshot_json</code>, <code class="text-micro">meta_snapshot_json</code>,
+    <code class="text-micro">decision_context_json</code>) added by migration 008.
+  </p>
+
+  <div id="ad-empty" class="hidden py-8 text-center text-ink-secondary">
+    <span class="material-symbols-outlined text-[28px] text-ink-tertiary">inbox</span>
+    <p class="text-label mt-2">No trades yet — run an analysis on the Trade page.</p>
+  </div>
+
+  <div id="ad-loading" class="py-8 text-center text-ink-secondary">
+    <span class="material-symbols-outlined text-[28px] text-ink-tertiary animate-pulse-dot">hourglass</span>
+    <p class="text-label mt-2">Loading…</p>
+  </div>
+
+  <div id="ad-error" class="hidden p-4 bg-error-bg dark:bg-[#1a0c0c] border border-error/30 rounded-md text-error text-label"></div>
+
+  <div id="ad-list" class="hidden divide-y divide-border-default dark:divide-dk-border"></div>
+</section>
+
+<section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5">
+  <h3 class="text-heading text-ink-primary dark:text-on-surface mb-2">Live preview endpoints</h3>
+  <p class="text-label text-ink-secondary mb-3">
+    The exact data payloads each agent receives, fetched live (uses real API credits).
+  </p>
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+    <a href="/api/preview/market"   target="_blank" class="px-3 py-2 rounded-md border border-border-default dark:border-dk-border hover:border-admin text-label text-ink-primary dark:text-on-surface">/api/preview/market</a>
+    <a href="/api/preview/news"     target="_blank" class="px-3 py-2 rounded-md border border-border-default dark:border-dk-border hover:border-admin text-label text-ink-primary dark:text-on-surface">/api/preview/news</a>
+    <a href="/api/preview/economic" target="_blank" class="px-3 py-2 rounded-md border border-border-default dark:border-dk-border hover:border-admin text-label text-ink-primary dark:text-on-surface">/api/preview/economic</a>
+    <a href="/api/preview/onchain"  target="_blank" class="px-3 py-2 rounded-md border border-border-default dark:border-dk-border hover:border-admin text-label text-ink-primary dark:text-on-surface">/api/preview/onchain</a>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  if (!window.requireAuth || !requireAuth()) return;
+  if (window.Auth && !Auth.isAdmin()) { window.location.href = '/'; return; }
+
+  const $ = (id) => document.getElementById(id);
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function pretty(obj) {
+    if (obj == null) return '<span class="text-ink-tertiary">null</span>';
+    try {
+      const text = (typeof obj === 'string') ? obj : JSON.stringify(obj, null, 2);
+      return `<pre class="text-micro tabular bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-md p-2 overflow-x-auto whitespace-pre-wrap break-words max-h-72">${escapeHtml(text)}</pre>`;
+    } catch (e) { return escapeHtml(String(obj)); }
+  }
+
+  function tryParse(s) {
+    if (!s) return null;
+    if (typeof s === 'object') return s;
+    try { return JSON.parse(s); } catch { return s; }
+  }
+
+  function renderRow(row, idx) {
+    const action = row.action || '—';
+    const status = row.execution_status || '—';
+    const date   = row.date || '—';
+    const score  = row.combined_score != null ? Number(row.combined_score).toFixed(3) : '—';
+
+    const agentSnap    = tryParse(row.agent_snapshot_json);
+    const metaSnap     = tryParse(row.meta_snapshot_json);
+    const decisionCtx  = tryParse(row.decision_context_json);
+    const explanation  = tryParse(row.explanation_json);
+
+    return `
+      <details class="py-3" ${idx === 0 ? 'open' : ''}>
+        <summary class="flex flex-wrap items-baseline gap-3 cursor-pointer list-none">
+          <span class="text-numeric tabular text-ink-primary dark:text-on-surface">${escapeHtml(date)}</span>
+          <span class="text-label font-semibold ${action === 'BUY' ? 'text-tertiary' : action === 'SELL' ? 'text-error' : 'text-ink-secondary'}">${escapeHtml(action)}</span>
+          <span class="text-label text-ink-secondary">· ${escapeHtml(status)}</span>
+          <span class="text-label text-ink-tertiary tabular">· score ${escapeHtml(score)}</span>
+          <span class="ml-auto text-micro text-ink-tertiary">op #${row.operation_number ?? '—'}</span>
+        </summary>
+        <div class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <p class="text-micro uppercase text-ink-tertiary tracking-wider mb-1">Agent snapshot</p>
+            ${pretty(agentSnap)}
+          </div>
+          <div>
+            <p class="text-micro uppercase text-ink-tertiary tracking-wider mb-1">Meta snapshot</p>
+            ${pretty(metaSnap)}
+          </div>
+          <div>
+            <p class="text-micro uppercase text-ink-tertiary tracking-wider mb-1">Decision context</p>
+            ${pretty(decisionCtx)}
+          </div>
+          <div>
+            <p class="text-micro uppercase text-ink-tertiary tracking-wider mb-1">Explanation</p>
+            ${pretty(explanation || row.explanation_text || row.action_reason)}
+          </div>
+        </div>
+      </details>
+    `;
+  }
+
+  async function load() {
+    try {
+      const r = await fetch('/api/history', { headers: Auth.headers() });
+      if (r.status === 403) { window.location.href = '/'; return; }
+      if (!r.ok) throw new Error('http ' + r.status);
+      const d = await r.json();
+
+      $('ad-loading').classList.add('hidden');
+
+      if (d.error) {
+        $('ad-error').textContent = d.error;
+        $('ad-error').classList.remove('hidden');
+        return;
+      }
+
+      const rows = (d.rows || []).slice().reverse();   // newest first
+      if (!rows.length) {
+        $('ad-empty').classList.remove('hidden');
+        return;
+      }
+
+      const list = $('ad-list');
+      list.innerHTML = rows.slice(0, 50).map(renderRow).join('');
+      list.classList.remove('hidden');
+    } catch (e) {
+      console.error('admin/decisions load failed', e);
+      $('ad-loading').classList.add('hidden');
+      $('ad-error').textContent = String(e.message || e);
+      $('ad-error').classList.remove('hidden');
+    }
+  }
+  load();
+})();
+</script>
+{% endblock %}

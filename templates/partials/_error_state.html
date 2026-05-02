@@ -1,0 +1,10 @@
+{# Error state — keep the wording simple and human; raw error strings
+   should be passed in via JS textContent assignment, not Jinja.
+   Optional ctx:
+     id      – DOM id so JS can show/hide and inject the message
+     message – default copy when nothing has been set by JS yet
+#}
+<div {% if id %}id="{{ id }}"{% endif %} class="hidden p-3 bg-error-bg dark:bg-[#1a0c0c] border border-error/30 rounded-md text-error text-label flex items-start gap-2">
+  <span class="material-symbols-outlined text-[16px] mt-0.5">error</span>
+  <span class="break-words">{{ message | default("Something went wrong. Try again in a moment.") }}</span>
+</div>

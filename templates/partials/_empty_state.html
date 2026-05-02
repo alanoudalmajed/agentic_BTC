@@ -1,0 +1,13 @@
+{# Empty state — no data yet.
+   Required ctx:
+     icon    – Material Symbols name (e.g. "inbox", "history_toggle_off")
+     message – short, human, no exclamation marks
+   Optional ctx:
+     hint    – one-line action suggestion under the message
+     id      – DOM id for show/hide toggling from JS
+#}
+<div {% if id %}id="{{ id }}"{% endif %} class="py-8 text-center text-ink-secondary">
+  <span class="material-symbols-outlined text-[28px] text-ink-tertiary">{{ icon | default('inbox') }}</span>
+  <p class="text-label mt-2">{{ message }}</p>
+  {% if hint %}<p class="text-micro text-ink-tertiary mt-1">{{ hint }}</p>{% endif %}
+</div>

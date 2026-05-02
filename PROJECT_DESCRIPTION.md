@@ -1,324 +1,335 @@
 # BTC Agentic Trading System
 
-## Overview
-
-A fully autonomous Bitcoin trading system built with **LangGraph** that uses three specialized AI agents to analyze market conditions and execute trades on Binance. Each agent processes a different data source (technical indicators, news sentiment, macro-economic data), and a Meta-Manager dynamically adjusts their influence based on historical accuracy. The system runs daily, streams live results through a modern web dashboard, and logs every decision for performance tracking.
+A multi-user Bitcoin trading system where four specialized LLM agents
+analyze independent data sources, a Meta-Manager rebalances their
+influence over time, and a Trading Manager applies safety gates before
+executing a trade on Binance. The system runs on configurable schedules,
+exposes a multi-page web UI, and persists every decision in SQLite.
 
 ---
 
 ## Architecture
 
 ```
-                    ┌──────────────────┐
-                    │   Data Sources   │
-                    └────────┬─────────┘
-                             │
-              ┌──────────────┼──────────────┐
-              ▼              ▼              ▼
-      ┌──────────────┐ ┌─────────────┐ ┌────────────────┐
-      │ Binance API  │ │ CryptoNews  │ │ yfinance/FRED  │
-      │  (OHLCV +    │ │   API       │ │  (Macro data)  │
-      │  indicators) │ │ (BTC news)  │ │                │
-      └──────┬───────┘ └──────┬──────┘ └───────┬────────┘
-             │                │                 │
-             ▼                ▼                 ▼
-      ┌──────────────┐ ┌─────────────┐ ┌────────────────┐
-      │ Market Agent │ │ News Agent  │ │ Economic Agent │
-      │  (GPT-5.4)   │ │  (GPT-5.4)  │ │   (GPT-5.4)   │
-      │  bullish/    │ │  bullish/   │ │   bullish/     │
-      │  bearish +   │ │  bearish +  │ │   bearish +    │
-      │  confidence  │ │  confidence │ │   confidence   │
-      └──────┬───────┘ └──────┬──────┘ └───────┬────────┘
-             │                │                 │
-             └────────────────┼─────────────────┘
-                              ▼
-                    ┌──────────────────┐
-                    │  Meta-Manager    │
-                    │  (Weight Adj.)   │
-                    │  10% - 70% per   │
-                    │  agent, weekly   │
-                    └────────┬─────────┘
-                             ▼
-                    ┌──────────────────┐
-                    │ Trading Manager  │
-                    │ - Drawdown check │
-                    │ - Conflict check │
-                    │ - Weighted score │
-                    │ - BUY/SELL/HOLD  │
-                    └────────┬─────────┘
-                             ▼
-                    ┌──────────────────┐
-                    │ Binance Testnet  │
-                    │ (Order Execution)│
-                    └────────┬─────────┘
-                             ▼
-                    ┌──────────────────┐
-                    │  Trading Memory  │
-                    │   (CSV Log)      │
-                    └──────────────────┘
+                        ┌──────────────────┐
+                        │   Data Sources   │
+                        └────────┬─────────┘
+                                 │
+            ┌────────┬───────────┼───────────┬────────────┐
+            ▼        ▼           ▼           ▼            ▼
+       ┌────────┐┌────────┐┌────────────┐┌──────────────┐
+       │ Binance││Crypto- ││  yfinance  ││  Glassnode / │
+       │  REST  ││News API││ + FRED API ││ Coinglass    │
+       └───┬────┘└───┬────┘└─────┬──────┘└──────┬───────┘
+           ▼          ▼           ▼              ▼
+      ┌────────┐ ┌────────┐ ┌──────────┐ ┌───────────┐
+      │ Market │ │ News   │ │ Economic │ │  OnChain  │
+      │ Agent  │ │ Agent  │ │  Agent   │ │  Agent    │
+      └────┬───┘ └────┬───┘ └────┬─────┘ └─────┬─────┘
+           │          │          │             │
+           └──────────┴────┬─────┴─────────────┘
+                           ▼
+                  ┌───────────────────┐
+                  │  Meta-Manager     │
+                  │  (weights + risk  │
+                  │  calibration)     │
+                  └─────────┬─────────┘
+                            ▼
+                  ┌───────────────────┐
+                  │ Trading Manager   │
+                  │ • Risk gate       │
+                  │ • Conflict gate   │
+                  │ • Score → action  │
+                  │ • Position sizing │
+                  └─────────┬─────────┘
+                            ▼
+                  ┌───────────────────┐
+                  │ Binance Spot      │
+                  │ (testnet or live) │
+                  └─────────┬─────────┘
+                            ▼
+                  ┌───────────────────┐
+                  │   SQLite log      │
+                  │  (trading.db)     │
+                  └───────────────────┘
 ```
 
 ---
 
-## Technology Stack
+## Technology stack
 
-| Component       | Technology                                    |
-|-----------------|-----------------------------------------------|
-| Orchestration   | LangGraph (StateGraph)                        |
-| LLM             | OpenAI GPT-5.4 via Responses API              |
-| Market Data     | Binance REST API (OHLCV candles)              |
-| News Data       | CryptoNews API (cryptonews-api.com)           |
-| Economic Data   | yfinance (equities/commodities) + FRED API    |
-| Trade Execution | Binance Testnet (HMAC-signed REST)            |
-| Backend         | FastAPI + Server-Sent Events (SSE)            |
-| Frontend        | Custom HTML/CSS/JS (dark financial terminal)  |
-| Charts          | Chart.js                                      |
-| Scheduling      | Python `schedule` library (daily at 9:30 ET)  |
-| Memory          | SQLite database (persistent trading log)      |
-| Language        | Python 3.11+                                  |
+| Component       | Technology                                            |
+|-----------------|-------------------------------------------------------|
+| Orchestration   | LangGraph (StateGraph)                                |
+| LLM             | Anthropic Claude (`claude-opus-4-7`, see `config.py`) |
+| Market data     | Binance REST (OHLCV + indicators)                     |
+| News data       | CryptoNews API                                        |
+| Macro data      | yfinance (equities/commodities) + FRED                |
+| On-chain data   | Glassnode / Coinglass (see `data/onchain.py`)         |
+| Trade execution | Binance Spot (testnet by default; opt-in live)        |
+| Backend         | FastAPI + Server-Sent Events (SSE)                    |
+| Frontend        | Jinja2 templates + Tailwind utility classes + vanilla JS |
+| Charts          | lightweight-charts (in-page)                          |
+| Auth            | JWT bearer + bcrypt + optional Google OAuth           |
+| Persistence     | SQLite (`memory/trading.db`) with versioned migrations |
+| Scheduler       | `schedule` library; runs inside the FastAPI process   |
+| Language        | Python 3.11+                                          |
 
 ---
 
-## Project Structure
+## Project layout
 
 ```
 btc_agentic_project/
-├── config.py                  # OpenAI client + model config (GPT-5.4)
-├── main.py                    # CLI entry point — runs one trading cycle
-├── scheduler.py               # Daily auto-runner (9:30 AM ET default)
-├── api.py                     # FastAPI backend (REST + SSE streaming)
-├── backtest.py                # Historical backtesting engine
+├── api.py                    # FastAPI app + all HTTP routes + scheduler/risk/meta loops
+├── config.py                 # Anthropic client, model name, env-tunable risk knobs
+├── main.py                   # CLI: run a single end-to-end pipeline
+├── scheduler.py              # Standalone CLI scheduler (alternative to in-process loop)
+├── backtest.py               # Heuristic backtester (no LLM)
+├── setup_user.py             # CLI helper to bootstrap an admin user
 │
-├── graph/                     # LangGraph pipeline
-│   ├── state.py               # TradingState TypedDict (shared state schema)
-│   ├── utils.py               # JSON parsing utility for LLM responses
-│   ├── graph.py               # Graph wiring: agents → meta → manager → END
-│   ├── market_node.py         # Agent 1: Technical analysis (Binance data)
-│   ├── news_node.py           # Agent 2: News sentiment (CryptoNews API)
-│   ├── economic_node.py       # Agent 3: Macro analysis (yfinance + FRED)
-│   ├── meta_manager_node.py   # Meta-Manager: dynamic weight adjustment
-│   └── manager_node.py        # Trading Manager: decision + execution
+├── auth/                     # JWT + bcrypt + Google OAuth
+│   ├── auth_router.py        # /auth/register /auth/login /auth/me /auth/logout
+│   ├── dependencies.py       # CurrentUser / AdminUser FastAPI deps
+│   └── security.py           # Token signing, password hashing, secret validation
 │
-├── data/                      # Data fetching layer
-│   ├── market.py              # Binance OHLCV + SMA, RSI, ATR, MACD
-│   ├── news.py                # CryptoNews API with relevance scoring
-│   └── economic.py            # yfinance markets + FRED macro rates
+├── graph/                    # LangGraph pipeline
+│   ├── state.py              # Shared TradingState TypedDict
+│   ├── graph.py              # Wires nodes: data → agents → meta → manager
+│   ├── agent_helpers.py      # LLM wrapper + JSON parsing
+│   ├── market_node.py        # Market agent (technical analysis)
+│   ├── news_node.py          # News agent (sentiment)
+│   ├── economic_node.py      # Economic agent (macro)
+│   ├── onchain_node.py       # OnChain agent (on-chain + derivatives)
+│   ├── meta_manager_node.py  # Meta: rebalance weights, calibrate thresholds
+│   ├── manager_node.py       # Trading manager: gates + execution
+│   ├── risk_gate.py          # Drawdown / consecutive-loss gate
+│   └── utils.py              # JSON-from-LLM helper
 │
-├── wallet/                    # Trade execution layer
-│   └── binance_executor.py    # Binance testnet: balances, orders, signing
+├── data/                     # Data fetchers (Binance, CryptoNews, FRED, on-chain)
+├── wallet/                   # Binance signed REST + balance helpers
+├── memory/
+│   ├── trading_memory.py     # All DB I/O + versioned migrations
+│   ├── trading.db            # SQLite (gitignored)
+│   └── backups/              # Pre-migration / scheduled backups (gitignored)
+├── notifications/            # Email notifications (post-trade)
+├── scripts/                  # Operational one-offs (force_meta_run, backup_db)
+├── docs/                     # Architecture diagram script + rendered PDF/PNG
 │
-├── memory/                    # Persistent storage
-│   ├── trading_memory.py      # SQLite read/write logic
-│   └── trading.db             # SQLite database (one row per day)
-│
-├── static/                    # Frontend
-│   └── index.html             # Full terminal UI (3 tabs, charts, SSE)
-│
-└── .env                       # API keys (OpenAI, Binance, CryptoNews, FRED)
+├── templates/                # Jinja2 pages (multi-page UI)
+│   ├── base.html             # Shared layout
+│   ├── login.html            # /login
+│   ├── main.html             # /          — Overview (price chart, onboarding, system health for admins)
+│   ├── execute.html          # /execute   — SSE-streamed pipeline runner + confirm trade
+│   ├── dashboard.html        # /dashboard — My Results (P&L, leaderboard, history table)
+│   ├── meta.html             # /meta      — Meta Agent (weights, thresholds, run history)
+│   ├── settings.html         # /settings  — Binance keys, risk, scheduler opt-in
+│   ├── admin_users.html      # /admin/users — admin user management
+│   └── partials/             # Nav + mobile drawer + footer
+└── static/
+    ├── css/app.css           # Small shared styles (most styling is in-template)
+    └── js/app.js             # Auth helpers + nav glue
 ```
 
 ---
 
-## The Three Agents
+## The four agents
 
-### 1. Market Agent (Technical Analysis)
+Each agent independently produces `(signal, confidence, reasons)` where
+`signal ∈ {bullish, bearish}` and `confidence ∈ [0, 1]`.
 
-**Data Source**: Binance API — 90 days of daily OHLCV candles
+| Agent    | Data source                                              | Output                          |
+|----------|----------------------------------------------------------|---------------------------------|
+| Market   | Binance OHLCV (90 days) + SMA/RSI/ATR/MACD               | technical signal                |
+| News     | CryptoNews API (top BTC articles, scored + ranked)        | sentiment signal                |
+| Economic | yfinance (equities, oil, gold) + FRED (CPI, FFR, M2, 10Y) | macro signal                    |
+| OnChain  | Glassnode / Coinglass (flows, funding, OI, MVRV)         | on-chain + derivatives signal   |
 
-**Indicators Computed**:
-- SMA-20 and SMA-50 (trend direction)
-- RSI-14 (overbought/oversold)
-- ATR-14 (volatility)
-- MACD, MACD Signal, MACD Histogram (momentum)
-- Golden Cross / Death Cross detection (SMA20 vs SMA50)
-- Volume trend (7d vs 30d average)
-
-**Process**: Raw data is compressed into a structured summary (current price, returns at 7d/30d/90d, all indicators, recent candles). This summary is sent to GPT-5.4 with a prompt instructing it to return a `bullish` or `bearish` signal with confidence (0.0–1.0) and reasons.
-
-**Output**: `market_signal`, `market_confidence`, `market_reasons`
-
-### 2. News Agent (Sentiment Analysis)
-
-**Data Source**: CryptoNews API — top 50 recent BTC articles
-
-**Processing Pipeline**:
-1. Fetch articles from CryptoNews API (BTC ticker filter)
-2. Score each article by keyword relevance (+2 for high-impact terms like "ETF", "SEC", "institutional"; -3 for noise like "casino", "gambling")
-3. Boost articles with API-provided sentiment labels
-4. Rank by score, return top 10
-
-**LLM Analysis**: Articles are sent to GPT-5.4 with a priority weighting guide:
-- HIGH impact: ETF decisions, SEC regulation, institutional buys, Fed decisions
-- MEDIUM impact: Whale movements, price milestones, mining news
-- LOW impact: Analyst predictions, altcoin news
-
-**Output**: `news_signal`, `news_confidence`, `news_reasons`
-
-### 3. Economic Agent (Macro Analysis)
-
-**Data Sources**:
-- yfinance (no API key): Dow Jones, Nasdaq, S&P 500, Brent Oil, Gold
-- FRED API: Inflation (CPI YoY), Fed Funds Rate, Unemployment Rate, M2 Money Supply, 10Y Treasury Yield
-
-**Analysis Logic** (embedded in LLM prompt):
-- Rising equities → risk-on → bullish BTC
-- Rising oil → inflation pressure → bearish BTC
-- Falling CPI/rates → Fed may cut → bullish BTC
-- Rising M2 → more liquidity → bullish BTC
-- Rising Treasury yield → bonds attractive → bearish BTC
-
-**Output**: `economic_signal`, `economic_confidence`, `economic_reasons`
+If an agent's data fetch or LLM call fails, it returns `None` and the
+pipeline continues with the remaining agents (meta-manager treats missing
+agents as "weight 0" for that run).
 
 ---
 
-## Meta-Manager Agent
+## Meta-Manager
 
-The Meta-Manager evaluates each agent's historical accuracy and dynamically adjusts their influence weights.
+The Meta-Manager re-evaluates each agent's recent accuracy and emits
+fresh weights for the next trade. It also calibrates the trading-manager
+thresholds.
 
-**Evaluation Window**: Last 7 days of executed trades
+- **Lookback:** `META_LOOKBACK_DAYS` env var (default 30 days).
+- **Min trades:** `META_MIN_TRADES_FOR_ADJUSTMENT` (default 10) — below
+  this, weights stay equal.
+- **Bounds:** each agent's weight is clamped to `[WEIGHT_MIN, WEIGHT_MAX]`
+  (defaults `0.10` / `0.60`); weights always sum to 1.0.
+- **Persistence:** every run is logged to `meta_runs`. The most recent
+  pending row is "consumed" by the next executed trade (linked via
+  `trades.meta_run_id`).
+- **Scheduling:** the in-process meta-retrain loop fires on a fixed
+  cadence (Friday by default) and on cold start.
 
-**Scoring Formula** (per agent, per trade):
-| Condition | Score Change |
-|-----------|-------------|
-| Correct direction + trade was profitable | +confidence |
-| Correct direction + trade lost money | -confidence x 0.5 |
-| Wrong direction | -confidence |
-| Agent was unavailable | 0 (skip) |
-
-**Weight Constraints**:
-- Minimum: 10% (no agent fully ignored)
-- Maximum: 70% (no agent dominates alone)
-- Sum: always 100%
-- Fallback: equal 33.3% each if fewer than 3 executed trades in the window
-
-**Weight Change Tracking**: Previous weights are stored in the CSV. Each adjustment is logged with a human-readable description of what changed and why.
+Every 10 executed operations, an analytics review is also generated and
+written to `meta_reviews` (win rate, total/best/worst P&L, narrative).
 
 ---
 
 ## Trading Manager
 
-The Trading Manager is the final decision-making node. It runs three safety checks before combining signals.
+Final decision node. Runs **before** placing any order:
 
-### Decision Pipeline
+1. **Risk gate** (`graph/risk_gate.py`) — rejects with HOLD if
+   cumulative drawdown is below `DRAWDOWN_LIMIT_USDT` (default `-300`).
+2. **Conflict gate** — if any two agents disagree above
+   `CONFLICT_THRESHOLD` (default `0.70`), force HOLD.
+3. **Min active agents** — if fewer than `MIN_ACTIVE_AGENTS` (default
+   `3`) produced a signal, force HOLD.
+4. **Score** — weighted average of `direction × confidence` over active
+   agents.
+5. **Action** — BUY if score ≥ buy-threshold, SELL if score ≤
+   sell-threshold, else HOLD. Thresholds come from the latest meta-run
+   (Meta-Manager calibrates them) or fall back to `ACT_CONFIDENCE`.
+6. **Position sizing** — confidence-tiered fraction of available
+   USDT/BTC, capped by `MIN_NOTIONAL_USDT` (default `10`).
+7. **Execution** — Binance signed REST (testnet or live).
 
-1. **Drawdown Protection**: If cumulative P&L ≤ -$300, force HOLD regardless of signals. This prevents runaway losses.
-
-2. **Conflict Detection**: If any two agents give opposing signals (one bullish, one bearish) both with confidence ≥ 65%, force HOLD. This prevents the system from acting on contradictory information.
-
-3. **Signal Combination**: Compute weighted score using Meta-Manager weights:
-   ```
-   score = sum(direction × confidence × weight) / sum(weight)
-   where direction = +1 (bullish) or -1 (bearish)
-   ```
-
-4. **Decision**:
-   - Score ≥ 0.70 → **BUY**
-   - Score ≤ 0.30 → **SELL**
-   - Between 0.30–0.70 → **HOLD**
-
-5. **Position Sizing** (confidence-based):
-   - BUY: 10% of USDT (70-79% confidence), 20% (80-89%), 30% (90%+)
-   - SELL: 80% of BTC (70-79%), 90% (80-89%), 100% (90%+)
-
-6. **Execution**: Place MARKET order on Binance Testnet with HMAC-SHA256 authentication. Minimum order size: $10 USDT.
-
-7. **Memory**: Save all signals, weights, decision, execution result, wallet state, and P&L to CSV.
+The pipeline does NOT auto-confirm a live trade. The user clicks
+"Confirm" via `/api/confirm_trade`, which re-runs the staged plan
+against the live wallet.
 
 ---
 
-## Web Interface
+## Persistence
 
-A modern dark-themed financial terminal built with FastAPI + custom HTML/CSS/JS.
+SQLite, single file at `memory/trading.db`. All schema changes go through
+versioned migrations (`memory/trading_memory.py:_MIGRATIONS`) — the
+framework records applied migrations in `schema_migrations` and runs
+each in a transaction.
 
-### Three Tabs
+| Table              | Purpose                                                                |
+|--------------------|------------------------------------------------------------------------|
+| `users`            | Accounts (email, hashed password / Google ID), Binance keys (Fernet-encrypted), risk + scheduler opt-in. |
+| `trades`           | One row per pipeline run (multi-run-per-day supported via `id` PK + `ts_utc`). Includes signals, weights snapshot, action, execution result, wallet before/after, P&L, plus per-row **explainability + reproducibility** payloads (see below). |
+| `meta_runs`        | One row per Meta-Manager run (weights, score per agent, calibration thresholds). Linked to the trade that consumed it via `trades.meta_run_id`. |
+| `meta_reviews`     | Analytics review every 10 ops (win rate, P&L stats, narrative).        |
+| `audit_log`        | Append-only record of sensitive admin actions.                          |
+| `system_settings`  | Small key/value store (admin scheduler slots, etc.).                    |
+| `schema_migrations`| Tracks which migrations have been applied.                              |
 
-1. **Terminal**: Live pipeline execution with SSE streaming. Shows each agent activating in real-time with status indicators, confidence scores, and reasons. Pipeline visualization: Market Agent → News Agent → Economic Agent → Meta-Manager → Trading Manager.
+### Explainability & reproducibility fields on `trades`
 
-2. **Dashboard**: Trade history with filters (date range, action, agent, signal). BTC price chart with SMA overlays and trade markers. Cumulative P&L chart. Full history table.
+Every saved trade carries five additive nullable columns (migration 008)
+that make a decision both readable and replayable. They are populated
+deterministically from the run's `state` — no extra LLM calls — so loading
+history can render the original reasoning without recomputation, and any
+trade can be reconstructed from the row alone.
 
-3. **Backtest**: Run historical simulations with configurable day range. Compares strategy performance against Buy & Hold benchmark. Shows portfolio chart, trade count, win rate.
+| Column                   | Type | Contents                                                                                  |
+|--------------------------|------|-------------------------------------------------------------------------------------------|
+| `explanation_text`       | TEXT | Multi-line human-readable summary + one bullet per agent (e.g. `"Market: Bullish — …"`). |
+| `explanation_json`       | TEXT | Structured form: `{summary, bullets: [{agent, label, tone, confidence, driver}], action}`.  |
+| `agent_snapshot_json`    | TEXT | Per-agent snapshot: `signal`, `confidence`, `reasons`, `weight`, `direction`, `impact`.    |
+| `meta_snapshot_json`     | TEXT | Meta state: `meta_run_id`, `weights`, `previous_weights`, `weight_changes`, `thresholds`, `lookback_days`, `trades_in_window`, `reasoning`. |
+| `decision_context_json`  | TEXT | Manager I/O: `action`, `combined_score`, `execution`, `btc_price_at_decision`, `wallet_before/after`, `position_size`, `gates`. |
 
-### Sidebar
-- Live wallet balances (USDT, BTC, portfolio value)
-- Cumulative P&L
-- Run Analysis button (triggers full pipeline)
-- Scheduler controls (start/stop, set time)
-
-### Real-Time Streaming
-Uses Server-Sent Events (SSE) to stream pipeline progress to the browser. Events: `agent_start`, `agent_done`, `agent_unavailable`, `agent_error`, `meta_manager_done`, `manager_start`, `manager_done`, `complete`.
-
----
-
-## Backtesting Engine
-
-A standalone backtester that simulates the technical strategy on historical data.
-
-**Method**: Uses the same technical indicators (RSI, MACD, SMA cross) as the Market Agent, but generates signals via heuristic rules instead of LLM calls (for speed and cost).
-
-**Signal Generation**:
-- Count bullish factors: price > SMA20, price > SMA50, RSI 40-70, MACD > signal, golden cross
-- Count bearish factors: price < SMA20, price < SMA50, RSI > 75 or < 30, MACD < signal, death cross
-- Signal = majority direction; confidence = agreement ratio (0.5-1.0)
-
-**Simulation Parameters**:
-- Starting capital: $10,000 USDT
-- Position size: 20% of available USDT per BUY
-- Confidence threshold: 70%
-- Benchmark: Buy & Hold (buy all BTC on day 1)
-
-**Output**: Final portfolio value, total P&L, win rate, number of trades, daily portfolio values, and comparison against Buy & Hold.
+Pre-migration rows have `NULL` for all five fields and remain fully
+readable by existing UI (the additive shape never breaks frontend
+contracts). The builders live alongside `save_trade` in
+`memory/trading_memory.py`.
 
 ---
 
-## Scheduling
+## Web UI
 
-The system can run automatically every day using the built-in scheduler.
+Served by the same FastAPI app. Multi-page (Jinja templates).
 
-- **Default time**: 9:30 AM Eastern Time (when US stock markets open — peak BTC volume)
-- **Timezone handling**: Automatically converts ET to UTC, handles daylight saving
-- **Failure resilience**: Each run is wrapped in try-except; a failed run doesn't kill the scheduler
-- **Modes**: `python scheduler.py` (daily loop), `python scheduler.py --once` (single run), `python scheduler.py --time 10:00` (custom time)
+| Route          | Page         | Purpose                                                         |
+|----------------|--------------|-----------------------------------------------------------------|
+| `/`            | Overview     | Live BTC chart, onboarding, system-health (admin)               |
+| `/execute`     | Trade        | SSE-streamed pipeline run, agent timeline, confirm step         |
+| `/dashboard`   | My Results   | P&L charts, trade history table, leaderboard (admin)            |
+| `/meta`        | Meta Agent   | Active weights, calibrated thresholds, run/review history       |
+| `/settings`    | Settings     | Binance keys (testnet/live), risk dials, scheduler opt-in       |
+| `/admin/users` | Users (admin)| Admin user list with actions (suspend, reveal email)            |
+| `/login`       | Login        | Email/password + Google OAuth                                   |
+
+`/api/run` streams pipeline progress as SSE events: `agent_start`,
+`agent_done`, `agent_unavailable`, `agent_error`, `meta_manager_done`,
+`manager_start`, `manager_done`, `complete`. Because `EventSource`
+cannot send headers, the frontend exchanges its bearer JWT for a
+single-use SSE ticket via `POST /api/sse_ticket`.
 
 ---
 
-## Error Handling
+## Background workers
 
-- **LLM failures**: All three agent nodes wrap API calls in try-except. If an agent's LLM call fails, it returns `None` signal and the pipeline continues with remaining agents.
-- **Data layer failures**: Binance API has 3-retry with backoff. FRED API has 3-retry with 5s delays. CryptoNews API has 3-retry.
-- **RSI edge case**: Division-by-zero guard when average loss equals zero (sets RSI = 100).
-- **Async safety**: FastAPI endpoints use non-blocking `httpx.AsyncClient` for external API calls.
-- **Minimum order guard**: BUY orders below $10 USDT are rejected with a clear error message.
+Three loops run inside the FastAPI process (started on `@app.on_event("startup")`):
+
+1. **Scheduler** — fires at user-opted-in slots. Each tick fans out to
+   the users opted into that slot and runs their per-user pipeline.
+   Time slots are persisted in `system_settings` (admin-defined) and
+   per-user opt-ins live in `users.auto_trade_time_et` (a JSON array;
+   the column name is legacy but still in use).
+2. **Risk monitor** — hourly drawdown check across all opt-in users.
+   Pauses auto-trading when a user's `risk_stop_loss_pct` is breached.
+3. **Meta-retrain** — re-runs the Meta-Manager on its cadence so the
+   next trade sees fresh weights and thresholds.
 
 ---
 
 ## Configuration
 
-All API keys are stored in `.env`:
+All secrets and tunables live in `.env` (see `.env.example`).
+
 ```
-OPENAI_API_KEY=...              # GPT-5.4 access
-BINANCE_TESTNET_API_KEY=...     # Binance testnet trading
-BINANCE_TESTNET_SECRET_KEY=...  # Binance testnet signing
-CRYPTONEWS_API_TOKEN=...        # News data
-FRED_API_KEY=...                # Economic data (free)
+ANTHROPIC_API_KEY=...                # Claude
+BINANCE_TESTNET_API_KEY=...          # Binance testnet (default)
+BINANCE_TESTNET_SECRET_KEY=...
+CRYPTONEWS_API_TOKEN=...
+FRED_API_KEY=...
+JWT_SECRET=...                       # 32+ random bytes
+ENCRYPTION_KEY=...                   # Fernet key for wallet credentials
+GOOGLE_CLIENT_ID=...                 # optional, for Google OAuth
+GOOGLE_CLIENT_SECRET=...
+GOOGLE_REDIRECT_URI=...
+```
+
+Tunables (see `config.py` for the full list and defaults):
+`DRAWDOWN_LIMIT_USDT`, `STOP_LOSS_PCT`, `ACT_CONFIDENCE`,
+`CONFLICT_THRESHOLD`, `MIN_ACTIVE_AGENTS`, `META_LOOKBACK_DAYS`,
+`META_MIN_TRADES_FOR_ADJUSTMENT`, `WEIGHT_MIN`, `WEIGHT_MAX`,
+`MIN_NOTIONAL_USDT`.
+
+---
+
+## Running
+
+```bash
+# 1. Create an admin user (one-time, interactive)
+python setup_user.py
+
+# 2. Start the web app (in-process scheduler + risk monitor)
+uvicorn api:app --port 8000
+# Open http://localhost:8000
+
+# 3. Run a single pipeline from the CLI
+python main.py
+
+# 4. Run the scheduler standalone (alternative to in-process loop)
+python scheduler.py
+
+# 5. Run a heuristic backtest (no LLM calls)
+python backtest.py --days 90
 ```
 
 ---
 
-## How to Run
+## Testing
 
 ```bash
-# Single trading cycle (CLI)
-python main.py
-
-# Web interface
-uvicorn api:app --port 8000
-# Then open http://localhost:8000
-
-# Daily scheduler
-python scheduler.py                  # daily at 9:30 AM ET
-python scheduler.py --time 10:00     # custom time
-python scheduler.py --once           # run once now
-
-# Backtest
-python backtest.py --days 90
+pytest tests/
 ```
+
+Coverage focuses on graph nodes (manager, meta-scoring), per-user
+analysis state, rate-limiting, and the Binance live-mode confirmation
+guard. There is no end-to-end suite covering API routes; integration
+testing is currently manual.

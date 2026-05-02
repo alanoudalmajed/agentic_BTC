@@ -16,6 +16,7 @@
       ('/dashboard', 'history',      'Dashboard', 'dashboard',    true),
       ('/meta',      'meta',         'Meta Agent', 'insights',     true),
       ('/settings',  'settings',     'Settings',  'settings',     false),
+      ('/landing',   'landing',      'About',     'info',         false),
     ] %}
     {% for href, key, label, icon, requires_keys in links %}
       {% if active_page == key %}
@@ -29,14 +30,26 @@
       {% endif %}
     {% endfor %}
 
-    {% if active_page == 'admin-users' %}
-      <a href="/admin/users" class="admin-only flex items-center gap-3 px-3 py-2.5 rounded-lg bg-admin-bg dark:bg-[#2a1f4a] text-admin font-semibold">
-        <span class="material-symbols-outlined text-[20px]">shield_person</span>Users
-      </a>
-    {% else %}
-      <a href="/admin/users" class="admin-only flex items-center gap-3 px-3 py-2.5 rounded-lg text-ink-secondary hover:bg-admin-bg dark:hover:bg-[#2a1f4a] hover:text-admin">
-        <span class="material-symbols-outlined text-[20px]">shield_person</span>Users
-      </a>
-    {% endif %}
+    <div class="admin-only pt-2 mt-2 border-t border-border-default dark:border-dk-border">
+      <p class="px-3 py-1 text-micro uppercase tracking-wider text-admin/70">Admin</p>
+      {% set admin_links = [
+        ('/admin',           'admin-home',       'Overview',   'space_dashboard'),
+        ('/admin/users',     'admin-users',      'Users',      'groups'),
+        ('/admin/meta',      'admin-meta',       'Meta Agent', 'tune'),
+        ('/admin/decisions', 'admin-decisions',  'Decisions',  'checklist'),
+        ('/admin/scheduler', 'admin-scheduler',  'Scheduler',  'schedule'),
+      ] %}
+      {% for href, key, label, icon in admin_links %}
+        {% if active_page == key %}
+          <a href="{{ href }}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-admin-bg dark:bg-[#2a1f4a] text-admin font-semibold">
+            <span class="material-symbols-outlined text-[20px]">{{ icon }}</span>{{ label }}
+          </a>
+        {% else %}
+          <a href="{{ href }}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-ink-secondary hover:bg-admin-bg dark:hover:bg-[#2a1f4a] hover:text-admin">
+            <span class="material-symbols-outlined text-[20px]">{{ icon }}</span>{{ label }}
+          </a>
+        {% endif %}
+      {% endfor %}
+    </div>
   </nav>
 </aside>

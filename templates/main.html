@@ -48,57 +48,67 @@
   </div>
 </section>
 
-<!-- ─── 1) HERO — Today's Decision (full width, alone above the fold).
-     Pulled out of the old 7/5 split with Wallet so the single answer to
-     "what should I do?" gets the page's full horizontal weight. The hero
-     is the one thing the user is here to see — Wallet, Activity, Chart,
-     and Architecture all answer secondary questions and live below. -->
-<section class="relative overflow-hidden rounded-xl border border-border-default dark:border-dk-border mb-3"
+<!-- ─── HERO — Today's Decision (E2: lifted to the top so the page
+     immediately answers "what should I do today?"). Restyled to match
+     the shared card chrome (icon + h3 + content). Color cue lives in
+     the action word itself + a subtle 3px LEFT accent strip
+     (#hero-strip) — kept for fast Buy/Sell/Hold recognition. -->
+<section class="relative bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl mb-3 overflow-hidden"
          id="hero-card">
-  <div class="absolute top-0 left-0 right-0 h-2" id="hero-strip"></div>
+  <!-- Left accent strip — JS swaps the bg colour by action (green/red/gray) -->
+  <div class="absolute top-0 bottom-0 left-0 w-1" id="hero-strip"></div>
 
-  <div class="bg-white dark:bg-dk-card p-4 sm:p-6">
-    <div class="flex flex-col lg:flex-row lg:items-center gap-5">
+  <div class="p-4 sm:p-6 pl-5 sm:pl-7">
+    <!-- Section header — matches Wallet/Activity pattern (icon + h3) -->
+    <div class="flex items-center justify-between mb-4 gap-3 flex-wrap">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-primary text-[18px]">target</span>
+        <h3 class="text-heading text-ink-primary dark:text-on-surface">Today's Decision</h3>
+      </div>
+      <span id="hero-status" class="px-2 py-1 rounded-full text-micro uppercase bg-surface dark:bg-dk-bg text-ink-secondary">--</span>
+    </div>
 
+    <div class="flex flex-col lg:flex-row lg:items-end gap-5">
       <!-- Left: action + confidence + allocation -->
-      <div class="flex-1 text-center lg:text-left">
-        <div class="flex items-center gap-2 justify-center lg:justify-start mb-2">
-          <span class="text-micro uppercase text-ink-secondary">Today's Decision</span>
-          <span id="hero-status" class="px-2 py-1 rounded-full text-micro uppercase bg-surface dark:bg-dk-bg text-ink-secondary">--</span>
-        </div>
-        <p id="hero-action" class="text-display tracking-tight text-ink-tertiary leading-none mb-2">--</p>
-        <div class="flex items-center justify-center lg:justify-start gap-3 mb-2">
+      <div class="flex-1">
+        <p id="hero-action" class="text-3xl font-semibold tracking-tight text-ink-tertiary leading-none mb-3">--</p>
+        <div class="flex items-baseline gap-5">
           <div>
-            <p class="text-micro uppercase text-ink-secondary mb-1">Confidence<span class="help-icon" data-tip="How confident we are in this decision. Higher means more agents agree.">?</span></p>
-            <p class="text-display" id="hero-confidence">--</p>
+            <p class="text-micro uppercase text-ink-secondary mb-0.5">Confidence<span class="help-icon" data-tip="How confident we are in this decision. Higher means more agents agree.">?</span></p>
+            <p class="text-numeric-lg tabular" id="hero-confidence">--</p>
           </div>
-          <div class="h-10 w-px bg-border-default dark:bg-dk-border"></div>
+          <div class="h-8 w-px bg-border-default dark:bg-dk-border"></div>
           <div>
-            <p class="text-micro uppercase text-ink-secondary mb-1">Trade size<span class="help-icon" data-tip="What percent of your money would be used in this trade.">?</span></p>
-            <p class="text-display text-ink-primary dark:text-on-surface" id="hero-position">--</p>
+            <p class="text-micro uppercase text-ink-secondary mb-0.5">Trade size<span class="help-icon" data-tip="What percent of your money would be used in this trade.">?</span></p>
+            <p class="text-numeric-lg tabular text-ink-primary dark:text-on-surface" id="hero-position">--</p>
           </div>
         </div>
       </div>
 
       <!-- Right: action button + meta -->
-      <div class="flex flex-col items-center lg:items-end gap-3">
+      <div class="flex flex-col items-start lg:items-end gap-2">
         <a href="/execute" class="inline-flex items-center gap-2 px-4 py-3 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-body rounded-md shadow-sm whitespace-nowrap">
           <span class="material-symbols-outlined text-[18px]">play_arrow</span>
           Run Analysis Now
         </a>
-        <p class="text-label text-ink-secondary text-center lg:text-right" id="hero-meta">--</p>
+        <p class="text-label text-ink-tertiary text-left lg:text-right" id="hero-meta">--</p>
       </div>
     </div>
 
     <!-- Why this decision — single short reason line. -->
-    <div class="mt-3 pt-3 border-t border-border-default dark:border-dk-border">
+    <div class="mt-4 pt-3 border-t border-border-default dark:border-dk-border">
       <p class="text-micro uppercase text-ink-secondary mb-1">Why this decision</p>
-      <p id="hero-reason" class="text-body font-medium text-ink-primary dark:text-on-surface leading-relaxed">--</p>
+      <p id="hero-reason" class="text-body text-ink-primary dark:text-on-surface leading-relaxed">--</p>
     </div>
   </div>
 </section>
 
-<!-- ─── 2) WALLET (col-5) + RECENT ACTIVITY (col-7) row.
+<!-- ─── ZONE 1: YOUR ACCOUNT ───────────────────────────────────────
+     Wallet · Activity row. After the hero decision the user wants
+     "where am I?" — what I have and what's been happening recently. -->
+<p class="text-micro uppercase text-ink-tertiary tracking-widest mb-2 px-1">Your Account</p>
+
+<!-- ─── 1) WALLET (col-5) + RECENT ACTIVITY (col-7) row.
      Wallet now shows ONLY assets — Profit and Win Rate moved to /dashboard,
      since they answer "how am I doing overall?" which is a separate
      question and was being duplicated by the dashboard's KPI strip.
@@ -182,41 +192,28 @@
 </div>
 <!-- END WALLET + ACTIVITY ROW -->
 
-<!-- ─── 3) AGENT CONSENSUS BAR — single horizontal stacked bar that answers
-     "Why?" visually in 1 second. Sits directly under the decision so users
-     don't have to scroll to the architecture flow to see how each AI
-     contributed. The deeper per-agent vote/confidence detail lives in the
-     "How this decision was made" section further down. -->
-<section class="mb-3 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-5">
-  <div class="flex items-baseline justify-between mb-3">
-    <div>
-      <h2 class="text-heading text-ink-primary dark:text-on-surface">Agent consensus</h2>
-      <p class="text-micro text-ink-secondary mt-0.5">How each AI contributed to today's decision</p>
-    </div>
-    <a href="/meta" class="text-micro font-semibold text-primary hover:underline uppercase whitespace-nowrap">Meta details →</a>
-  </div>
-  <div id="dash-consensus-bar"
-       class="flex h-7 rounded-md overflow-hidden border border-border-default dark:border-dk-border bg-surface dark:bg-dk-bg">
-    <div class="skeleton h-full w-full"></div>
-  </div>
-  <div id="dash-consensus-legend" class="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-3 mt-3"></div>
-</section>
+<!-- ─── ZONE 2: MARKET & SYSTEM ────────────────────────────────────
+     Bitcoin price + system architecture (admin-only). The hero decision
+     was lifted above the account zone in E2; this label still groups
+     the chart with the admin operations sections below. -->
+<p class="text-micro uppercase text-ink-tertiary tracking-widest mt-8 mb-2 px-1">Market &amp; System</p>
 
-<!-- Meta Agent moved INTO the "How this decision was made" section below
-     so the trust weights live next to the agents/Manager they apply to. -->
-
-<!-- ─── 4) BTC chart — full-width market context. Sits below Meta because
-     the user has already seen "what to do" + "what they have" + "is the
-     system reviewing itself"; the chart adds market context, not assets. -->
+<!-- ─── 3) BTC chart — full-width market context. Heading matches the
+     unified pattern (icon + h3); the live price ticker sits inline next
+     to the title so users see "BTC = $X right now" without having to
+     read a chart. The old "Last 100 candles · pick a timeframe"
+     subtitle was filler — the chart and the timeframe tabs already say
+     what this card is. -->
 <section class="mb-3 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-6">
-  <div class="flex items-center justify-between mb-3">
-    <div>
-      <h2 class="text-heading text-ink-primary dark:text-on-surface">Bitcoin Price</h2>
-      <p class="text-micro text-ink-secondary">Last 100 candles · pick a timeframe</p>
+  <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="material-symbols-outlined text-primary text-[18px]">show_chart</span>
+      <h3 class="text-heading text-ink-primary dark:text-on-surface">Bitcoin Price</h3>
+      <span id="btc-live-price" class="ml-2 text-label tabular font-semibold text-ink-primary dark:text-on-surface">--</span>
     </div>
-    <div class="inline-flex h-9 items-stretch gap-1 bg-surface dark:bg-dk-bg rounded-md p-1 border border-border-default dark:border-dk-border" id="tf-tabs">
+    <div class="inline-flex h-8 items-stretch gap-1 bg-surface dark:bg-dk-bg rounded-md p-1 border border-border-default dark:border-dk-border" id="tf-tabs">
       {% for tf in ['15m', '1h', '4h', '1d'] %}
-      <button data-tf="{{ tf }}" class="tf-btn px-3 text-micro uppercase rounded-md{% if tf == '1h' %}bg-white dark:bg-dk-card text-ink-primary dark:text-on-surface shadow-sm{% else %}text-ink-secondary{% endif %}">{{ tf }}</button>
+      <button data-tf="{{ tf }}" class="tf-btn px-3 text-micro uppercase rounded-md{% if tf == '1h' %} bg-white dark:bg-dk-card text-ink-primary dark:text-on-surface shadow-sm{% else %} text-ink-secondary{% endif %}">{{ tf }}</button>
       {% endfor %}
     </div>
   </div>
@@ -225,100 +222,179 @@
   </div>
 </section>
 
-<!-- ─── 4) HOW WE DECIDED — open by default.
-     The user needs the system structure visible at a glance, not hidden
-     behind a click — this is the page's "how the bot thinks" reference.
-     Still rendered as <details open> so admins can collapse it once they
-     no longer need the explainer; default state is expanded. -->
-<details open class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl mb-3 group">
-  <summary class="cursor-pointer p-4 sm:p-6 flex items-center justify-between gap-4 list-none [&::-webkit-details-marker]:hidden">
-    <div class="flex items-center gap-3 min-w-0 flex-1">
-      <span class="material-symbols-outlined text-primary text-[20px]">account_tree</span>
-      <div class="min-w-0 flex-1">
-        <h3 class="text-heading text-ink-primary dark:text-on-surface">How this decision was made</h3>
-        <p class="text-label text-ink-secondary mt-0.5 truncate">
-          <span class="hidden sm:inline">4 agents → Manager → Decision · Meta tunes weights weekly</span>
-          <span class="sm:hidden">Tap to see the system flow</span>
+<!-- ─── 5a) USER-FACING SHORT EXPLANATION (E2)
+     Replaces the long pipeline diagram for normal users. One sentence
+     that names the four agents and the manager, with a link to the
+     fuller diagram on /landing for anyone curious. The full technical
+     pipeline below is admin-only. -->
+<section class="user-only bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-5 mb-3">
+  <div class="flex items-start sm:items-center gap-3 flex-col sm:flex-row">
+    <span class="material-symbols-outlined text-primary text-[18px] mt-0.5 sm:mt-0" style="font-variation-settings:'FILL' 1">account_tree</span>
+    <div class="flex-1 min-w-0">
+      <h3 class="text-heading text-ink-primary dark:text-on-surface mb-1">How this decision was made</h3>
+      <p class="text-label text-ink-secondary leading-relaxed">
+        The system reviewed market, news, economy, and on-chain signals,
+        then produced today's <span id="hero-summary-action" class="font-semibold text-ink-primary dark:text-on-surface">decision</span>.
+      </p>
+    </div>
+    <a href="/meta"
+       class="flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-label font-semibold rounded-md border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface hover:border-primary hover:bg-primary-soft/40 dark:hover:bg-[#3a2c00]/40 transition-colors whitespace-nowrap">
+      View technical breakdown
+      <span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+    </a>
+  </div>
+</section>
+
+<!-- ─── 5b) HOW THIS DECISION WAS MADE — admin-only pipeline structure
+     (E2: gated to admin view to keep the user Overview focused on the
+     decision, portfolio, and chart. Markup preserved so existing JS
+     selectors (#meta-cal-*, #flow-action, #flow-confidence, etc.) keep
+     working. Three tiers top-to-bottom: Meta → 4 agents → Manager). -->
+<section class="admin-only bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6 mb-3">
+  <!-- Heading uses the unified icon + h3 pattern (18px primary icon)
+       shared with Wallet, Activity, Hero, and BTC chart. The descriptive
+       subtitle was dropped because the three tier labels below already
+       explain the flow — keeping it duplicated. -->
+  <div class="flex items-center justify-between mb-4 gap-3 flex-wrap">
+    <div class="flex items-center gap-2">
+      <span class="material-symbols-outlined text-primary text-[18px]">account_tree</span>
+      <h3 class="text-heading text-ink-primary dark:text-on-surface">How this decision was made</h3>
+    </div>
+    <span class="text-micro uppercase text-ink-tertiary" id="flow-asof">--</span>
+  </div>
+
+  <!-- Tier ①: Meta Agent — the actual data flow starts here. Meta reads
+       recent trade performance and assigns each agent a trust weight used
+       by the Manager. Showing it as the FIRST tier mirrors the real
+       sequence (weights → agents → manager). -->
+  <p class="text-micro font-semibold text-ink-secondary uppercase tracking-widest text-center mb-2">① The Meta Agent sets each agent's trust weight</p>
+  <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-xl p-4 mb-1">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings:'FILL' 1">tune</span>
+        <p class="text-label font-bold text-ink-primary dark:text-on-surface uppercase tracking-wide">Meta Agent</p>
+      </div>
+      <div class="flex items-center gap-4 text-right">
+        <div>
+          <p class="text-micro text-ink-tertiary uppercase tracking-wide">Last re-tune</p>
+          <p class="text-label font-bold text-ink-primary dark:text-on-surface" id="meta-last-run">--</p>
+        </div>
+        <div class="h-6 w-px bg-border-default dark:bg-dk-border"></div>
+        <div>
+          <p class="text-micro text-ink-tertiary uppercase tracking-wide">Next re-tune</p>
+          <p class="text-label font-bold text-primary" id="meta-next-run">--</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Manager calibration: Meta also tunes the action threshold + position
+         sizes. Sits up top because its target (Manager) is two tiers below;
+         keeping the tightly-coupled Trust Weights ADJACENT to the agent
+         grid below (proximity principle: connect what's actually close). -->
+    <p class="text-micro font-semibold text-ink-tertiary uppercase tracking-widest text-center mb-1.5">Manager calibration</p>
+    <div class="grid grid-cols-3 gap-2" id="meta-calibration">
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border text-center">
+        <p class="text-micro text-ink-tertiary uppercase tracking-wide">Action threshold<span class="help-icon" data-tip="The minimum confidence score (0–100%) the Manager needs before acting. Below it: HOLD.">?</span></p>
+        <p class="text-heading font-bold text-ink-primary dark:text-on-surface" id="meta-cal-threshold">
+          <span class="skeleton inline-block h-5 w-10"></span>
+        </p>
+      </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border text-center">
+        <p class="text-micro text-ink-tertiary uppercase tracking-wide">Buy allocation<span class="help-icon" data-tip="What % of your USDT wallet the system spends on a BUY when triggered.">?</span></p>
+        <p class="text-heading font-bold text-ink-primary dark:text-on-surface" id="meta-cal-buy">
+          <span class="skeleton inline-block h-5 w-10"></span>
+        </p>
+      </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border text-center">
+        <p class="text-micro text-ink-tertiary uppercase tracking-wide">Sell allocation<span class="help-icon" data-tip="What % of your BTC the system sells on a SELL signal.">?</span></p>
+        <p class="text-heading font-bold text-ink-primary dark:text-on-surface" id="meta-cal-sell">
+          <span class="skeleton inline-block h-5 w-10"></span>
         </p>
       </div>
     </div>
-    <div class="flex items-center gap-3 flex-shrink-0">
-      <span class="text-micro uppercase text-ink-tertiary" id="flow-asof">--</span>
-      <span class="material-symbols-outlined text-ink-tertiary transition-transform group-open:rotate-180">expand_more</span>
+
+    <!-- Agent trust weights — placed last in the panel so it sits IMMEDIATELY
+         above the agent grid; the vertical arrows below connect each chip to
+         its agent in the shortest possible path. 4 skeleton chips so the
+         row doesn't collapse to zero height before /api/meta resolves. -->
+    <p class="text-micro font-semibold text-ink-tertiary uppercase tracking-widest text-center mt-3 mb-1.5">Agent trust weights</p>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2" id="meta-weights">
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border text-center">
+        <span class="skeleton inline-block h-3 w-12 mb-1"></span>
+        <p class="mt-1"><span class="skeleton inline-block h-5 w-12"></span></p>
+        <p class="mt-1"><span class="skeleton inline-block h-2 w-20"></span></p>
+      </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border text-center">
+        <span class="skeleton inline-block h-3 w-12 mb-1"></span>
+        <p class="mt-1"><span class="skeleton inline-block h-5 w-12"></span></p>
+        <p class="mt-1"><span class="skeleton inline-block h-2 w-20"></span></p>
+      </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border text-center">
+        <span class="skeleton inline-block h-3 w-12 mb-1"></span>
+        <p class="mt-1"><span class="skeleton inline-block h-5 w-12"></span></p>
+        <p class="mt-1"><span class="skeleton inline-block h-2 w-20"></span></p>
+      </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border text-center">
+        <span class="skeleton inline-block h-3 w-12 mb-1"></span>
+        <p class="mt-1"><span class="skeleton inline-block h-5 w-12"></span></p>
+        <p class="mt-1"><span class="skeleton inline-block h-2 w-20"></span></p>
+      </div>
     </div>
-  </summary>
 
-  <div class="px-4 sm:px-6 pb-4 sm:pb-6 border-t border-border-default dark:border-dk-border pt-4">
+    <!-- Reasoning -->
+    <p class="text-label text-ink-secondary mt-3 italic text-center" id="meta-reason">--</p>
+    <p class="text-micro text-center mt-2">
+      <a href="/meta" class="text-primary font-semibold hover:underline">Full Meta history & reasoning →</a>
+    </p>
+  </div>
 
-  <!-- Universal output statement — every agent emits the same shape, so we
-       say it ONCE here instead of repeating Bullish/Bearish + Confidence chips
-       on every card. -->
-  <p class="text-label text-ink-secondary mb-3 leading-relaxed">
-    Every agent reads its own data and outputs <span class="font-semibold text-ink-primary dark:text-on-surface">Bullish or Bearish + a confidence %</span>. The Manager combines them using the trust weights set by Meta.
-  </p>
-
-  <!-- 4-agent strip — name + one-phrase role only. No inputs/outputs chips
-       per card; the role itself names what the agent reads, and the universal
-       output is stated above. Live signal + confidence still painted in the
-       footer of each cell so the page stays a real-time view, not just docs. -->
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-2" id="flow-agents"></div>
-
-  <!-- Fan-in arrows: 4 agents → Manager. Tighter than before. -->
-  <svg width="100%" height="20" class="mt-1 mb-1" viewBox="0 0 400 20" preserveAspectRatio="none">
-    <line x1="50"  y1="0" x2="200" y2="20" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
-    <line x1="150" y1="0" x2="200" y2="20" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
-    <line x1="250" y1="0" x2="200" y2="20" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
-    <line x1="350" y1="0" x2="200" y2="20" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+  <!-- Down arrows: Meta → 4 agents. 4 column-locked vertical lines (one per
+       lane) so Market chip points STRAIGHT DOWN at Market Agent, etc.
+       Hidden on mobile because the chip + agent grids both collapse to
+       2-col there and vertical alignment breaks. -->
+  <svg width="100%" height="36" class="hidden lg:block mt-1 mb-1" viewBox="0 0 400 36" preserveAspectRatio="none">
+    <line x1="50"  y1="0" x2="50"  y2="36" stroke="#F3BA2F" stroke-width="1.5" stroke-dasharray="4,3"/>
+    <line x1="150" y1="0" x2="150" y2="36" stroke="#F3BA2F" stroke-width="1.5" stroke-dasharray="4,3"/>
+    <line x1="250" y1="0" x2="250" y2="36" stroke="#F3BA2F" stroke-width="1.5" stroke-dasharray="4,3"/>
+    <line x1="350" y1="0" x2="350" y2="36" stroke="#F3BA2F" stroke-width="1.5" stroke-dasharray="4,3"/>
   </svg>
 
-  <!-- Manager — visually distinguished as the decision-maker: primary
-       background tint, fuller icon, centered single-line role. No chip
-       grids; the role copy is enough to convey what it does. -->
-  <div class="bg-primary-soft dark:bg-[#3a2c00] border border-primary/40 rounded-md px-4 py-3 max-w-md mx-auto flex items-center gap-3">
-    <span class="material-symbols-outlined text-primary text-[22px]" style="font-variation-settings:'FILL' 1">gavel</span>
-    <div class="flex-1 min-w-0">
-      <p class="text-body font-semibold text-ink-primary dark:text-on-surface leading-tight">Manager</p>
-      <p class="text-micro text-ink-secondary leading-snug">Combines the 4 signals → picks the final action.</p>
+  <!-- Tier ②: 4 agent cards -->
+  <p class="text-micro font-semibold text-ink-secondary uppercase tracking-widest text-center mb-2">② Four specialist agents analyze the market — weighted by Meta's trust scores</p>
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="flow-agents"></div>
+
+  <!-- Down arrows: 4 agents → Manager (fan-IN) -->
+  <svg width="100%" height="36" class="mt-2" viewBox="0 0 400 36" preserveAspectRatio="none">
+    <line x1="50"  y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <line x1="150" y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <line x1="250" y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <line x1="350" y1="0" x2="200" y2="36" stroke="#F3BA2F" stroke-width="1.2" stroke-dasharray="4,3"/>
+  </svg>
+
+  <!-- Tier ③: Manager Agent -->
+  <p class="text-micro font-semibold text-ink-secondary uppercase tracking-widest text-center mb-2">③ The Manager Agent makes the final call</p>
+  <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-xl p-3 sm:p-4 max-w-xl mx-auto">
+    <div class="flex items-center justify-center gap-2 mb-2">
+      <span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings:'FILL' 1">gavel</span>
+      <p class="text-label font-bold text-ink-primary dark:text-on-surface uppercase tracking-wide">Manager Agent</p>
     </div>
-    <span class="material-symbols-outlined text-ink-tertiary text-[18px]">arrow_downward</span>
-  </div>
-
-  <!-- Result pointer — minimal one-liner, no card. The actual decision lives
-       in the Hero up top; we just close the loop visually. -->
-  <p class="text-center text-label text-ink-secondary mt-3">
-    The final action is shown in the Hero above.
-  </p>
-
-  <!-- Meta — annotation, not a tier. Sits as a side-note since it doesn't
-       run inside the per-trade flow; it adjusts trust weights weekly. -->
-  <div class="mt-5 pt-4 border-t border-border-default dark:border-dk-border flex items-start gap-3">
-    <span class="material-symbols-outlined text-primary text-[18px] mt-0.5" style="font-variation-settings:'FILL' 1">tune</span>
-    <div class="flex-1 min-w-0">
-      <div class="flex items-center gap-2 flex-wrap">
-        <p class="text-label font-semibold text-ink-primary dark:text-on-surface">Meta Agent</p>
-        <span class="text-label text-ink-tertiary">·</span>
-        <span class="text-label text-ink-secondary">runs weekly · adjusts how much each agent is trusted</span>
-        <a href="/meta" class="ml-auto text-micro text-primary font-semibold hover:underline uppercase">View details →</a>
+    <p class="text-label text-ink-secondary text-center mb-3">Combines all four agents' signals using Meta's trust scores, then picks BUY, SELL, or HOLD by the <span class="text-primary font-semibold">rules Meta set above</span>.</p>
+    <div class="grid grid-cols-3 gap-2 text-center">
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border">
+        <p class="text-micro text-ink-tertiary uppercase tracking-wide">Action</p>
+        <p class="text-heading font-black" id="flow-action">--</p>
       </div>
-      <div class="grid grid-cols-3 gap-3 mt-2">
-        <div>
-          <p class="text-micro uppercase text-ink-tertiary">Status</p>
-          <p class="text-label font-semibold text-tertiary tabular">Active</p>
-        </div>
-        <div>
-          <p class="text-micro uppercase text-ink-tertiary">Last review</p>
-          <p class="text-label font-semibold text-ink-primary dark:text-on-surface" id="meta-last-run">--</p>
-        </div>
-        <div>
-          <p class="text-micro uppercase text-ink-tertiary">AI trust</p>
-          <p class="text-label font-semibold text-ink-primary dark:text-on-surface" id="meta-trust-state">--</p>
-        </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border">
+        <p class="text-micro text-ink-tertiary uppercase tracking-wide" id="flow-confidence-label">How sure</p>
+        <p class="text-heading font-bold text-ink-primary dark:text-on-surface" id="flow-confidence">--</p>
+      </div>
+      <div class="bg-white dark:bg-dk-card rounded-md p-2 border border-border-default dark:border-dk-border">
+        <p class="text-micro text-ink-tertiary uppercase tracking-wide" id="flow-size-label">How much</p>
+        <p class="text-heading font-bold text-ink-primary dark:text-on-surface" id="flow-size">--</p>
       </div>
     </div>
   </div>
-
-  </div>
-</details>
+</section>
 
 <!-- ─── ADMIN-ONLY OPERATIONS — all admin context lives below the user
      content so the user-mode flow (Decision → Wallet → Chart → Pipeline)
@@ -405,6 +481,9 @@
 {% endblock %}
 
 {% block scripts %}
+{# Pure helpers (relTime, _setText, _setHTML) live in main.js — loaded
+   BEFORE the inline <script> so its top-level functions are already global. #}
+<script src="/static/js/main.js"></script>
 <script>
 if (!requireAuth()) { /* redirect already triggered */ }
 
@@ -500,17 +579,7 @@ async function loadSystemHealth() {
 
 // Lightweight relative-time formatter — avoids pulling in a date library
 // for one display. Falls back to the raw string on parse failure.
-function relTime(iso) {
-  if (!iso) return '--';
-  const d = new Date(iso.includes('T') || iso.includes(' ') ? iso : iso + 'T00:00:00Z');
-  if (isNaN(d.getTime())) return iso;
-  const diffSec = Math.max(0, (Date.now() - d.getTime()) / 1000);
-  if (diffSec < 60)        return 'just now';
-  if (diffSec < 3600)      return Math.round(diffSec / 60)   + 'm ago';
-  if (diffSec < 86400)     return Math.round(diffSec / 3600) + 'h ago';
-  if (diffSec < 86400 * 7) return Math.round(diffSec / 86400) + 'd ago';
-  return d.toISOString().slice(0, 10);
-}
+// relTime() lives in static/js/main.js
 
 // ── Admin: Across-all-users aggregates ────────────────────────────────────
 // Reads /api/admin/performance (admin-only on the server) and paints the
@@ -659,8 +728,13 @@ const AGENTS = [
 // Build the 4 agent cells. Each cell is intentionally minimal: name, role
 // (one phrase that implies the data source), then the live signal/confidence
 // at the bottom so the page stays a real-time view, not a docs page.
+//
+// The wrapper carries an id (`flow-${id}-card`) so fetchHistory can dim the
+// whole card when an agent is disabled (live failure or backtest news-off)
+// and surface a per-agent reason in the footer slot.
 $('flow-agents').innerHTML = AGENTS.map(a => `
-  <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-md p-3">
+  <div id="flow-${a.id}-card"
+       class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-md p-3 transition-opacity">
     <div class="flex items-center gap-2 mb-1">
       <span class="material-symbols-outlined text-primary text-[16px]">${a.icon}</span>
       <p class="text-label font-semibold text-ink-primary dark:text-on-surface">${a.label}</p>
@@ -677,7 +751,9 @@ function setHeroStatus(status, action) {
   const strip = $('hero-strip');
   const tag   = $('hero-status');
   const baseColor = action === 'BUY' ? 'tertiary' : action === 'SELL' ? 'error' : 'ink-tertiary';
-  strip.className = 'absolute top-0 left-0 right-0 h-2 bg-' + baseColor;
+  // Strip is now a 4px LEFT accent (top-0 bottom-0 left-0 w-1) instead of
+  // a heavy top bar — see comment on the markup.
+  strip.className = 'absolute top-0 bottom-0 left-0 w-1 bg-' + baseColor;
 
   let text  = status || 'unknown';
   let cls   = 'bg-surface dark:bg-dk-bg text-ink-secondary';
@@ -697,6 +773,13 @@ function setHeroStatus(status, action) {
 function renderHeroReason(action, score, originalText) {
   const pct = Math.round((score || 0) * 100);
 
+  // Pull the REAL BUY/SELL thresholds cached by fetchMetaWeights. Defaults
+  // mirror the backend's standard ACT_CONFIDENCE=0.60 → buy 0.80 / sell 0.20
+  // so a first-paint before /api/meta resolves doesn't show a worse hardcode.
+  const _t = window._metaThresholds || {};
+  const buyPct  = Math.round(((_t.buy  != null ? _t.buy  : 0.80)) * 100);
+  const sellPct = Math.round(((_t.sell != null ? _t.sell : 0.20)) * 100);
+
   // Move both the chip (above the bar) and the marker line (on the bar)
   // to the same x-position. The chip recolors to match the zone it lands in.
   const marker = $('hero-score-marker');
@@ -705,29 +788,29 @@ function renderHeroReason(action, score, originalText) {
   if (chip) {
     chip.style.left = pct + '%';
     chip.textContent = pct + '%';
-    // Recolor the chip background to match its zone — visual confirmation of
-    // which way the score is leaning without reading the bar tints.
+    // Recolor the chip based on the real trigger thresholds, not stale 85/15.
     const baseCls = 'absolute -top-1 px-2 py-1 rounded-md text-micro uppercase shadow';
-    if      (pct >= 85) chip.className = baseCls + ' bg-tertiary text-white';
-    else if (pct <= 15) chip.className = baseCls + ' bg-error    text-white';
-    else                chip.className = baseCls + ' bg-ink-primary dark:bg-on-surface text-white dark:text-dk-card';
+    if      (pct >= buyPct)  chip.className = baseCls + ' bg-tertiary text-white';
+    else if (pct <= sellPct) chip.className = baseCls + ' bg-error    text-white';
+    else                     chip.className = baseCls + ' bg-ink-primary dark:bg-on-surface text-white dark:text-dk-card';
     chip.style.transform = 'translateX(-50%)';
   }
 
   // Plain-language summary — quote the score AND the distance to the next
-  // action threshold so the user sees "why HOLD" not just "in HOLD zone".
+  // action threshold using the REAL values (not hard-coded 85/15) so the
+  // line stays correct as Meta retunes the calibration.
   let line;
   if (action === 'BUY') {
-    line = `Score is ${pct}% — above the 85% BUY trigger, so agents agree strongly enough to buy.`;
+    line = `Score is ${pct}% — at or above the ${buyPct}% BUY trigger, so agents agree strongly enough to buy.`;
   } else if (action === 'SELL') {
-    line = `Score is ${pct}% — below the 15% SELL trigger, so agents agree strongly enough to sell.`;
+    line = `Score is ${pct}% — at or below the ${sellPct}% SELL trigger, so agents agree strongly enough to sell.`;
   } else {
-    const distToBuy  = 85 - pct;
-    const distToSell = pct - 15;
-    if (pct >= 50 && pct <= 85) {
-      line = `Leaning Up but ${distToBuy}pp short of the 85% BUY trigger. Holding for now.`;
-    } else if (pct < 50 && pct >= 15) {
-      line = `Leaning Down but ${distToSell}pp above the 15% SELL trigger. Holding for now.`;
+    const distToBuy  = Math.max(0, buyPct - pct);
+    const distToSell = Math.max(0, pct - sellPct);
+    if (pct >= 50 && pct < buyPct) {
+      line = `Leaning Up but ${distToBuy}pp short of the ${buyPct}% BUY trigger. Holding for now.`;
+    } else if (pct < 50 && pct > sellPct) {
+      line = `Leaning Down but ${distToSell}pp above the ${sellPct}% SELL trigger. Holding for now.`;
     } else {
       line = `Agents disagree, no clear direction. Holding.`;
     }
@@ -740,8 +823,7 @@ function renderHeroReason(action, score, originalText) {
 // Helper: only set text/innerHTML if the element exists. Overview now ships
 // just 2 stat cards (Portfolio + Profit); BTC Holdings & Win Rate moved to
 // /dashboard. Guarding lets us share this code with other pages later.
-function _setText(id, txt) { const el = $(id); if (el) el.textContent = txt; }
-function _setHTML(id, html) { const el = $(id); if (el) el.innerHTML  = html; }
+// _setText() and _setHTML() live in static/js/main.js
 
 // New-user (no API keys yet) → show zeros, NOT a red error. The error
 // state is reserved for actual failures (network, Binance down). Zeros
@@ -818,6 +900,10 @@ async function fetchWallet() {
     _setText('stat-btc-amount', btcQty.toFixed(6));
     _setText('stat-btc-usd',    '≈ $' + fmt(btcUsd));
 
+    // Inline BTC live price next to the chart heading. Same source as
+    // the wallet card's BTC card — no extra fetch needed.
+    if (btcPrice > 0) _setText('btc-live-price', '$' + fmt(btcPrice));
+
     window._livePortfolio = portfolio;
     _renderLiveProfit(portfolio);
     return d;
@@ -849,13 +935,13 @@ async function fetchHistory() {
       if (hasKeys && !sessionStorage.getItem('mb_main_autorun_done')) {
         sessionStorage.setItem('mb_main_autorun_done', '1');
         $('hero-action').textContent = 'STARTING…';
-        $('hero-action').className   = 'text-display tracking-tight text-primary leading-none mb-3';
+        $('hero-action').className   = 'text-3xl font-semibold tracking-tight text-primary leading-none mb-3';
         $('hero-reason').textContent = 'No trades yet — running your first analysis…';
         setTimeout(() => { window.location.href = '/execute'; }, 600);
         return;
       }
       $('hero-action').textContent = 'NO DATA';
-      $('hero-action').className   = 'text-display tracking-tight text-ink-tertiary leading-none mb-3';
+      $('hero-action').className   = 'text-3xl font-semibold tracking-tight text-ink-tertiary leading-none mb-3';
       $('hero-confidence').textContent = '--';
       $('hero-position').textContent   = '--';
       $('hero-meta').textContent       = 'Run your first analysis to populate this dashboard.';
@@ -880,10 +966,13 @@ async function fetchHistory() {
     // Hero — action word carries the decision color (Green=BUY, Red=SELL,
     // Gray=HOLD) so the user reads the call in one glance.
     $('hero-action').textContent = action;
-    $('hero-action').className   = 'text-display tracking-tight leading-none mb-3 ' +
+    $('hero-action').className   = 'text-3xl font-semibold tracking-tight leading-none mb-3 ' +
       (action === 'BUY' ? 'text-tertiary' : action === 'SELL' ? 'text-error' : 'text-ink-tertiary');
+    // Mirror the action word into the user-only "How this decision was made"
+    // summary card so the line reads "…produced today's BUY decision."
+    _setText('hero-summary-action', action.toLowerCase() === 'hold' ? 'Hold' : action);
     $('hero-confidence').textContent = confPct + '%';
-    $('hero-confidence').className   = 'text-display ' +
+    $('hero-confidence').className   = 'text-numeric-lg tabular ' +
       (action === 'BUY' ? 'text-tertiary' : action === 'SELL' ? 'text-error' : 'text-ink-tertiary');
 
     const posBuy  = last.position_buy_pct  ? Math.round(parseFloat(last.position_buy_pct)  * 100) + '%' : '--';
@@ -898,7 +987,18 @@ async function fetchHistory() {
     // Trust weight comes from the LIVE meta state (cached by fetchMetaWeights)
     // — not the trade row's historical snapshot. This keeps the impact bars
     // in sync with the Meta panel above (e.g., equal weights after a reset).
+    //
+    // Disabled-agent state: when signal is null AND weight is 0 (live data
+    // fetch failed for this run, OR the agent is permanently off in
+    // backtest), the card dims to opacity-60 and the footer slot shows a
+    // per-agent reason instead of the missing "-- --".
     const liveW = window._activeWeights || {};
+    const FLOW_DISABLED_REASON = {
+      news:     'No historical data',
+      market:   'No data this run',
+      economic: 'No data this run',
+      onchain:  'No data this run',
+    };
     AGENTS.forEach(a => {
       const sig    = last[a.id + '_signal'];
       const conf   = parseFloat(last[a.id + '_confidence'] || 0);
@@ -910,14 +1010,31 @@ async function fetchHistory() {
       }
       const dir    = sig === 'bullish' ? 1 : sig === 'bearish' ? -1 : 0;
       const impact = dir * conf * w;
+      const disabled = !sig && !(w > 0);
+
+      const cardEl = $(`flow-${a.id}-card`);
+      if (cardEl) {
+        cardEl.className = disabled
+          ? 'bg-surface dark:bg-dk-bg border border-dashed border-border-default dark:border-dk-border rounded-md p-3 transition-opacity opacity-60'
+          : 'bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-md p-3 transition-opacity';
+      }
 
       const sigEl = $(`flow-${a.id}-sig`);
       if (sigEl) {
-        sigEl.textContent = sigArrow(sig) + ' ' + sigLabel(sig);
-        sigEl.className   = 'text-heading leading-none ' + sigColor(sig);
+        if (disabled) {
+          sigEl.textContent = 'Unavailable';
+          sigEl.className   = 'text-label font-semibold leading-none text-ink-tertiary';
+        } else {
+          sigEl.textContent = sigArrow(sig) + ' ' + sigLabel(sig);
+          sigEl.className   = 'text-heading leading-none ' + sigColor(sig);
+        }
       }
       const confEl = $(`flow-${a.id}-conf`);
-      if (confEl) confEl.textContent = conf > 0 ? Math.round(conf * 100) + '%' : '--';
+      if (confEl) {
+        confEl.textContent = disabled
+          ? (FLOW_DISABLED_REASON[a.id] || 'No data')
+          : (conf > 0 ? Math.round(conf * 100) + '%' : '--');
+      }
 
       // Impact bar — width encodes |signal × confidence × trust|, capped 100%.
       const barEl = $(`flow-${a.id}-bar`);
@@ -1028,10 +1145,11 @@ async function fetchHistory() {
 
     // System status — friendly status text
     const statusFriendly = {
-      executed: 'Done',
-      skipped:  'On hold',
-      error:    'Error',
-      preview:  'Ready',
+      executed:               'Done',
+      skipped:                'On hold',
+      error:                  'Error',
+      preview:                'Ready',
+      reconciliation_pending: 'Reconciling',
     }[last.execution_status] || (last.execution_status || '--');
     $('sys-lastrun').textContent = last.date;
     $('sys-lastrun-detail').textContent = `${cap(action)} · ${statusFriendly}`;
@@ -1052,12 +1170,12 @@ async function fetchHistory() {
     }
     // Reset all hero fields so we don't leave stale numbers next to the error.
     $('hero-action').textContent = 'Could not load';
-    $('hero-action').className   = 'text-display tracking-tight text-error leading-none mb-3';
+    $('hero-action').className   = 'text-3xl font-semibold tracking-tight text-error leading-none mb-3';
     $('hero-status').textContent = 'Try again';
     $('hero-status').className   = 'px-2 py-1 rounded-full text-micro uppercase bg-error-bg dark:bg-[#1a0c0c] text-error';
-    $('hero-strip').className    = 'absolute top-0 left-0 right-0 h-2 bg-error';
+    $('hero-strip').className    = 'absolute top-0 bottom-0 left-0 w-1 bg-error';
     $('hero-confidence').textContent = '--';
-    $('hero-confidence').className   = 'text-display text-ink-tertiary';
+    $('hero-confidence').className   = 'text-numeric-lg tabular text-ink-tertiary';
     $('hero-position').textContent   = '--';
     $('hero-meta').textContent       = '--';
     $('hero-reason').textContent = "Couldn't reach the server. Check your internet, then refresh the page.";
@@ -1125,57 +1243,19 @@ async function fetchMetaWeights() {
       ).join('');
     }
 
-    // ─── Dashboard Agent Consensus Bar — single stacked bar + legend.
-    // Same visual language as the Meta page consensus bar, populated from
-    // the same weights payload. Replaces the need to scroll to "How this
-    // decision was made" just to see who pulled the lever.
-    const AGENT_COLORS = {
-      market:   '#F3BA2F',
-      news:     '#006d41',
-      economic: '#3b82f6',
-      onchain:  '#a855f7',
-    };
-    const bar = $('dash-consensus-bar');
-    if (bar) {
-      bar.innerHTML = AGENTS.map(a => {
-        const wPct = ((w[a.id] || 0) * 100).toFixed(2);
-        const color = AGENT_COLORS[a.id] || '#848E9C';
-        return `<div class="h-full transition-all duration-700"
-                     style="width: ${wPct}%; background: ${color};"
-                     title="${a.label}: ${wPct}%"></div>`;
-      }).join('');
-    }
-    const legend = $('dash-consensus-legend');
-    if (legend) {
-      legend.innerHTML = AGENTS.map(a => {
-        const cur   = w[a.id]    || 0;
-        const old   = prev[a.id] || 0;
-        const delta = cur - old;
-        const arrow = delta >  0.005 ? '↑' : delta < -0.005 ? '↓' : '→';
-        const arrowCls = delta >  0.005 ? 'text-tertiary'
-                       : delta < -0.005 ? 'text-error'
-                       : 'text-ink-tertiary';
-        const color = AGENT_COLORS[a.id] || '#848E9C';
-        return `
-          <div class="flex items-center gap-2">
-            <span class="w-2.5 h-2.5 rounded-sm flex-shrink-0" style="background: ${color};"></span>
-            <div class="min-w-0 flex-1">
-              <p class="text-label font-semibold text-ink-primary dark:text-on-surface truncate leading-tight">${a.label}</p>
-              <p class="text-micro text-ink-tertiary truncate">${META_LABEL[a.id] || a.id}</p>
-            </div>
-            <p class="text-numeric tabular text-ink-primary dark:text-on-surface flex-shrink-0">
-              ${(cur * 100).toFixed(0)}%
-              <span class="${arrowCls} ml-0.5">${arrow}</span>
-            </p>
-          </div>`;
-      }).join('');
-    }
-
     // Cache the live weights so fetchHistory can use them when computing
     // each agent's impact bar. Without this, impact bars read the trade
     // row's *historical* weight column, which contradicts the Meta panel
     // (and ignores admin resets like the meta_runs wipe).
     window._activeWeights = w;
+
+    // Cache the live BUY/SELL thresholds from /api/meta so renderHeroReason
+    // can quote the REAL trigger value instead of a hard-coded 85/15. The
+    // backend computes these from `0.5 ± ACT_CONFIDENCE/2` (per-user via
+    // meta_runs.action_threshold), so they shift over time — the copy must
+    // shift with them or it lies to users (e.g. saying "above the 85% BUY
+    // trigger" when the real trigger is 80%).
+    window._metaThresholds = d.thresholds || {};
 
     // Render the small Meta strip's "Current trust" cell. Equal when the
     // spread between the highest and lowest weight is under 5pp (within
@@ -1343,7 +1423,13 @@ function renderRecentActivity(rows) {
                     : action === 'SELL' ? 'bg-error-bg text-error'
                                         : 'bg-surface dark:bg-dk-bg text-ink-secondary';
     const price = parseFloat(r.btc_price || 0);
-    const pnl   = parseFloat(r.pnl_usdt  || 0);
+
+    // Per-row P&L was removed from Recent Activity. The pnl_usdt column is
+    // computed as `portfolio_after - prev_portfolio` (mark-to-market drift
+    // between trades), NOT realized trade P&L. Showing "+$X" next to a BUY
+    // misled users into thinking the trade itself made money. Performance
+    // analysis lives on /dashboard where it can be presented with proper
+    // context.
 
     // Vote summary — count agents with a directional signal (bullish OR
     // bearish > the other), surface the dominant lean.
@@ -1358,10 +1444,6 @@ function renderRecentActivity(rows) {
     else if (bull || bear)  voteTxt = 'Agents split';
     else                    voteTxt = 'No signals';
 
-    const pnlTxt = pnl !== 0
-      ? `<span class="tabular font-semibold ${pnl > 0 ? 'text-tertiary' : 'text-error'}">${pnl > 0 ? '+' : '−'}$${fmt(Math.abs(pnl))}</span>`
-      : '';
-
     return `
       <div class="py-3 first:pt-0 last:pb-0 flex items-center gap-3">
         <span class="px-2 py-0.5 rounded-md text-micro font-semibold uppercase ${actionCls}">${action}</span>
@@ -1369,7 +1451,6 @@ function renderRecentActivity(rows) {
           <p class="text-label tabular text-ink-primary dark:text-on-surface">${r.date || '--'} · $${fmt(price)}</p>
           <p class="text-micro text-ink-tertiary truncate">${voteTxt}</p>
         </div>
-        ${pnlTxt}
       </div>`;
   }).join('');
 }

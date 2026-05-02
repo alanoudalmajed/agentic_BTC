@@ -21,6 +21,7 @@
         ('/dashboard', 'history',      'Dashboard', true),
         ('/meta',      'meta',         'Meta Agent', true),
         ('/settings',  'settings',     'Settings',  false),
+        ('/landing',   'landing',      'About',     false),
       ] %}
       {% for href, key, label, requires_keys in links %}
         {% if active_page == key %}
@@ -96,12 +97,27 @@
           <a href="/settings" class="block px-3 py-2 rounded hover:bg-surface dark:hover:bg-dk-bg text-ink-primary dark:text-on-surface">
             <span class="material-symbols-outlined text-[16px] mr-2">settings</span>Settings
           </a>
-          {# Admin-only "Users" link — moved here from the top nav so admin
-             tooling lives inside the admin's identity menu, keeping the
-             public nav focused on routes everyone can use. #}
-          <a href="/admin/users" class="admin-only block px-3 py-2 rounded hover:bg-admin-bg dark:hover:bg-[#2a1f4a] text-admin">
-            <span class="material-symbols-outlined text-[16px] mr-2">shield_person</span>Users (admin)
-          </a>
+          {# Admin-only links — kept inside the identity menu so the public
+             top-nav stays focused on routes everyone can use. The admin
+             toolbox is one chord away (avatar → menu) for actual admins. #}
+          <div class="admin-only">
+            <p class="px-3 pt-2 pb-1 text-micro uppercase tracking-wider text-admin/70">Admin</p>
+            <a href="/admin" class="block px-3 py-2 rounded hover:bg-admin-bg dark:hover:bg-[#2a1f4a] text-admin">
+              <span class="material-symbols-outlined text-[16px] mr-2">space_dashboard</span>Overview
+            </a>
+            <a href="/admin/users" class="block px-3 py-2 rounded hover:bg-admin-bg dark:hover:bg-[#2a1f4a] text-admin">
+              <span class="material-symbols-outlined text-[16px] mr-2">groups</span>Users
+            </a>
+            <a href="/admin/meta" class="block px-3 py-2 rounded hover:bg-admin-bg dark:hover:bg-[#2a1f4a] text-admin">
+              <span class="material-symbols-outlined text-[16px] mr-2">tune</span>Meta Agent
+            </a>
+            <a href="/admin/decisions" class="block px-3 py-2 rounded hover:bg-admin-bg dark:hover:bg-[#2a1f4a] text-admin">
+              <span class="material-symbols-outlined text-[16px] mr-2">checklist</span>Decisions
+            </a>
+            <a href="/admin/scheduler" class="block px-3 py-2 rounded hover:bg-admin-bg dark:hover:bg-[#2a1f4a] text-admin">
+              <span class="material-symbols-outlined text-[16px] mr-2">schedule</span>Scheduler
+            </a>
+          </div>
           <button id="btn-logout"
                   class="w-full text-left px-3 py-2 rounded hover:bg-error-bg dark:hover:bg-[#1a0c0c] text-error">
             <span class="material-symbols-outlined text-[16px] mr-2">logout</span>Log out

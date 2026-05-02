@@ -56,3 +56,13 @@ htmlcov/
 *.log
 logs/
 backups/
+
+# ── Local data caches (parquet snapshots, etc.) ───────────────────────
+data/_cache/
+
+# ── Personal docs / paper drafts (Word) ───────────────────────────────
+# Drafts of the project write-up live alongside the code while in
+# progress; keep them out of version control.
+*.docx
+*.doc
+~$*

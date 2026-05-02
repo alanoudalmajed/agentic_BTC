@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Admin · Meta Agent · MetaBTC{% endblock %}
+
+{% block content %}
+{% include "partials/_admin_header.html" %}
+
+{# This page is a thin wrapper around /meta pinned to admin view. Rather than
+   duplicating the dense charts/reports/scoring panels, we pin the next
+   /meta visit into admin view-mode and link straight there. The full Meta
+   page already contains everything an admin needs (it just hides chunks
+   behind .admin-only when the same admin previews user view). #}
+<section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 mb-3">
+  <div class="flex items-start justify-between gap-3 mb-3">
+    <div>
+      <h2 class="text-heading text-ink-primary dark:text-on-surface">Meta Agent — full view</h2>
+      <p class="text-label text-ink-secondary mt-1">Trust weights, calibration thresholds, weekly run history, charts, and analytics reviews.</p>
+    </div>
+    <a href="/meta" id="open-meta" class="px-3 py-1.5 text-label font-semibold rounded-md bg-admin text-white hover:bg-admin/90 transition-colors flex items-center gap-1.5">
+      <span class="material-symbols-outlined text-[16px]">open_in_new</span>
+      Open Meta page
+    </a>
+  </div>
+  <p class="text-body text-ink-secondary">
+    The Meta page contains the full technical view by default for admins:
+    weights pie + change list, calibration thresholds, agent score detail,
+    weekly run history, and the 10-op review log. Sections marked with the
+    <span class="text-admin font-semibold">Admin</span> tab on that page are
+    hidden from normal users via CSS.
+  </p>
+</section>
+
+<section class="grid grid-cols-1 md:grid-cols-2 gap-3">
+  <a href="/api/meta" target="_blank" class="block bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 hover:border-admin transition-colors">
+    <div class="flex items-center gap-2 mb-1.5">
+      <span class="material-symbols-outlined text-admin text-[18px]">data_object</span>
+      <h3 class="text-label font-semibold text-ink-primary dark:text-on-surface">Raw /api/meta</h3>
+    </div>
+    <p class="text-micro text-ink-tertiary">Full JSON: weights, scores, thresholds, calibration, logs.</p>
+  </a>
+  <a href="/api/meta/reviews" target="_blank" class="block bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 hover:border-admin transition-colors">
+    <div class="flex items-center gap-2 mb-1.5">
+      <span class="material-symbols-outlined text-admin text-[18px]">data_object</span>
+      <h3 class="text-label font-semibold text-ink-primary dark:text-on-surface">Raw /api/meta/reviews</h3>
+    </div>
+    <p class="text-micro text-ink-tertiary">All weekly meta reviews + days-to-Friday countdown.</p>
+  </a>
+  <a href="/api/meta/latest_run" target="_blank" class="block bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 hover:border-admin transition-colors">
+    <div class="flex items-center gap-2 mb-1.5">
+      <span class="material-symbols-outlined text-admin text-[18px]">data_object</span>
+      <h3 class="text-label font-semibold text-ink-primary dark:text-on-surface">Raw /api/meta/latest_run</h3>
+    </div>
+    <p class="text-micro text-ink-tertiary">Most recent meta run row (pending or applied).</p>
+  </a>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  if (!window.requireAuth || !requireAuth()) return;
+  if (window.Auth && !Auth.isAdmin()) { window.location.href = '/'; return; }
+  // Pin the "Open Meta page" link so the next /meta visit comes up in admin
+  // view, even if the admin previously toggled to user mode.
+  const btn = document.getElementById('open-meta');
+  if (btn) btn.href = '/meta?view=admin';
+})();
+</script>
+{% endblock %}

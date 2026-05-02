@@ -21,8 +21,11 @@ Public API:
 """
 
 import json
+import logging
 import sqlite3
 from datetime import datetime, timezone
+
+logger = logging.getLogger("btc.memory")
 from pathlib import Path
 
 # ── Constants ─────────────────────────────────────────────────────────────────
@@ -177,9 +180,13 @@ _USERS_NEW_COLUMNS: list[tuple[str, str]] = [
     ("risk_peak_portfolio",  "REAL"),                 # high-water mark (USD)
     ("risk_paused",          "INTEGER DEFAULT 0"),    # set to 1 once stop-loss fires
     ("risk_last_check",      "TEXT"),                 # ISO timestamp of last hourly check
-    # Trading limits (per user, enforced before each trade)
+    # Trading-limits columns (legacy, retired by migration 006). Kept in this
+    # list because migration 001's rebuild references them — they need to
+    # exist on the source table when 001 runs against a fresh DB. The legacy
+    # ALTER loop below skips them once 006 is applied so they are never
+    # silently re-added after the cleanup.
     ("max_trades_per_day",   "INTEGER DEFAULT 5"),
-    ("cooldown_after_losses","INTEGER DEFAULT 2"),    # pause after N consecutive losing trades
+    ("cooldown_after_losses","INTEGER DEFAULT 2"),
     # Admin moderation — set by an admin from the Users page. Independent of
     # the user's own auto_trade_enabled flag so an admin can suspend without
     # losing the user's previous opt-in state.
@@ -188,9 +195,20 @@ _USERS_NEW_COLUMNS: list[tuple[str, str]] = [
     ("admin_suspended_by",   "INTEGER"),             # user_id of the admin who suspended
 ]
 
+# Columns that historically lived on `users` but have been dropped by a
+# migration. The legacy idempotent ALTER loop in `_initialize_schema` checks
+# `schema_migrations` and skips these once their cleanup migration has run,
+# so the loop never re-adds a column the DB has deliberately retired.
+_USERS_RETIRED_COLUMNS: dict[str, set[str]] = {
+    "2026_05_01_06_users_drop_dead_columns": {
+        "max_trades_per_day", "cooldown_after_losses",
+    },
+}
+
 _COLUMNS = [
     "user_id",
     "date",
+    "ts_utc",
     "market_signal", "market_confidence", "market_reasons",
     "news_signal", "news_confidence", "news_reasons",
     "economic_signal", "economic_confidence", "economic_reasons",
@@ -205,6 +223,13 @@ _COLUMNS = [
     "btc_price", "usdt_before", "btc_before", "usdt_after", "btc_after",
     "portfolio_before", "portfolio_after", "pnl_usdt", "cumulative_pnl_usdt",
     "operation_number",
+    # Explainability + reproducibility (migration 008). Populated by save_trade
+    # from data already in `state` — no extra LLM calls or external fetches.
+    "explanation_text", "explanation_json",
+    "agent_snapshot_json", "meta_snapshot_json", "decision_context_json",
+    # True realised P&L tracking (migration 014). FIFO-matched per SELL trade;
+    # always 0 on BUY/HOLD. `open_qty` carries the unconsumed BTC from a BUY.
+    "realised_pnl_usdt", "open_qty",
 ]
 
 
@@ -226,6 +251,22 @@ def _get_conn() -> sqlite3.Connection:
     return conn
 
 
+def _retired_user_columns(conn: sqlite3.Connection) -> set[str]:
+    """Return user-table column names that have been dropped by an applied
+    migration. The legacy idempotent ALTER loop in `_initialize_schema`
+    consults this so retired columns are never re-added after cleanup."""
+    try:
+        applied = {r[0] for r in conn.execute(
+            "SELECT name FROM schema_migrations").fetchall()}
+    except sqlite3.OperationalError:
+        return set()  # schema_migrations table not yet created
+    retired: set[str] = set()
+    for migration_name, cols in _USERS_RETIRED_COLUMNS.items():
+        if migration_name in applied:
+            retired |= cols
+    return retired
+
+
 def _initialize_schema(conn: sqlite3.Connection) -> None:
     """Idempotent schema + migrations. Called once at app startup."""
     conn.execute(_SCHEMA)
@@ -233,9 +274,14 @@ def _initialize_schema(conn: sqlite3.Connection) -> None:
     conn.execute(_META_RUNS_SCHEMA)
     conn.execute(_USERS_SCHEMA)
 
-    # ── users: add any newly-introduced columns
+    # ── users: add any newly-introduced columns. Skip columns that an applied
+    # migration has retired — otherwise this loop would silently re-add them
+    # after the cleanup migration ran.
+    retired = _retired_user_columns(conn)
     existing_users = {row[1] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
     for col_name, col_type in _USERS_NEW_COLUMNS:
+        if col_name in retired:
+            continue
         if col_name not in existing_users:
             conn.execute(f"ALTER TABLE users ADD COLUMN {col_name} {col_type}")
 
@@ -670,12 +716,374 @@ def _migration_004_meta_reviews_with_fk(conn: sqlite3.Connection) -> None:
     """)
 
 
+def _migration_006_users_drop_dead_columns(conn: sqlite3.Connection) -> None:
+    """Drop the legacy `Daily Limits` columns from users — they were left
+    over from a feature that was removed (commit 2092a6e). Nothing reads
+    them anymore. Keeps `auto_trade_time_et` (which has been repurposed to
+    hold the per-user JSON list of run-time slots; see get_user_run_times).
+    """
+    conn.executescript("""
+        CREATE TABLE users_new (
+            id                       INTEGER PRIMARY KEY AUTOINCREMENT,
+            email                    TEXT UNIQUE NOT NULL,
+            hashed_password          TEXT,
+            google_id                TEXT,
+            full_name                TEXT,
+            is_admin                 INTEGER NOT NULL DEFAULT 0
+                                     CHECK (is_admin IN (0, 1)),
+
+            binance_api_key          TEXT,
+            binance_secret           TEXT,
+            use_testnet              INTEGER NOT NULL DEFAULT 1
+                                     CHECK (use_testnet IN (0, 1)),
+
+            auto_trade_enabled       INTEGER NOT NULL DEFAULT 0
+                                     CHECK (auto_trade_enabled IN (0, 1)),
+            auto_trade_time_et       TEXT,
+
+            risk_enabled             INTEGER NOT NULL DEFAULT 0
+                                     CHECK (risk_enabled IN (0, 1)),
+            risk_stop_loss_pct       REAL DEFAULT 0.10,
+            risk_peak_portfolio      REAL,
+            risk_paused              INTEGER NOT NULL DEFAULT 0
+                                     CHECK (risk_paused IN (0, 1)),
+            risk_last_check          TEXT,
+
+            admin_suspended          INTEGER NOT NULL DEFAULT 0
+                                     CHECK (admin_suspended IN (0, 1)),
+            admin_suspended_at       TEXT,
+            admin_suspended_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+
+            created_at               TEXT NOT NULL DEFAULT (datetime('now')),
+
+            CHECK (hashed_password IS NOT NULL OR google_id IS NOT NULL)
+        );
+    """)
+    conn.execute("""
+        INSERT INTO users_new (
+            id, email, hashed_password, google_id, full_name, is_admin,
+            binance_api_key, binance_secret, use_testnet,
+            auto_trade_enabled, auto_trade_time_et,
+            risk_enabled, risk_stop_loss_pct, risk_peak_portfolio,
+            risk_paused, risk_last_check,
+            admin_suspended, admin_suspended_at, admin_suspended_by,
+            created_at
+        )
+        SELECT
+            id, email, hashed_password, google_id, full_name, is_admin,
+            binance_api_key, binance_secret, use_testnet,
+            auto_trade_enabled, auto_trade_time_et,
+            COALESCE(risk_enabled, 0), COALESCE(risk_stop_loss_pct, 0.10),
+            risk_peak_portfolio,
+            COALESCE(risk_paused, 0), risk_last_check,
+            COALESCE(admin_suspended, 0), admin_suspended_at, admin_suspended_by,
+            COALESCE(created_at, datetime('now'))
+        FROM users
+    """)
+    conn.executescript("""
+        DROP TABLE users;
+        ALTER TABLE users_new RENAME TO users;
+        CREATE INDEX IF NOT EXISTS idx_users_google_id ON users(google_id);
+    """)
+
+
+def _migration_007_trades_id_pk(conn: sqlite3.Connection) -> None:
+    """Replace the (user_id, date) composite PK on `trades` with an
+    autoincrement `id`, and add a `ts_utc` column so multiple runs per
+    day are recorded as distinct rows instead of overwriting each other.
+
+    Backfill `ts_utc` from `date` for existing rows ('YYYY-MM-DD 00:00:00')
+    so chronological ordering is preserved.
+    """
+    conn.executescript("""
+        CREATE TABLE trades_new (
+            id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id              INTEGER NOT NULL
+                                 REFERENCES users(id) ON DELETE CASCADE,
+            date                 TEXT NOT NULL,
+            ts_utc               TEXT NOT NULL DEFAULT (datetime('now')),
+
+            market_signal        TEXT,
+            market_confidence    REAL,
+            market_reasons       TEXT,
+
+            news_signal          TEXT,
+            news_confidence      REAL,
+            news_reasons         TEXT,
+
+            economic_signal      TEXT,
+            economic_confidence  REAL,
+            economic_reasons     TEXT,
+
+            onchain_signal       TEXT,
+            onchain_confidence   REAL,
+            onchain_reasons      TEXT,
+
+            market_weight        REAL,
+            news_weight          REAL,
+            economic_weight      REAL,
+            onchain_weight       REAL,
+            market_weight_prev   REAL,
+            news_weight_prev     REAL,
+            economic_weight_prev REAL,
+            onchain_weight_prev  REAL,
+            weight_changes       TEXT,
+
+            position_buy_pct        REAL,
+            position_sell_pct       REAL,
+            position_size_reasoning TEXT,
+            volatility_regime       TEXT,
+
+            combined_score      REAL,
+            action              TEXT,
+            action_reason       TEXT,
+            execution_status    TEXT,
+            order_id            TEXT,
+            amount              REAL,
+
+            btc_price           REAL,
+            usdt_before         REAL,
+            btc_before          REAL,
+            usdt_after          REAL,
+            btc_after           REAL,
+
+            portfolio_before    REAL,
+            portfolio_after     REAL,
+            pnl_usdt            REAL,
+            cumulative_pnl_usdt REAL,
+
+            operation_number    INTEGER,
+            meta_run_id         INTEGER REFERENCES meta_runs(id) ON DELETE SET NULL
+        );
+    """)
+    conn.execute("""
+        INSERT INTO trades_new (
+            user_id, date, ts_utc,
+            market_signal, market_confidence, market_reasons,
+            news_signal, news_confidence, news_reasons,
+            economic_signal, economic_confidence, economic_reasons,
+            onchain_signal, onchain_confidence, onchain_reasons,
+            market_weight, news_weight, economic_weight, onchain_weight,
+            market_weight_prev, news_weight_prev, economic_weight_prev, onchain_weight_prev,
+            weight_changes,
+            position_buy_pct, position_sell_pct, position_size_reasoning,
+            volatility_regime, combined_score, action, action_reason,
+            execution_status, order_id, amount,
+            btc_price, usdt_before, btc_before, usdt_after, btc_after,
+            portfolio_before, portfolio_after, pnl_usdt, cumulative_pnl_usdt,
+            operation_number, meta_run_id
+        )
+        SELECT
+            user_id, date, date || ' 00:00:00',
+            market_signal, market_confidence, market_reasons,
+            news_signal, news_confidence, news_reasons,
+            economic_signal, economic_confidence, economic_reasons,
+            onchain_signal, onchain_confidence, onchain_reasons,
+            market_weight, news_weight, economic_weight, onchain_weight,
+            market_weight_prev, news_weight_prev, economic_weight_prev, onchain_weight_prev,
+            weight_changes,
+            position_buy_pct, position_sell_pct, position_size_reasoning,
+            volatility_regime, combined_score, action, action_reason,
+            execution_status, order_id, amount,
+            btc_price, usdt_before, btc_before, usdt_after, btc_after,
+            portfolio_before, portfolio_after, pnl_usdt, cumulative_pnl_usdt,
+            operation_number, meta_run_id
+        FROM trades
+        ORDER BY user_id, date
+    """)
+    conn.executescript("""
+        DROP TABLE trades;
+        ALTER TABLE trades_new RENAME TO trades;
+        CREATE INDEX IF NOT EXISTS idx_trades_user_date
+            ON trades(user_id, date);
+        CREATE INDEX IF NOT EXISTS idx_trades_user_ts
+            ON trades(user_id, ts_utc);
+        CREATE INDEX IF NOT EXISTS idx_trades_user_status
+            ON trades(user_id, execution_status, action);
+    """)
+
+
+def _migration_010_backtest_runs(conn: sqlite3.Connection) -> None:
+    """Create `backtest_runs` — one row per backtest invocation.
+
+    Backtest data is fully isolated from live `trades` / `meta_runs`. The
+    Backtest page lists per-user runs, so `user_id` carries an FK with
+    CASCADE so a deleted user's runs disappear cleanly. `config_json` is
+    the canonical record of what was simulated (start/end, agents,
+    fees_bps, slippage_bps, position sizing knobs, surrogate flags) — same
+    config + same `seed` + same cached data → bit-identical results.
+    """
+    conn.executescript("""
+        CREATE TABLE IF NOT EXISTS backtest_runs (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id         INTEGER NOT NULL
+                            REFERENCES users(id) ON DELETE CASCADE,
+            started_at      TEXT NOT NULL DEFAULT (datetime('now')),
+            completed_at    TEXT,
+            status          TEXT NOT NULL DEFAULT 'running'
+                            CHECK (status IN ('running','complete','failed')),
+            config_json     TEXT NOT NULL,
+            seed            INTEGER NOT NULL,
+            start_date      TEXT NOT NULL,
+            end_date        TEXT NOT NULL,
+            error           TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_backtest_runs_user
+            ON backtest_runs(user_id, started_at DESC);
+    """)
+
+
+def _migration_011_backtest_trades(conn: sqlite3.Connection) -> None:
+    """Create `backtest_trades` — one row per simulated day per run.
+
+    Stores HOLD rows too (not just executed BUY/SELL) so the equity curve
+    can be reconstructed without joining to a separate prices table. The
+    weekly-evolving Meta weights are inlined as `weights_json` per row,
+    which removes the need for a parallel `backtest_meta_runs` table.
+    """
+    conn.executescript("""
+        CREATE TABLE IF NOT EXISTS backtest_trades (
+            run_id              INTEGER NOT NULL
+                                REFERENCES backtest_runs(id) ON DELETE CASCADE,
+            ts_utc              TEXT NOT NULL,
+            action              TEXT NOT NULL
+                                CHECK (action IN ('BUY','SELL','HOLD')),
+            combined_score      REAL,
+            btc_price           REAL NOT NULL,
+            size_usdt           REAL,
+            btc_amount          REAL,
+            usdt_after          REAL NOT NULL,
+            btc_after           REAL NOT NULL,
+            portfolio_after     REAL NOT NULL,
+            pnl_usdt            REAL,
+            fee_usdt            REAL DEFAULT 0,
+            agent_signals_json  TEXT,
+            weights_json        TEXT,
+            PRIMARY KEY (run_id, ts_utc)
+        );
+        CREATE INDEX IF NOT EXISTS idx_backtest_trades_action
+            ON backtest_trades(run_id, action);
+    """)
+
+
+def _migration_012_backtest_metrics(conn: sqlite3.Connection) -> None:
+    """Create `backtest_metrics` — denormalised summary per run.
+
+    One row per `backtest_runs.id` so the Backtest list/detail views can
+    render headline numbers (return, vs B&H, max DD, win rate, fees)
+    without scanning the full `backtest_trades` history every load.
+    """
+    conn.executescript("""
+        CREATE TABLE IF NOT EXISTS backtest_metrics (
+            run_id              INTEGER PRIMARY KEY
+                                REFERENCES backtest_runs(id) ON DELETE CASCADE,
+            total_return_usdt   REAL NOT NULL,
+            total_return_pct    REAL NOT NULL,
+            bh_return_usdt      REAL NOT NULL,
+            bh_return_pct       REAL NOT NULL,
+            max_drawdown_pct    REAL NOT NULL,
+            num_trades          INTEGER NOT NULL,
+            win_rate_pct        REAL NOT NULL,
+            fees_paid_usdt      REAL NOT NULL,
+            computed_at         TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+    """)
+
+
+def _migration_008_trades_explainability(conn: sqlite3.Connection) -> None:
+    """Add five additive nullable TEXT columns to `trades` for explainability
+    and reproducibility (issue: explanability + traceability layer).
+
+    These are pure-additive: every column defaults to NULL so old rows stay
+    valid and existing readers ignore unknown keys. No data is moved or
+    dropped. New trades populate them via save_trade()'s helpers.
+
+      • explanation_text       — multi-line human-readable summary + bullets
+      • explanation_json       — structured form ({summary, bullets[]})
+      • agent_snapshot_json    — per-agent signal/confidence/reasons/weight/impact
+      • meta_snapshot_json     — weights, thresholds, lookback, meta_run_id
+      • decision_context_json  — manager inputs/outputs (action, gates, sizing)
+
+    Implemented as ALTER TABLE ADD COLUMN rather than the 12-step rebuild —
+    SQLite supports adding nullable columns in place, and the additive shape
+    means we don't need FK or CHECK changes here.
+    """
+    conn.executescript("""
+        ALTER TABLE trades ADD COLUMN explanation_text       TEXT;
+        ALTER TABLE trades ADD COLUMN explanation_json       TEXT;
+        ALTER TABLE trades ADD COLUMN agent_snapshot_json    TEXT;
+        ALTER TABLE trades ADD COLUMN meta_snapshot_json     TEXT;
+        ALTER TABLE trades ADD COLUMN decision_context_json  TEXT;
+    """)
+
+
+def _migration_013_trades_user_op_index(conn: sqlite3.Connection) -> None:
+    """Add a compound index on `trades(user_id, operation_number)`.
+
+    `trigger_meta_review` ranges by `user_id AND operation_number BETWEEN ?`
+    every 10 ops, and the existing indexes (user_id+date, user_id+ts_utc)
+    don't cover that predicate — SQLite was falling back to a per-user scan.
+    Pure additive, transactional, idempotent (`IF NOT EXISTS`).
+    """
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_trades_user_op "
+        "ON trades(user_id, operation_number)"
+    )
+
+
+def _migration_014_realised_pnl_and_open_qty(conn: sqlite3.Connection) -> None:
+    """Introduce true-realised-P&L tracking with FIFO matching.
+
+    Two new columns on `trades` (both pure-additive — old rows keep working,
+    legacy `pnl_usdt` is left untouched and continues to mean "portfolio
+    drift since last trade"):
+
+      • realised_pnl_usdt REAL  — the realised gain/loss attributable to
+        THIS trade. Always 0 for BUY and HOLD (a BUY opens a lot, no P&L
+        is realised until the matching SELL closes it). For SELL rows it
+        is the FIFO-matched (sell_price − lot_buy_price) × matched_qty
+        summed across all consumed lots (see compute_realised_pnl()).
+
+      • open_qty REAL  — remaining BTC qty from THIS BUY row that has not
+        yet been consumed by a SELL. For SELL/HOLD rows = 0. Each new SELL
+        decrements `open_qty` on the oldest BUY rows (FIFO) until the
+        sell quantity is exhausted.
+
+    Backfill for existing rows:
+      • realised_pnl_usdt → DEFAULT 0 covers every existing row.
+      • open_qty → for existing executed BUY rows, set to (btc_after −
+        btc_before). Since there are zero SELL rows in any user's history
+        at the time this migration is written, no FIFO consumption needs
+        to be replayed. Verified via:
+          SELECT COUNT(*) FROM trades WHERE action='SELL' AND execution_status='executed';
+        → 0 rows on the live DB at migration-write time.
+    """
+    conn.executescript("""
+        ALTER TABLE trades ADD COLUMN realised_pnl_usdt REAL DEFAULT 0;
+        ALTER TABLE trades ADD COLUMN open_qty REAL DEFAULT 0;
+
+        UPDATE trades
+           SET open_qty = COALESCE(btc_after, 0) - COALESCE(btc_before, 0)
+         WHERE action = 'BUY'
+           AND execution_status = 'executed'
+           AND COALESCE(btc_after, 0) - COALESCE(btc_before, 0) > 0;
+    """)
+
+
 _MIGRATIONS: list[tuple[str, callable]] = [
     ("2026_04_30_01_users_constraints",  _migration_001_users_constraints),
     ("2026_04_30_02_trades_with_fk",     _migration_002_trades_with_fk),
     ("2026_04_30_03_meta_runs_with_fk",  _migration_003_meta_runs_with_fk),
     ("2026_04_30_04_meta_reviews_with_fk", _migration_004_meta_reviews_with_fk),
     ("2026_04_30_05_audit_log",          _migration_005_audit_log),
+    ("2026_05_01_06_users_drop_dead_columns", _migration_006_users_drop_dead_columns),
+    ("2026_05_01_07_trades_id_pk",       _migration_007_trades_id_pk),
+    ("2026_05_01_08_trades_explainability", _migration_008_trades_explainability),
+    ("2026_05_02_10_backtest_runs",         _migration_010_backtest_runs),
+    ("2026_05_02_11_backtest_trades",       _migration_011_backtest_trades),
+    ("2026_05_02_12_backtest_metrics",      _migration_012_backtest_metrics),
+    ("2026_05_02_13_trades_user_op_index",  _migration_013_trades_user_op_index),
+    ("2026_05_02_14_realised_pnl_and_open_qty", _migration_014_realised_pnl_and_open_qty),
 ]
 
 
@@ -685,16 +1093,502 @@ def init_db() -> None:
     conn.close()
 
 
+# ── Explainability + reproducibility helpers ────────────────────────────────
+#
+# Every saved trade carries five additive fields (see migration 008) that
+# make the decision both readable and replayable:
+#
+#   explanation_text / explanation_json — what a human sees on the page
+#   agent_snapshot_json                 — exact agent IO at decision time
+#   meta_snapshot_json                  — weights/thresholds/run_id used
+#   decision_context_json               — manager inputs/outputs + sizing
+#
+# All builders are pure functions over the trading-graph `state` dict — no
+# extra LLM calls, no I/O, no dependency on the wider app. The output is
+# deterministic given the same `state`, which is what makes a stored
+# explanation reproducible from raw fields if anything ever needs replay.
+
+_AGENTS_FOR_EXPLANATION: tuple[tuple[str, str, str, str], ...] = (
+    # (state-key prefix, label,    bullish-tone, bearish-tone)
+    ("market",   "Market",    "Bullish",  "Bearish"),
+    ("news",     "News",      "Positive", "Negative"),
+    ("economic", "Economy",   "Bullish",  "Bearish"),
+    ("onchain",  "On-chain",  "Bullish",  "Bearish"),
+)
+
+
+def _confidence_qualifier(conf: float | None) -> str:
+    """Bucket a [0, 1] confidence into a human-readable strength prefix.
+
+    Why bucket: per the product spec, raw "85%" numbers are noise; readers
+    want a sense of conviction. Three buckets keep prose terse without
+    losing the strong/weak distinction the manager itself uses to size."""
+    try:
+        c = float(conf)
+    except (TypeError, ValueError):
+        return ""
+    if c >= 0.80:
+        return "Strong "
+    if c < 0.60:
+        return "Mildly "
+    return ""
+
+
+def _truncate_driver(text: str, limit: int = 90) -> str:
+    """Cap a single-line driver phrase so the bullet stays scannable."""
+    text = (text or "").strip().rstrip(".")
+    if len(text) <= limit:
+        return text
+    return text[: limit - 1].rstrip() + "…"
+
+
+def _build_explanation(state: dict) -> dict:
+    """Compose the human-readable explanation for a trade.
+
+    Returns a dict with `summary` (1–2 sentences) and `bullets` (one entry
+    per agent). Pure function over `state`: no LLM call, no I/O. Reading
+    `agent_reasons[0]` for the driver line trusts the agent to put its
+    most-load-bearing reason first, which is the convention enforced by
+    the per-agent system prompts.
+    """
+    bullets: list[dict] = []
+    bullish = bearish = 0
+
+    for prefix, label, bull_tone, bear_tone in _AGENTS_FOR_EXPLANATION:
+        signal     = state.get(f"{prefix}_signal")
+        confidence = state.get(f"{prefix}_confidence")
+        reasons    = state.get(f"{prefix}_reasons") or []
+
+        if not signal:
+            bullets.append({
+                "agent":      prefix,
+                "label":      label,
+                "tone":       "Unavailable",
+                "confidence": None,
+                "driver":     "Data unavailable for this run",
+            })
+            continue
+
+        sig = str(signal).lower()
+        if sig == "bullish":
+            tone_word = bull_tone
+            bullish  += 1
+        elif sig == "bearish":
+            tone_word = bear_tone
+            bearish  += 1
+        else:
+            # Some agents may emit "neutral" or empty — treat as no contribution.
+            tone_word = signal.title() if signal else "Neutral"
+
+        tone   = (_confidence_qualifier(confidence) + tone_word).strip()
+        driver = _truncate_driver(reasons[0] if reasons else f"{tone_word.lower()} signal")
+
+        bullets.append({
+            "agent":      prefix,
+            "label":      label,
+            "tone":       tone,
+            "confidence": confidence,
+            "driver":     driver,
+        })
+
+    action        = (state.get("action") or "HOLD").upper()
+    action_reason = state.get("action_reason") or ""
+    active        = bullish + bearish
+
+    if action == "BUY" and active:
+        summary = f"BTC signals lean bullish ({bullish} of {active} agents) → BUY."
+    elif action == "SELL" and active:
+        summary = f"BTC signals lean bearish ({bearish} of {active} agents) → SELL."
+    elif action_reason:
+        summary = f"{action_reason} → HOLD."
+    else:
+        summary = f"Mixed or low-conviction signals ({bullish} bullish, {bearish} bearish) → HOLD."
+
+    return {"summary": summary, "bullets": bullets, "action": action}
+
+
+def _format_explanation_text(explanation: dict) -> str:
+    """Render the structured explanation as a single readable string the
+    UI can show verbatim. Mirrors the spec's example layout."""
+    lines = [f"Summary: {explanation['summary']}"]
+    for b in explanation["bullets"]:
+        lines.append(f"- {b['label']}: {b['tone']} — {b['driver']}")
+    return "\n".join(lines)
+
+
+def _build_agent_snapshot(state: dict, weights: dict) -> dict:
+    """Capture each agent's IO + its computed impact at decision time.
+
+    `impact` = direction (+1 / −1 / 0) × confidence × weight. This is the
+    quantity the trading manager actually compares; including it here
+    means a saved trade can be replayed without recomputing combine logic."""
+    snapshot: dict = {}
+    for prefix, _label, _bull, _bear in _AGENTS_FOR_EXPLANATION:
+        sig    = state.get(f"{prefix}_signal")
+        conf   = state.get(f"{prefix}_confidence")
+        reasons = state.get(f"{prefix}_reasons") or []
+        weight = weights.get(prefix)
+
+        if sig is None:
+            direction = 0
+            impact    = None
+        else:
+            sig_l = str(sig).lower()
+            direction = 1 if sig_l == "bullish" else (-1 if sig_l == "bearish" else 0)
+            try:
+                impact = round(direction * float(conf or 0) * float(weight or 0), 4)
+            except (TypeError, ValueError):
+                impact = None
+
+        snapshot[prefix] = {
+            "signal":     sig,
+            "confidence": conf,
+            "reasons":    list(reasons),
+            "weight":     weight,
+            "direction":  direction,
+            "impact":     impact,
+        }
+    return snapshot
+
+
+def _build_meta_snapshot(state: dict, weights: dict, prev_weights: dict,
+                         meta_run_id: int | None) -> dict:
+    """Snapshot the meta-manager state that fed this trade — enough to
+    replay why the agents had the influence they did."""
+    meta_report = state.get("meta_report") or {}
+    return {
+        "meta_run_id":      meta_run_id,
+        "weights":          dict(weights or {}),
+        "previous_weights": dict(prev_weights or {}),
+        "weight_changes":   list(meta_report.get("weight_changes") or []),
+        "lookback_days":    meta_report.get("lookback_days"),
+        "trades_in_window": meta_report.get("trades_in_window"),
+        "thresholds": {
+            "buy":      state.get("buy_threshold"),
+            "sell":     state.get("sell_threshold"),
+            "conflict": state.get("conflict_threshold"),
+        },
+        "reasoning":        meta_report.get("reasoning"),
+    }
+
+
+def _build_decision_context(state: dict, btc_price: float,
+                            wallet_before: dict, wallet_after: dict,
+                            position_size: dict, action: str,
+                            execution_status: str) -> dict:
+    """Snapshot the manager-side inputs/outputs that drove this decision.
+
+    Captured so a future audit can answer "why did the gate fire?" or
+    "what wallet state did position-sizing see?" without rebuilding state."""
+    details = state.get("execution_details") or {}
+    return {
+        "action":           action,
+        "action_reason":    state.get("action_reason") or "",
+        "combined_score":   state.get("combined_score"),
+        "execution_status": execution_status,
+        "execution":        {
+            "order_id": details.get("order_id"),
+            "amount":   details.get("amount"),
+            "error":    details.get("error"),
+        },
+        "btc_price_at_decision": btc_price,
+        "wallet_before":  dict(wallet_before or {}),
+        "wallet_after":   dict(wallet_after or {}),
+        "position_size":  dict(position_size or {}),
+        "position_size_reasoning": state.get("position_size_reasoning") or "",
+        "volatility_regime":      state.get("market_volatility_regime") or "",
+        "gates": {
+            "drawdown_limit_usdt": state.get("drawdown_limit_usdt"),
+            "stop_loss_pct":       state.get("stop_loss_pct"),
+            "min_active_agents":   state.get("min_active_agents"),
+            "act_confidence":      state.get("act_confidence"),
+        },
+    }
+
+
+def _to_json(value) -> str:
+    """JSON-encode a snapshot dict tolerantly. `default=str` covers stray
+    datetimes / Decimals / numpy scalars without crashing the save path."""
+    return json.dumps(value, default=str, ensure_ascii=False)
+
+
+# ── Realised P&L: FIFO matching ──────────────────────────────────────────────
+
+def compute_realised_pnl(
+    user_id: int,
+    sell_btc_qty: float,
+    sell_price: float,
+    conn: sqlite3.Connection,
+) -> float:
+    """
+    Match a SELL against open BUY lots oldest-first (FIFO) and return the
+    realised gain/loss in USDT. Mutates the matched BUY rows' `open_qty`
+    in-place inside the caller's transaction.
+
+    Returns:
+        realised_pnl_usdt — sum of (sell_price - buy_price) * matched_qty
+        across every consumed lot. Positive = profit, negative = loss.
+
+    Pre-conditions:
+        • `sell_btc_qty` > 0 (a real SELL with non-zero size).
+        • `sell_price` > 0 (BTC price the SELL went through at).
+        • Caller holds an open transaction on `conn` (we INSERT/UPDATE
+          inside it; the outer `save_trade` commits or rolls back as one).
+
+    Behaviour:
+        • Walks open lots ASC by ts_utc (oldest first).
+        • If the user is over-selling (sell_qty > sum of open_qty across
+          lots), we consume everything available and stop. The remainder
+          is silently dropped — the trade's realised P&L only covers
+          what was actually backed by a prior BUY. This matches what
+          Binance reports: you can't sell BTC you don't have.
+        • Numerical guard: lots with open_qty <= 1e-12 are treated as
+          empty and skipped.
+
+    The caller is `save_trade` for action='SELL' — see there for how
+    `realised_pnl_usdt` is then written onto the new SELL row.
+    """
+    if sell_btc_qty <= 0 or sell_price <= 0:
+        return 0.0
+
+    # Pull all BUY rows still holding open quantity, oldest first.
+    rows = conn.execute(
+        "SELECT id, btc_price, open_qty FROM trades "
+        "WHERE user_id = ? AND action = 'BUY' "
+        "AND execution_status = 'executed' "
+        "AND open_qty > 1e-12 "
+        "ORDER BY ts_utc ASC, id ASC",
+        (user_id,),
+    ).fetchall()
+
+    realised = 0.0
+    remaining = float(sell_btc_qty)
+
+    for row in rows:
+        if remaining <= 1e-12:
+            break
+        lot_id    = row["id"]
+        lot_price = float(row["btc_price"] or 0.0)
+        lot_qty   = float(row["open_qty"]  or 0.0)
+        if lot_qty <= 1e-12 or lot_price <= 0:
+            continue
+
+        consumed       = lot_qty if lot_qty <= remaining else remaining
+        new_open       = lot_qty - consumed
+        realised      += (float(sell_price) - lot_price) * consumed
+        remaining     -= consumed
+
+        # Decrement this lot's open_qty so the same BTC isn't matched twice
+        # by a later SELL. Stays inside the caller's transaction.
+        conn.execute(
+            "UPDATE trades SET open_qty = ? WHERE id = ?",
+            (round(new_open, 12), lot_id),
+        )
+
+    return round(realised, 2)
+
+
+# ── Layer 2: open-position reconciliation ───────────────────────────────────
+#
+# Cross-checks the DB's idea of how much BTC the user holds (SUM of unconsumed
+# `open_qty` across executed BUY rows) against Binance's live free balance.
+# Read-only: never mutates rows. The caller decides what to do with a
+# divergent result (log it, surface a banner, block SELLs, etc.).
+#
+# Tolerance is intentionally tighter than the write-time tolerance
+# (1e-6 BTC at write time vs 1e-7 here) because at runtime we're comparing
+# a sum of fully-rounded recorded values, not a single trade's noisy
+# real-time reading. If the sum drifts even 100 sats from Binance, that's
+# a signal that something has changed since the last recorded trade.
+
+RECONCILE_TOLERANCE_BTC = 1e-7   # 10 sats — anything beyond this is real drift
+
+
+def reconcile_open_qty(user_id: int, live_btc: float) -> dict | None:
+    """
+    Compare the user's recorded open BTC (SUM of `open_qty` across executed
+    BUY rows) against the live Binance balance.
+
+    Returns:
+        None if within RECONCILE_TOLERANCE_BTC (everything's fine)
+        dict {sum_open_qty, live_btc, diff_btc, tolerance_btc} otherwise
+
+    Read-only — never mutates the trades table. Callers (the `/api/wallet`
+    response, the SELL gate, the optional `/api/reconcile/btc` endpoint)
+    decide how to react to a divergence.
+    """
+    if not user_id:
+        return None
+
+    conn = _get_conn()
+    try:
+        row = conn.execute(
+            "SELECT COALESCE(SUM(open_qty), 0.0) AS sum_open "
+            "  FROM trades "
+            " WHERE user_id = ? "
+            "   AND action = 'BUY' "
+            "   AND execution_status = 'executed'",
+            (user_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+
+    sum_open = float(row["sum_open"] or 0.0)
+    try:
+        live = float(live_btc or 0.0)
+    except (TypeError, ValueError):
+        live = 0.0
+
+    diff = sum_open - live
+    if abs(diff) <= RECONCILE_TOLERANCE_BTC:
+        return None
+
+    return {
+        "sum_open_qty":  round(sum_open, 8),
+        "live_btc":      round(live,     8),
+        "diff_btc":      round(diff,     8),
+        "tolerance_btc": RECONCILE_TOLERANCE_BTC,
+    }
+
+
+def reconcile_collapse_excess_open_qty(user_id: int, live_btc: float) -> dict:
+    """
+    Operator-controlled fix: when DB SUM(open_qty) > Binance live BTC, walk
+    the user's executed BUY rows newest-first and zero out `open_qty` until
+    the difference is below RECONCILE_TOLERANCE_BTC. Affected rows get
+    `execution_status = 'reconciliation_pending'` so they're auditable and
+    excluded from FIFO / open positions.
+
+    Direction is intentionally one-way:
+      • DB > Binance → collapse newest lots (most likely to be the
+        phantom — the older rows already reconciled cleanly).
+      • DB < Binance → no-op + return a flag. Means Binance grew the
+        balance some other way (deposit, manual buy, testnet reset),
+        which is NOT a phantom-lot problem and shouldn't be fixed by
+        this helper.
+
+    Returns:
+        {applied, rows_changed, before, after, reason}
+
+    Mutates the trades table inside its own transaction. Caller must have
+    already authorised the operation (typed-RECONCILE confirmation, etc.).
+    """
+    if not user_id:
+        return {"applied": False, "rows_changed": 0, "reason": "missing user_id"}
+
+    conn = _get_conn()
+    changed_ids: list[int] = []
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+
+        # Recompute sum inside the transaction — avoids racing with a
+        # concurrent save_trade that might have just written a new row.
+        sum_row = conn.execute(
+            "SELECT COALESCE(SUM(open_qty), 0.0) AS sum_open "
+            "  FROM trades WHERE user_id = ? AND action = 'BUY' "
+            "  AND execution_status = 'executed'",
+            (user_id,),
+        ).fetchone()
+        sum_open = float(sum_row["sum_open"] or 0.0)
+        live     = float(live_btc or 0.0)
+        diff     = sum_open - live
+
+        if diff <= RECONCILE_TOLERANCE_BTC:
+            # Nothing to collapse — either already in sync, or the DB
+            # actually has LESS BTC than Binance (handled by the caller).
+            conn.commit()
+            return {
+                "applied":      False,
+                "rows_changed": 0,
+                "before":       round(sum_open, 8),
+                "after":        round(sum_open, 8),
+                "reason":       "no excess to collapse" if diff < -RECONCILE_TOLERANCE_BTC
+                                else "already reconciled",
+            }
+
+        # Collapse newest first: the most recent rows are the ones most
+        # likely to have been reverted by Binance after the fact.
+        rows = conn.execute(
+            "SELECT id, open_qty FROM trades "
+            " WHERE user_id = ? AND action = 'BUY' "
+            "   AND execution_status = 'executed' "
+            "   AND open_qty > 1e-12 "
+            " ORDER BY ts_utc DESC, id DESC",
+            (user_id,),
+        ).fetchall()
+
+        excess = diff
+        for r in rows:
+            if excess <= RECONCILE_TOLERANCE_BTC:
+                break
+            lot_id  = r["id"]
+            lot_qty = float(r["open_qty"] or 0.0)
+            if lot_qty <= 1e-12:
+                continue
+
+            # If this lot is bigger than the remaining excess, zero just
+            # this lot anyway — partial-collapse would leave the row in
+            # `executed` status while only some of its qty is phantom,
+            # which is harder to audit. Whole-lot collapse is cleaner for
+            # a POC; can be refined later if real partial reverts happen.
+            conn.execute(
+                "UPDATE trades "
+                "   SET open_qty = 0, "
+                "       execution_status = 'reconciliation_pending' "
+                " WHERE id = ?",
+                (lot_id,),
+            )
+            changed_ids.append(lot_id)
+            excess -= lot_qty
+
+        # Recompute after applying.
+        new_sum_row = conn.execute(
+            "SELECT COALESCE(SUM(open_qty), 0.0) AS sum_open "
+            "  FROM trades WHERE user_id = ? AND action = 'BUY' "
+            "  AND execution_status = 'executed'",
+            (user_id,),
+        ).fetchone()
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+    new_sum = float(new_sum_row["sum_open"] or 0.0)
+    logger.warning(
+        "reconcile_collapse_excess_open_qty: user=%s collapsed %d row(s) "
+        "(ids=%s); SUM(open_qty) %.8f → %.8f; live=%.8f",
+        user_id, len(changed_ids), changed_ids, sum_open, new_sum, live_btc,
+    )
+
+    return {
+        "applied":      True,
+        "rows_changed": len(changed_ids),
+        "row_ids":      changed_ids,
+        "before":       round(sum_open, 8),
+        "after":        round(new_sum,  8),
+        "live_btc":     round(float(live_btc or 0.0), 8),
+        "reason":       "collapsed newest open lots until DB matched Binance",
+    }
+
+
 # ── Public API ───────────────────────────────────────────────────────────────
 
 def save_trade(state: dict, user_id: int) -> None:
     """
-    Save today's trading result to the database (scoped to the given user).
-    If today's date already exists for this user, it is replaced.
+    Save a trading result to the database (scoped to the given user).
+
+    Each call inserts a NEW row — multiple runs in the same day are kept as
+    distinct rows (e.g. the 09:30 and 15:30 slots both appear in history).
+    Per-row P&L is computed against the *immediately preceding* trade by
+    `ts_utc`, so same-day slots show their incremental contribution.
     """
     if not user_id:
         raise ValueError("save_trade requires a user_id")
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    now_utc = datetime.now(timezone.utc)
+    today   = now_utc.strftime("%Y-%m-%d")
+    ts_utc  = now_utc.strftime("%Y-%m-%d %H:%M:%S")
 
     # ── Extract execution details
     details        = state.get("execution_details") or {}
@@ -728,20 +1622,89 @@ def save_trade(state: dict, user_id: int) -> None:
 
         init_row = conn.execute(
             "SELECT portfolio_before FROM trades "
-            "WHERE user_id = ? AND date != ? ORDER BY date ASC LIMIT 1",
-            (user_id, today),
+            "WHERE user_id = ? ORDER BY ts_utc ASC LIMIT 1",
+            (user_id,),
         ).fetchone()
         initial_capital = init_row["portfolio_before"] if init_row else portfolio_before
 
+        # Previous trade = most-recent row strictly before this one. With
+        # multi-run days this picks up an earlier slot from today rather
+        # than yesterday, so per-row P&L stays accurate.
         prev_row = conn.execute(
             "SELECT portfolio_after FROM trades "
-            "WHERE user_id = ? AND date < ? ORDER BY date DESC LIMIT 1",
-            (user_id, today),
+            "WHERE user_id = ? ORDER BY ts_utc DESC LIMIT 1",
+            (user_id,),
         ).fetchone()
         prev_portfolio = prev_row["portfolio_after"] if prev_row else initial_capital
 
         pnl_usdt  = round(portfolio_after - prev_portfolio, 2)
         cumul_pnl = round(portfolio_after - initial_capital, 2)
+
+        # ── Realised P&L (migration 014). FIFO matches a SELL against the
+        # user's prior open BUY lots; BUY/HOLD always realise 0. open_qty
+        # carries the unconsumed BTC from THIS row forward (BUY = qty
+        # bought, SELL = 0, HOLD = 0).
+        #
+        # Layer 1 safeguard — write-time reconciliation: a BUY's open_qty
+        # used to come straight from `btc_after - btc_before` (the live
+        # Binance balance delta). That trusts get_balances() to be the
+        # truth, but Binance can later REVERT a fill (testnet quirk) —
+        # which already bit us once on row #7 (a real order_id with a
+        # real balance bump that disappeared minutes later, leaving a
+        # phantom 0.01075 BTC in open_qty). To catch this at write time,
+        # we cross-check the balance delta against Binance's own
+        # authoritative `fills` array. If they disagree beyond rounding
+        # tolerance, the row is marked `reconciliation_pending` with
+        # open_qty=0 so it cannot enter FIFO or any open-position calc.
+        WRITE_TIME_TOLERANCE_BTC = 1e-6   # 100 sats — wider than Binance step
+        action_now = (state.get("action") or "").upper()
+        status_now = (state.get("execution_status") or "").lower()
+        realised_pnl_usdt = 0.0
+        open_qty_now      = 0.0
+        if status_now == "executed":
+            if action_now == "BUY":
+                btc_bought_delta = max(0.0, float(btc_after) - float(btc_before))
+
+                # Cross-check #1: the order's `fills` array. Each fill carries
+                # qty + commission (in BTC by default on Binance spot). The
+                # net qty actually credited to the user = sum(qty) − sum(fee).
+                fills = details.get("fills") or []
+                qty_filled = 0.0
+                fee_btc    = 0.0
+                for f in fills:
+                    try:
+                        qty_filled += float(f.get("qty", 0) or 0)
+                    except (TypeError, ValueError):
+                        pass
+                    try:
+                        if str(f.get("commissionAsset", "")).upper() == "BTC":
+                            fee_btc += float(f.get("commission", 0) or 0)
+                    except (TypeError, ValueError):
+                        pass
+                qty_net_fees = max(0.0, qty_filled - fee_btc)
+
+                # Only enforce the check when fills data is available. Old
+                # rows / non-Binance test paths that don't carry fills fall
+                # through to the legacy "trust the delta" behaviour.
+                if qty_filled > 0 and abs(btc_bought_delta - qty_net_fees) > WRITE_TIME_TOLERANCE_BTC:
+                    logger.warning(
+                        "save_trade: balance/fills mismatch for user=%s — "
+                        "delta=%.10f qty_filled_net=%.10f diff=%.10f — "
+                        "marking reconciliation_pending so this lot is "
+                        "excluded from FIFO and open positions.",
+                        user_id, btc_bought_delta, qty_net_fees,
+                        abs(btc_bought_delta - qty_net_fees),
+                    )
+                    status_now   = "reconciliation_pending"
+                    open_qty_now = 0.0
+                else:
+                    open_qty_now = round(btc_bought_delta, 12)
+            elif action_now == "SELL":
+                btc_sold = max(0.0, float(btc_before) - float(btc_after))
+                if btc_sold > 0 and btc_price > 0:
+                    realised_pnl_usdt = compute_realised_pnl(
+                        user_id, btc_sold, btc_price, conn,
+                    )
 
         row_op = conn.execute(
             "SELECT COALESCE(MAX(operation_number), 0) AS max_op FROM trades WHERE user_id = ?",
@@ -749,9 +1712,36 @@ def save_trade(state: dict, user_id: int) -> None:
         ).fetchone()
         op_number = row_op["max_op"] + 1
 
+        # Peek the pending meta_run for this user so the meta snapshot can
+        # reference its id. The post-insert linkage block below reuses the
+        # same value (still consistent because we're inside BEGIN IMMEDIATE).
+        meta_row = conn.execute(
+            "SELECT id FROM meta_runs WHERE user_id = ? AND applied_to_trade IS NULL "
+            "ORDER BY id DESC LIMIT 1",
+            (user_id,),
+        ).fetchone()
+        pending_meta_run_id = meta_row["id"] if meta_row else None
+
+        # Compose explainability + reproducibility payloads (additive — see
+        # migration 008). Pure functions over the data already in scope.
+        explanation_obj  = _build_explanation(state)
+        agent_snapshot   = _build_agent_snapshot(state, weights)
+        meta_snapshot    = _build_meta_snapshot(
+            state, weights, prev_weights, pending_meta_run_id
+        )
+        decision_context = _build_decision_context(
+            state, btc_price,
+            wallet_before={"USDT": usdt_before, "BTC": btc_before},
+            wallet_after={"USDT": usdt_after,  "BTC": btc_after},
+            position_size=pos_size,
+            action=(state.get("action") or ""),
+            execution_status=(state.get("execution_status") or ""),
+        )
+
         record = {
             "user_id":              user_id,
             "date":                 today,
+            "ts_utc":               ts_utc,
             "market_signal":        state.get("market_signal") or "",
             "market_confidence":    state.get("market_confidence"),
             "market_reasons":       json.dumps(state.get("market_reasons") or []),
@@ -780,8 +1770,17 @@ def save_trade(state: dict, user_id: int) -> None:
             "combined_score":          round(float(state.get("combined_score") or 0), 4),
             "action":                  state.get("action") or "",
             "action_reason":           state.get("action_reason") or "",
-            "execution_status":        state.get("execution_status") or "",
-            "order_id":                str(details.get("order_id") or ""),
+            # `status_now` may have been overridden to 'reconciliation_pending'
+            # by the Layer 1 write-time safeguard above (balance/fills
+            # mismatch). Use the local var so the override actually persists.
+            "execution_status":        status_now or state.get("execution_status") or "",
+            # Non-executed trades have no Binance order_id — store NULL rather
+            # than an empty string so "no order" and "order id was empty" are
+            # not confused. Frontend uses `res.order_id || '--'` so both forms
+            # render identically.
+            "order_id":                (str(details["order_id"])
+                                        if details.get("order_id") not in (None, "")
+                                        else None),
             "amount":                  details.get("amount"),
             "btc_price":               btc_price,
             "usdt_before":             usdt_before,
@@ -793,31 +1792,38 @@ def save_trade(state: dict, user_id: int) -> None:
             "pnl_usdt":                pnl_usdt,
             "cumulative_pnl_usdt":     cumul_pnl,
             "operation_number":        op_number,
+            # ── Explainability + reproducibility (migration 008)
+            "explanation_text":        _format_explanation_text(explanation_obj),
+            "explanation_json":        _to_json(explanation_obj),
+            "agent_snapshot_json":     _to_json(agent_snapshot),
+            "meta_snapshot_json":      _to_json(meta_snapshot),
+            "decision_context_json":   _to_json(decision_context),
+            # ── True realised P&L tracking (migration 014). FIFO matched
+            #    above; BUY rows carry their unconsumed open_qty forward.
+            "realised_pnl_usdt":       round(realised_pnl_usdt, 2),
+            "open_qty":                round(open_qty_now, 12),
         }
 
         placeholders = ", ".join(["?"] * len(_COLUMNS))
         col_names    = ", ".join(_COLUMNS)
         values       = [record.get(c) for c in _COLUMNS]
-        conn.execute(
-            f"INSERT OR REPLACE INTO trades ({col_names}) VALUES ({placeholders})",
+        cur = conn.execute(
+            f"INSERT INTO trades ({col_names}) VALUES ({placeholders})",
             values,
         )
+        new_trade_id = cur.lastrowid
 
-        # Mark the user's latest pending meta_run as picked up by this trade
-        # — same connection so it can't end up half-applied.
-        meta_row = conn.execute(
-            "SELECT id FROM meta_runs WHERE user_id = ? AND applied_to_trade IS NULL "
-            "ORDER BY id DESC LIMIT 1",
-            (user_id,),
-        ).fetchone()
-        if meta_row:
+        # Mark the user's latest pending meta_run as picked up by THIS trade
+        # row — same connection so it can't end up half-applied. Reuses the
+        # `pending_meta_run_id` peeked above; no second SELECT needed.
+        if pending_meta_run_id is not None:
             conn.execute(
                 "UPDATE meta_runs SET applied_to_trade = ? WHERE id = ?",
-                (today, meta_row["id"]),
+                (today, pending_meta_run_id),
             )
             conn.execute(
-                "UPDATE trades SET meta_run_id = ? WHERE user_id = ? AND date = ?",
-                (meta_row["id"], user_id, today),
+                "UPDATE trades SET meta_run_id = ? WHERE id = ?",
+                (pending_meta_run_id, new_trade_id),
             )
 
         conn.commit()
@@ -827,26 +1833,49 @@ def save_trade(state: dict, user_id: int) -> None:
     finally:
         conn.close()
 
-    print(f"\n=== MEMORY: Trade saved (user {user_id}, {today}) — Operation #{op_number} ===")
-    print(f"  Action: {record['action']} | Status: {record['execution_status']} | "
-          f"P&L: {pnl_usdt:+,.2f} | Cumul: {cumul_pnl:+,.2f}")
+    logger.info(
+        "save_trade: user=%s date=%s op#%s action=%s status=%s pnl=%+,.2f cumul=%+,.2f",
+        user_id, today, op_number,
+        record["action"], record["execution_status"], pnl_usdt, cumul_pnl,
+    )
 
     # Friday review is triggered out-of-band by the API layer (see
     # api.py _meta_review_async) — we used to call _trigger_meta_review here
     # synchronously, which blocked the trade response on a slow LLM call.
 
 
-def load_history(user_id: int) -> list[dict]:
-    """Return all trade rows for the given user, ordered by date."""
+def load_history(user_id: int, limit: int | None = None) -> list[dict]:
+    """Return trade rows for the given user, ordered chronologically (oldest
+    first). Uses ts_utc so multiple slots in the same day appear in slot
+    order rather than sharing a single date-level position.
+
+    `limit`, when provided, caps the result at the *most recent* `limit`
+    rows but still returns them in ASC order — callers see the latest N
+    trades as if the user only had that many. Defaults to unlimited so
+    existing callers (UI history, performance metrics) keep working.
+
+    The graph nodes (meta scoring, manager preview, risk gate) only need a
+    recent window — passing `limit=200` keeps the read bounded as the
+    trades table grows. 200 covers ~30 lookback days at 6 slots/day.
+    """
     if not user_id:
         raise ValueError("load_history requires a user_id")
     conn = _get_conn()
     try:
+        if limit is None:
+            rows = conn.execute(
+                "SELECT * FROM trades WHERE user_id = ? ORDER BY ts_utc ASC, id ASC",
+                (user_id,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+        # Pull the newest `limit` rows then flip them back to ASC so callers
+        # don't have to know the query trick.
         rows = conn.execute(
-            "SELECT * FROM trades WHERE user_id = ? ORDER BY date ASC",
-            (user_id,),
+            "SELECT * FROM trades WHERE user_id = ? "
+            "ORDER BY ts_utc DESC, id DESC LIMIT ?",
+            (user_id, int(limit)),
         ).fetchall()
-        return [dict(r) for r in rows]
+        return [dict(r) for r in reversed(rows)]
     finally:
         conn.close()
 
@@ -999,7 +2028,7 @@ def trigger_meta_review(user_id: int, current_op: int) -> None:
         conn.close()
 
     if not trades:
-        print("  Meta review: No trades found in range — skipping.")
+        logger.info("meta_review: no trades found in op range — skipping")
         return
 
     # ── Compute stats
@@ -1071,10 +2100,10 @@ Write a clear, actionable review (200-400 words).
         # Reviews are 200-400 words → ~600-1200 tokens, with headroom for any
         # bullet-list expansion. 4096 max_tokens is safely above that.
         review_text = call_claude(prompt, max_tokens=4096)
-        print(f"  Meta review completed — saving to DB.")
+        logger.info("meta_review: LLM call complete — saving to DB")
     except Exception as e:
         review_text = f"LLM review failed: {e}"
-        print(f"  Meta review LLM call failed: {e}")
+        logger.exception("meta_review: LLM call failed")
 
     # ── Save review
     review_date = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
@@ -1094,7 +2123,10 @@ Write a clear, actionable review (200-400 words).
     finally:
         conn.close()
 
-    print(f"  Meta review saved: ops {from_op}-{to_op} | WR {win_rate:.0%} | P&L ${total_pnl:,.2f}")
+    logger.info(
+        "meta_review: saved ops %s-%s | WR %.0f%% | P&L $%,.2f",
+        from_op, to_op, win_rate * 100, total_pnl,
+    )
 
 
 # ── User Management ─────────────────────────────────────────────────────────
@@ -1182,13 +2214,13 @@ def list_all_users_with_metrics() -> list[dict]:
                       (SELECT COUNT(*)         FROM trades t WHERE t.user_id = u.id) AS trade_count,
                       (SELECT MAX(t.date)      FROM trades t WHERE t.user_id = u.id) AS last_trade_date,
                       (SELECT t.portfolio_after FROM trades t
-                          WHERE t.user_id = u.id ORDER BY t.date DESC LIMIT 1)       AS last_portfolio,
+                          WHERE t.user_id = u.id ORDER BY t.ts_utc DESC LIMIT 1)     AS last_portfolio,
                       (SELECT t.btc_after      FROM trades t
-                          WHERE t.user_id = u.id ORDER BY t.date DESC LIMIT 1)       AS last_btc,
+                          WHERE t.user_id = u.id ORDER BY t.ts_utc DESC LIMIT 1)     AS last_btc,
                       (SELECT t.usdt_after     FROM trades t
-                          WHERE t.user_id = u.id ORDER BY t.date DESC LIMIT 1)       AS last_usdt,
+                          WHERE t.user_id = u.id ORDER BY t.ts_utc DESC LIMIT 1)     AS last_usdt,
                       (SELECT t.btc_price      FROM trades t
-                          WHERE t.user_id = u.id ORDER BY t.date DESC LIMIT 1)       AS last_btc_price
+                          WHERE t.user_id = u.id ORDER BY t.ts_utc DESC LIMIT 1)     AS last_btc_price
                FROM users u
                ORDER BY u.created_at DESC"""
         ).fetchall()
@@ -1226,8 +2258,8 @@ def append_audit(
             conn.commit()
         finally:
             conn.close()
-    except Exception as e:
-        print(f"[audit_log] WARN: failed to append {action!r}: {e}")
+    except Exception:
+        logger.exception("audit_log: failed to append action=%r", action)
 
 
 def set_user_suspended(user_id: int, suspended: bool, admin_id: int | None = None) -> None:
@@ -1585,6 +2617,209 @@ def set_user_auto_trade(
                 (user_id,),
             )
         conn.commit()
+    finally:
+        conn.close()
+
+
+# ── Backtest persistence ─────────────────────────────────────────────────────
+#
+# Backtests live in their own three tables (`backtest_runs`, `backtest_trades`,
+# `backtest_metrics`) so simulated data never collides with live `trades` /
+# `meta_runs`. Every loader is scoped by `user_id` so one user can't read
+# another user's runs — same isolation contract as `load_history`.
+
+def save_backtest_run(
+    user_id: int,
+    config: dict,
+    seed: int,
+    start_date: str,
+    end_date: str,
+) -> int:
+    """Insert a new `backtest_runs` row in `running` state and return its id.
+
+    The caller fills in trades/metrics as the simulation runs and finishes
+    by calling `complete_backtest_run` to flip status to `complete` (or
+    `failed` with an error message)."""
+    if not user_id:
+        raise ValueError("save_backtest_run requires a user_id")
+    conn = _get_conn()
+    try:
+        cur = conn.execute(
+            """INSERT INTO backtest_runs
+                 (user_id, status, config_json, seed, start_date, end_date)
+               VALUES (?, 'running', ?, ?, ?, ?)""",
+            (user_id, json.dumps(config), int(seed), start_date, end_date),
+        )
+        conn.commit()
+        return cur.lastrowid
+    finally:
+        conn.close()
+
+
+def complete_backtest_run(
+    run_id: int,
+    status: str = "complete",
+    error: str | None = None,
+) -> None:
+    """Close out a backtest run — sets `completed_at` + `status` (+ `error`
+    when failed). Idempotent: a second call just rewrites the same fields."""
+    if status not in ("complete", "failed"):
+        raise ValueError(f"invalid status: {status!r}")
+    conn = _get_conn()
+    try:
+        conn.execute(
+            """UPDATE backtest_runs
+                  SET completed_at = datetime('now'),
+                      status       = ?,
+                      error        = ?
+                WHERE id = ?""",
+            (status, error, run_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def bulk_save_backtest_trades(run_id: int, trades: list[dict]) -> None:
+    """Batch-insert daily simulation rows. One row per simulated day (HOLD
+    rows included) so the equity curve can be rebuilt without joining a
+    separate prices table.
+
+    Each `trades` entry must carry: ts_utc, action, btc_price, usdt_after,
+    btc_after, portfolio_after. All other fields are optional."""
+    if not trades:
+        return
+    rows = [
+        (
+            run_id,
+            t["ts_utc"],
+            t["action"],
+            t.get("combined_score"),
+            t["btc_price"],
+            t.get("size_usdt"),
+            t.get("btc_amount"),
+            t["usdt_after"],
+            t["btc_after"],
+            t["portfolio_after"],
+            t.get("pnl_usdt"),
+            t.get("fee_usdt", 0.0),
+            json.dumps(t["agent_signals"]) if t.get("agent_signals") else None,
+            json.dumps(t["weights"])       if t.get("weights")       else None,
+        )
+        for t in trades
+    ]
+    conn = _get_conn()
+    try:
+        conn.executemany(
+            """INSERT INTO backtest_trades
+                 (run_id, ts_utc, action, combined_score, btc_price,
+                  size_usdt, btc_amount, usdt_after, btc_after, portfolio_after,
+                  pnl_usdt, fee_usdt, agent_signals_json, weights_json)
+               VALUES (?,?,?,?,?, ?,?,?,?,?, ?,?,?,?)""",
+            rows,
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def save_backtest_metrics(run_id: int, metrics: dict) -> None:
+    """Persist the headline summary for a finished backtest. Required keys:
+    total_return_usdt, total_return_pct, bh_return_usdt, bh_return_pct,
+    max_drawdown_pct, num_trades, win_rate_pct, fees_paid_usdt."""
+    conn = _get_conn()
+    try:
+        conn.execute(
+            """INSERT OR REPLACE INTO backtest_metrics
+                 (run_id, total_return_usdt, total_return_pct,
+                  bh_return_usdt, bh_return_pct,
+                  max_drawdown_pct, num_trades, win_rate_pct, fees_paid_usdt,
+                  computed_at)
+               VALUES (?,?,?, ?,?, ?,?,?,?, datetime('now'))""",
+            (
+                run_id,
+                metrics["total_return_usdt"],  metrics["total_return_pct"],
+                metrics["bh_return_usdt"],     metrics["bh_return_pct"],
+                metrics["max_drawdown_pct"],   metrics["num_trades"],
+                metrics["win_rate_pct"],       metrics["fees_paid_usdt"],
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def load_backtest_run(run_id: int, user_id: int) -> dict | None:
+    """Return one run + its metrics, scoped to the owning user. Returns None
+    if the run doesn't exist OR belongs to a different user (same shape as
+    `get_user_by_id`'s "missing/forbidden = None" contract)."""
+    if not user_id:
+        return None
+    conn = _get_conn()
+    try:
+        run = conn.execute(
+            """SELECT * FROM backtest_runs
+                WHERE id = ? AND user_id = ?""",
+            (run_id, user_id),
+        ).fetchone()
+        if not run:
+            return None
+        out = dict(run)
+        m = conn.execute(
+            "SELECT * FROM backtest_metrics WHERE run_id = ?", (run_id,)
+        ).fetchone()
+        out["metrics"] = dict(m) if m else None
+        return out
+    finally:
+        conn.close()
+
+
+def list_backtest_runs(user_id: int, limit: int = 50) -> list[dict]:
+    """Return the user's recent backtest runs (newest first), each joined
+    with its metrics row when present. Used by the Backtest page sidebar."""
+    if not user_id:
+        return []
+    conn = _get_conn()
+    try:
+        rows = conn.execute(
+            """SELECT r.*,
+                      m.total_return_pct, m.bh_return_pct,
+                      m.max_drawdown_pct, m.num_trades, m.win_rate_pct
+                 FROM backtest_runs r
+            LEFT JOIN backtest_metrics m ON m.run_id = r.id
+                WHERE r.user_id = ?
+             ORDER BY r.started_at DESC, r.id DESC
+                LIMIT ?""",
+            (user_id, int(limit)),
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def load_backtest_trades(
+    run_id: int,
+    user_id: int,
+    limit: int | None = None,
+) -> list[dict]:
+    """Return all daily rows for a run, scoped to the owning user. The
+    user-scope check is a JOIN to `backtest_runs` — if the run doesn't
+    belong to the user, the query returns 0 rows (no separate "forbidden"
+    branch needed)."""
+    if not user_id:
+        return []
+    conn = _get_conn()
+    try:
+        sql = """SELECT t.* FROM backtest_trades t
+                  JOIN backtest_runs r ON r.id = t.run_id
+                 WHERE t.run_id = ? AND r.user_id = ?
+              ORDER BY t.ts_utc ASC"""
+        params: tuple = (run_id, user_id)
+        if limit is not None:
+            sql += " LIMIT ?"
+            params = params + (int(limit),)
+        rows = conn.execute(sql, params).fetchall()
+        return [dict(r) for r in rows]
     finally:
         conn.close()
 

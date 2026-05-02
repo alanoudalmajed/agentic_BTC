@@ -1,0 +1,10 @@
+{# Loading state — for slow async loads where a full skeleton would be overkill.
+   Required ctx:
+     message – short, e.g. "Loading…", "Fetching latest decision…"
+   Optional ctx:
+     id  – DOM id so JS can hide it once data arrives
+#}
+<div {% if id %}id="{{ id }}"{% endif %} class="py-8 text-center text-ink-secondary">
+  <span class="material-symbols-outlined text-[28px] text-ink-tertiary animate-pulse-dot">hourglass</span>
+  <p class="text-label mt-2">{{ message | default('Loading…') }}</p>
+</div>

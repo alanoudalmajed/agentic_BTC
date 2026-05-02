@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Admin · Overview · MetaBTC{% endblock %}
+
+{% block content %}
+{% include "partials/_admin_header.html" %}
+
+{# System-health KPI strip — sourced from /api/admin/system_health #}
+<section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
+    <p class="text-micro uppercase text-ink-tertiary tracking-wider mb-1">Last decision</p>
+    <p class="text-heading text-ink-primary dark:text-on-surface" id="ah-last-run">—</p>
+    <p class="text-label text-ink-secondary mt-1" id="ah-last-run-status">No data yet</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
+    <p class="text-micro uppercase text-ink-tertiary tracking-wider mb-1">Scheduler</p>
+    <p class="text-heading text-ink-primary dark:text-on-surface" id="ah-scheduler-state">—</p>
+    <p class="text-label text-ink-secondary mt-1" id="ah-scheduler-next">—</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
+    <p class="text-micro uppercase text-ink-tertiary tracking-wider mb-1">Errors (last 30)</p>
+    <p class="text-heading tabular text-ink-primary dark:text-on-surface" id="ah-errors">—</p>
+    <p class="text-label text-ink-secondary mt-1">across all users</p>
+  </div>
+  <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4">
+    <p class="text-micro uppercase text-ink-tertiary tracking-wider mb-1">Last meta re-tune</p>
+    <p class="text-heading text-ink-primary dark:text-on-surface" id="ah-last-meta">—</p>
+    <p class="text-label text-ink-secondary mt-1" id="ah-last-meta-trigger">—</p>
+  </div>
+</section>
+
+{# Tile-grid of admin destinations. Each tile is a quick-access card to one of
+   the dedicated admin pages. #}
+<section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+  <a href="/admin/users" class="block bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 hover:border-admin transition-colors">
+    <div class="flex items-center gap-2 mb-2">
+      <span class="material-symbols-outlined text-admin text-[20px]">groups</span>
+      <h3 class="text-heading text-ink-primary dark:text-on-surface">Users</h3>
+    </div>
+    <p class="text-label text-ink-secondary">Roster, suspensions, audit-logged email reveal.</p>
+  </a>
+
+  <a href="/admin/meta" class="block bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 hover:border-admin transition-colors">
+    <div class="flex items-center gap-2 mb-2">
+      <span class="material-symbols-outlined text-admin text-[20px]">tune</span>
+      <h3 class="text-heading text-ink-primary dark:text-on-surface">Meta Agent</h3>
+    </div>
+    <p class="text-label text-ink-secondary">Trust weights, calibration, run history, weekly reviews.</p>
+  </a>
+
+  <a href="/admin/decisions" class="block bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 hover:border-admin transition-colors">
+    <div class="flex items-center gap-2 mb-2">
+      <span class="material-symbols-outlined text-admin text-[20px]">checklist</span>
+      <h3 class="text-heading text-ink-primary dark:text-on-surface">Decisions</h3>
+    </div>
+    <p class="text-label text-ink-secondary">Per-trade agent I/O, manager gates, model latency, tokens.</p>
+  </a>
+
+  <a href="/admin/scheduler" class="block bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 hover:border-admin transition-colors">
+    <div class="flex items-center gap-2 mb-2">
+      <span class="material-symbols-outlined text-admin text-[20px]">schedule</span>
+      <h3 class="text-heading text-ink-primary dark:text-on-surface">Scheduler</h3>
+    </div>
+    <p class="text-label text-ink-secondary">Run-time slots editor (was bundled inside Settings).</p>
+  </a>
+
+  <a href="/?view=user" class="block bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 hover:border-admin transition-colors">
+    <div class="flex items-center gap-2 mb-2">
+      <span class="material-symbols-outlined text-admin text-[20px]">visibility</span>
+      <h3 class="text-heading text-ink-primary dark:text-on-surface">Preview as user</h3>
+    </div>
+    <p class="text-label text-ink-secondary">Open Overview pinned to user view (`?view=user`) to spot regressions.</p>
+  </a>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  if (!window.requireAuth || !requireAuth()) return;
+  // Wait for Auth to be ready, then guard non-admins.
+  if (window.Auth && !Auth.isAdmin()) {
+    window.location.href = '/';
+    return;
+  }
+
+  function setText(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+
+  function fmtMode(s) {
+    if (!s) return '—';
+    if (s.active) return 'Active';
+    return 'Idle';
+  }
+
+  async function load() {
+    try {
+      const r = await fetch('/api/admin/system_health', { headers: Auth.headers() });
+      if (r.status === 403) { window.location.href = '/'; return; }
+      if (!r.ok) throw new Error('http ' + r.status);
+      const d = await r.json();
+
+      // Last run
+      const lr = d.last_run;
+      if (lr) {
+        setText('ah-last-run', `${lr.action || '—'} · ${lr.execution_status || '—'}`);
+        setText('ah-last-run-status', lr.date || '');
+      }
+
+      // Scheduler
+      const s = d.scheduler;
+      if (s) {
+        setText('ah-scheduler-state', fmtMode(s));
+        setText('ah-scheduler-next',
+                s.next_run ? `Next ${s.next_run}` : (s.times && s.times.length ? `${s.times.length} slot(s)` : 'No slots configured'));
+      }
+
+      // Errors
+      const e = d.errors_last30;
+      if (e) {
+        setText('ah-errors', `${e.errors} / ${e.total}`);
+      }
+
+      // Last meta
+      const m = d.last_meta;
+      if (m) {
+        setText('ah-last-meta', m.run_at || '—');
+        setText('ah-last-meta-trigger', m.triggered_by || '—');
+      }
+    } catch (e) {
+      console.error('admin/home load failed', e);
+    }
+  }
+  load();
+})();
+</script>
+{% endblock %}
