@@ -229,9 +229,13 @@
       }
     },
     init() {
+      // Default to light mode regardless of OS preference. The previous
+      // OS-aware fallback meant a user with macOS in dark mode landed on
+      // a dark dashboard before they'd even chosen — for a fintech UI
+      // where colour-coded P&L matters, light is the more legible
+      // default. Saved user preference still wins.
       const saved = localStorage.getItem('theme');
-      const name = saved || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-      this.apply(name);
+      this.apply(saved || 'light');
     },
     toggle() {
       const next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
