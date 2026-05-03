@@ -424,11 +424,16 @@ def _start_scheduler(times: list[str], tz_name: str = _SCHEDULER_TZ) -> list[str
         return []
 
     for t in times_norm:
-        time_utc = _local_to_utc_hhmm(t, tz_name)
+        # `schedule.at(time_str, tz=...)` interprets time_str in the given tz.
+        # Earlier code converted t → UTC and called .at(utc_str) without `tz`,
+        # but `schedule` then interprets the bare string in the *system* local
+        # zone — so on a non-UTC host the slot fired ~system_offset hours
+        # late (and on this Asia/Riyadh host, never within the same day). Pass
+        # the local time + tz_name and let the library do the conversion.
         # functools.partial binds the slot string into the scheduled callable
         # so each fired job knows which user-list to fan out to. Without this
         # all jobs would share one slot identity and we couldn't route.
-        schedule.every().day.at(time_utc).do(functools.partial(_run_trading_slot, t))
+        schedule.every().day.at(t, tz=tz_name).do(functools.partial(_run_trading_slot, t))
 
     _scheduler_state["active"]  = True
     _scheduler_state["times"]   = times_norm
@@ -1455,20 +1460,29 @@ def admin_users_list(user: AdminUser):
 
         perf = _user_performance(rows) if rows else None
 
-        # Sparkline: last 30 portfolio_after points, or empty if no trades.
+        # Sparkline: last 30 portfolio_after points from EXECUTED rows only —
+        # reconciliation_pending tails carry an internally inconsistent
+        # `portfolio_after` and would create a misleading dip in the trend.
         spark = []
         if rows:
-            tail = rows[-30:]
+            executed = [r for r in rows if r.get("execution_status") == "executed"]
+            tail = executed[-30:]
             spark = [round(float(r.get("portfolio_after") or 0.0), 2) for r in tail]
 
-        # Current portfolio value = last_portfolio if it exists, else fall back
-        # to last_usdt + last_btc * last_btc_price (covers users with stale rows).
-        portfolio_now = u.get("last_portfolio")
-        if portfolio_now is None and u.get("last_usdt") is not None:
-            usdt = float(u.get("last_usdt") or 0)
-            btc  = float(u.get("last_btc")  or 0)
-            px   = float(u.get("last_btc_price") or 0)
-            portfolio_now = round(usdt + btc * px, 2) if px else None
+        # Current portfolio value: prefer derivation from safe components over
+        # trusting the historical `portfolio_after` snapshot. `last_btc` is now
+        # SUM(open_qty over executed BUYs) — already excludes reconciliation_
+        # pending lots — and `last_usdt` / `last_btc_price` come from the
+        # latest *executed* row, so the derived value is source-safe even if
+        # the user's tail row is reconciliation_pending. Falls back to the
+        # last executed-row `portfolio_after` only if we have no price.
+        usdt = float(u.get("last_usdt")      or 0)
+        btc  = float(u.get("last_btc")       or 0)
+        px   = float(u.get("last_btc_price") or 0)
+        if px:
+            portfolio_now = round(usdt + btc * px, 2)
+        else:
+            portfolio_now = u.get("last_portfolio")
 
         out.append({
             "user_id":         u["id"],

@@ -2202,7 +2202,19 @@ def list_users_with_trades() -> list[dict]:
 def list_all_users_with_metrics() -> list[dict]:
     """Return every user joined with lightweight trade metrics for the admin
     Users page. One round-trip; performance-heavy fields (CR, drawdown, etc.)
-    are computed in the API layer from load_history()."""
+    are computed in the API layer from load_history().
+
+    Source-safety: BTC and portfolio used to be read from the latest row's
+    `btc_after` / `portfolio_after`, but if that row is `reconciliation_pending`
+    (Layer-1 caught a phantom-BUY mismatch), those numbers are poisoned.
+      • `last_btc`  is now SUM(open_qty) over executed BUY rows — the actual
+        unconsumed BTC the FIFO accounting believes the user holds, which by
+        construction excludes reconciliation_pending lots (they're zeroed).
+      • `last_usdt`, `last_btc_price`, `last_portfolio` are restricted to the
+        latest *executed* row so a reconciliation_pending tail can't poison
+        the snapshot. The API layer derives `portfolio_now` from these safe
+        components rather than trusting the historical `portfolio_after`.
+    """
     conn = _get_conn()
     try:
         rows = conn.execute(
@@ -2214,13 +2226,21 @@ def list_all_users_with_metrics() -> list[dict]:
                       (SELECT COUNT(*)         FROM trades t WHERE t.user_id = u.id) AS trade_count,
                       (SELECT MAX(t.date)      FROM trades t WHERE t.user_id = u.id) AS last_trade_date,
                       (SELECT t.portfolio_after FROM trades t
-                          WHERE t.user_id = u.id ORDER BY t.ts_utc DESC LIMIT 1)     AS last_portfolio,
-                      (SELECT t.btc_after      FROM trades t
-                          WHERE t.user_id = u.id ORDER BY t.ts_utc DESC LIMIT 1)     AS last_btc,
+                          WHERE t.user_id = u.id
+                            AND t.execution_status = 'executed'
+                          ORDER BY t.ts_utc DESC LIMIT 1)                            AS last_portfolio,
+                      (SELECT COALESCE(SUM(t.open_qty), 0.0) FROM trades t
+                          WHERE t.user_id = u.id
+                            AND t.action = 'BUY'
+                            AND t.execution_status = 'executed')                     AS last_btc,
                       (SELECT t.usdt_after     FROM trades t
-                          WHERE t.user_id = u.id ORDER BY t.ts_utc DESC LIMIT 1)     AS last_usdt,
+                          WHERE t.user_id = u.id
+                            AND t.execution_status = 'executed'
+                          ORDER BY t.ts_utc DESC LIMIT 1)                            AS last_usdt,
                       (SELECT t.btc_price      FROM trades t
-                          WHERE t.user_id = u.id ORDER BY t.ts_utc DESC LIMIT 1)     AS last_btc_price
+                          WHERE t.user_id = u.id
+                            AND t.execution_status = 'executed'
+                          ORDER BY t.ts_utc DESC LIMIT 1)                            AS last_btc_price
                FROM users u
                ORDER BY u.created_at DESC"""
         ).fetchall()

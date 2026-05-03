@@ -23,10 +23,26 @@ def _executed(rows: list[dict]) -> list[dict]:
 
 
 def _cumulative_pnl(rows: list[dict]) -> float:
+    """Latest cumulative P&L from EXECUTED trades only.
+
+    Layer-1 reconciliation marks suspicious BUY rows as
+    `reconciliation_pending` with `open_qty=0`, but their
+    `cumulative_pnl_usdt` is the snapshot at write-time and may carry a
+    phantom loss (e.g. row #7's −524.03 vs. the live drawdown limit −300).
+    Reading rows[-1] blindly let those rows trip the drawdown gate and
+    block all trading. Filter to executed rows and use the latest of
+    those; return 0.0 if none exist.
+    """
     if not rows:
         return 0.0
+    last_executed = next(
+        (r for r in reversed(rows) if r.get("execution_status") == "executed"),
+        None,
+    )
+    if last_executed is None:
+        return 0.0
     try:
-        return float(rows[-1].get("cumulative_pnl_usdt") or 0)
+        return float(last_executed.get("cumulative_pnl_usdt") or 0)
     except (ValueError, TypeError):
         return 0.0
 

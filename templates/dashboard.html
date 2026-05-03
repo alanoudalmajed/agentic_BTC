@@ -113,7 +113,7 @@
     <span id="legend-dca"  class="hidden flex items-center gap-1"><span class="inline-block w-3 border-t-2 border-dotted border-tertiary"></span> DCA</span>
     <span id="legend-cash" class="hidden flex items-center gap-1"><span class="inline-block w-3 border-t border-dotted border-ink-tertiary"></span> Cash only</span>
     <button id="btn-toggle-benchmarks" type="button"
-            class="inline-flex items-center gap-1 text-ink-secondary font-medium hover:text-primary ml-auto">
+            class="inline-flex items-center gap-1 text-label text-ink-secondary font-semibold hover:text-primary ml-auto">
       <span id="btn-toggle-benchmarks-label">+ Compare more</span>
     </button>
   </div>
@@ -128,7 +128,7 @@
      the full Past Trades table as the default visible activity section;
      the full table sits collapsed below Performance Insights for users
      who want to dig. Rendered by _renderRecent() in the loadAll path. -->
-<section class="bg-white dark:bg-dk-card rounded-xl shadow-sm border border-border-default dark:border-dk-border overflow-hidden mb-4">
+<section class="bg-white dark:bg-dk-card rounded-xl shadow-sm border border-border-default dark:border-dk-border overflow-hidden mb-6">
   <div class="px-4 py-3 border-b border-border-default dark:border-dk-border flex items-center justify-between">
     <h3 class="text-heading text-ink-primary dark:text-on-surface">Recent Activity</h3>
     <span class="text-label text-ink-tertiary">last 5 trades</span>
@@ -146,7 +146,7 @@
      gap-to-Buy&Hold sentence and the secondary KPIs (Total Trades,
      Current Streak, Avg Trade Size) that used to occupy hero cards.
      Rendered by _renderInsights() in the loadAll path. -->
-<section class="bg-white dark:bg-dk-card rounded-xl shadow-sm border border-border-default dark:border-dk-border p-4 sm:p-5 mb-4">
+<section class="bg-white dark:bg-dk-card rounded-xl shadow-sm border border-border-default dark:border-dk-border p-4 sm:p-5 mb-6">
   <h3 class="text-heading text-ink-primary dark:text-on-surface mb-3">Performance Insights</h3>
   <ul id="perf-insights-list" class="space-y-2 text-body text-ink-primary dark:text-on-surface">
     {% for _ in range(3) %}
@@ -160,7 +160,7 @@
      collapsed <details> so the default page focuses on Recent Activity
      above. The table HTML is still rendered into the DOM so click
      handlers attach as before; expanding the section just reveals it. -->
-<details id="full-trade-history" class="mb-4 group">
+<details id="full-trade-history" class="mb-6 group">
   <summary class="cursor-pointer list-none select-none flex items-center gap-2 px-4 py-3 bg-white dark:bg-dk-card rounded-xl shadow-sm border border-border-default dark:border-dk-border hover:border-primary transition-colors">
     <span class="material-symbols-outlined text-[18px] text-ink-tertiary transition-transform group-open:rotate-90">chevron_right</span>
     <span class="text-heading text-ink-primary dark:text-on-surface">Full trade history</span>
@@ -908,45 +908,86 @@ async function loadAll(forceRefresh = true) {
   // since the last closed trade — confused users into thinking the numbers
   // were wrong. We anchor Profit to the live portfolio instead, and surface
   // the unrealized component as a small detail line so users see the split.
-  const last   = rows[rows.length - 1];
+  //
+  // Source-safety: the realised-pnl detail line below reads
+  // `last.cumulative_pnl_usdt`. On a `reconciliation_pending` tail row
+  // that field is a phantom-loss snapshot from the suspect BUY (e.g. row
+  // #7 showing −524 against a real cumulative of +225). Pin `last` to
+  // the most recent *executed* row so reconciliation_pending tails can't
+  // poison the realised/unrealized split. And when /api/wallet is
+  // unavailable, render Total Profit / Total Return as `--` rather than
+  // falling back to a number that could be poisoned by row #7.
+  const lastExecuted = (() => {
+    for (let i = rows.length - 1; i >= 0; i--) {
+      if ((rows[i].execution_status || '').toLowerCase() === 'executed') return rows[i];
+    }
+    return null;
+  })();
+  const last = lastExecuted || rows[rows.length - 1];
   const startCapEarly = parseFloat(rows[0].portfolio_before || rows[0].portfolio_after || 0);
   const livePortfolio = (walletRes.status === 'fulfilled' && !walletRes.value.error)
     ? parseFloat(walletRes.value.portfolio || 0) : null;
   const realisedPnl = parseFloat(last.cumulative_pnl_usdt || 0);
   const totalProfit = (livePortfolio != null && startCapEarly > 0)
     ? (livePortfolio - startCapEarly)
-    : realisedPnl;
-  $('stat-pnl').textContent = (totalProfit >= 0 ? '+' : '') + fmt(totalProfit);
-  $('stat-pnl').className   = 'text-3xl tabular font-semibold ' + (totalProfit >= 0 ? 'text-tertiary' : 'text-error');
+    : null;
+  if (totalProfit != null) {
+    $('stat-pnl').textContent = (totalProfit >= 0 ? '+' : '') + fmt(totalProfit);
+    // KPI accent rule: positive → tertiary, negative → error, zero → neutral
+    // primary text. Keeps the six KPI cards reading from the same playbook.
+    $('stat-pnl').className   = 'text-3xl tabular font-semibold ' + (
+        totalProfit > 0 ? 'text-tertiary'
+      : totalProfit < 0 ? 'text-error'
+      :                   'text-ink-primary dark:text-on-surface');
+  } else {
+    $('stat-pnl').textContent = '--';
+    $('stat-pnl').className   = 'text-3xl tabular font-semibold text-ink-secondary';
+  }
 
   // ROI must be computed here — the headline block below references it before
   // the original declaration further down (which was a temporal-dead-zone
   // bug that aborted the whole render and left stat-streak / stat-avgpos /
   // stat-roi stuck on their loading skeletons).
-  const roi = startCapEarly > 0 ? (totalProfit / startCapEarly) * 100 : 0;
-  $('stat-roi').textContent = (roi >= 0 ? '+' : '') + roi.toFixed(2) + '%';
-  $('stat-roi').className   = 'text-3xl tabular font-semibold ' + (roi >= 0 ? 'text-tertiary' : 'text-error');
-  _renderRoiVsSystem(roi);
+  const roi = (totalProfit != null && startCapEarly > 0) ? (totalProfit / startCapEarly) * 100 : null;
+  if (roi != null) {
+    $('stat-roi').textContent = (roi >= 0 ? '+' : '') + roi.toFixed(2) + '%';
+    // Same accent rule as Total P&L — positive/negative/zero → tertiary/error/neutral.
+    $('stat-roi').className   = 'text-3xl tabular font-semibold ' + (
+        roi > 0 ? 'text-tertiary'
+      : roi < 0 ? 'text-error'
+      :           'text-ink-primary dark:text-on-surface');
+    _renderRoiVsSystem(roi);
+  } else {
+    $('stat-roi').textContent = '--';
+    $('stat-roi').className   = 'text-3xl tabular font-semibold text-ink-secondary';
+    _renderRoiVsSystem(0);
+  }
 
   // Realized vs unrealized split — the unrealized portion is whatever is left
   // after subtracting the closed-trade cumulative from the live total. Surface
   // it only when the gap is meaningful (>$0.50) so we don't spam users with
-  // noise from rounding.
-  const unrealised = totalProfit - realisedPnl;
+  // noise from rounding. Skip entirely when totalProfit is unavailable
+  // (wallet down) — we'd be subtracting from `--`.
   const detailEl = $('stat-pnl-detail');
   if (detailEl) {
-    if (Math.abs(unrealised) >= 0.5) {
-      const rSign = realisedPnl >= 0 ? '+' : '−';
-      const uSign = unrealised  >= 0 ? '+' : '−';
-      // Compact one-line format keeps cents intact while fitting the
-      // narrow KPI card (~246px on lg). Full prose still available on
-      // hover via the title attribute.
-      const compact = `${rSign}$${fmt(Math.abs(realisedPnl))} realised · ${uSign}$${fmt(Math.abs(unrealised))} open`;
-      detailEl.textContent = compact;
-      detailEl.setAttribute('title', `Realised ${rSign}$${fmt(Math.abs(realisedPnl))} · Unrealised ${uSign}$${fmt(Math.abs(unrealised))}`);
-    } else {
+    if (totalProfit == null) {
       detailEl.innerHTML = '&nbsp;';
       detailEl.removeAttribute('title');
+    } else {
+      const unrealised = totalProfit - realisedPnl;
+      if (Math.abs(unrealised) >= 0.5) {
+        const rSign = realisedPnl >= 0 ? '+' : '−';
+        const uSign = unrealised  >= 0 ? '+' : '−';
+        // Compact one-line format keeps cents intact while fitting the
+        // narrow KPI card (~246px on lg). Full prose still available on
+        // hover via the title attribute.
+        const compact = `${rSign}$${fmt(Math.abs(realisedPnl))} realised · ${uSign}$${fmt(Math.abs(unrealised))} open`;
+        detailEl.textContent = compact;
+        detailEl.setAttribute('title', `Realised ${rSign}$${fmt(Math.abs(realisedPnl))} · Unrealised ${uSign}$${fmt(Math.abs(unrealised))}`);
+      } else {
+        detailEl.innerHTML = '&nbsp;';
+        detailEl.removeAttribute('title');
+      }
     }
   }
   const executed = rows.filter(r => r.execution_status === 'executed' && (r.action === 'BUY' || r.action === 'SELL'));
@@ -954,12 +995,20 @@ async function loadAll(forceRefresh = true) {
   // from the hero — their values now appear as sentence fragments in
   // Performance Insights. Computations remain so Insights can read them;
   // DOM writes are null-guarded for the case where elements don't exist.
+  //
+  // Source-safety: "Total Trades" used to be `rows.length`, which included
+  // reconciliation_pending / skipped / error rows — so a Layer-1-flagged
+  // suspect BUY (e.g. row #7) was counted as a real trade. Restrict the
+  // count to rows with `execution_status='executed'` (BUY, SELL, or
+  // executed HOLD). Other status values are surfaced separately in the
+  // detail line as "wait/pending" so the information isn't lost.
+  const totalCount = rows.filter(r => r.execution_status === 'executed').length;
   const totalEl = $('stat-total');
-  if (totalEl) totalEl.textContent = rows.length;
+  if (totalEl) totalEl.textContent = totalCount;
   const totalDetail = $('stat-total-detail');
   if (totalDetail) {
-    const waits = rows.length - executed.length;
-    totalDetail.textContent = `${executed.length} executed${waits > 0 ? ` · ${waits} wait` : ''}`;
+    const waits = rows.length - totalCount;
+    totalDetail.textContent = `${executed.length} BUY/SELL${waits > 0 ? ` · ${waits} wait` : ''}`;
   }
   // Win Rate (closed) — only count trades that actually realised a P&L.
   // Open BUY positions show mark-to-market and would otherwise let the
@@ -1000,15 +1049,24 @@ async function loadAll(forceRefresh = true) {
   // closed trades (would just say "0% of 0").
   const headlineEl = $('dashboard-headline');
   if (headlineEl) {
-    const dir   = totalProfit >= 0 ? 'Up' : 'Down';
-    const cls   = totalProfit >= 0 ? 'text-tertiary' : 'text-error';
-    const money = '$' + fmt(Math.abs(totalProfit));
-    const pct   = (totalProfit >= 0 ? '+' : '−') + Math.abs(roi).toFixed(2) + '%';
-    let html =
-      `<span class="${cls} font-semibold">${dir} ${money} (${pct})</span>` +
-      ` over <span class="font-semibold">${rows.length}</span> trade${rows.length === 1 ? '' : 's'}`;
-    if (closed.length) html += ` · <span class="font-semibold">${wr}%</span> win rate`;
-    headlineEl.innerHTML = html;
+    if (totalProfit == null) {
+      // Wallet unavailable — don't fabricate a "Up/Down $X" headline from
+      // a poisoned cumulative_pnl_usdt; show neutral copy instead.
+      let html = `<span class="text-ink-secondary">Live performance unavailable</span>` +
+                 ` · <span class="font-semibold">${rows.length}</span> trade${rows.length === 1 ? '' : 's'}`;
+      if (closed.length) html += ` · <span class="font-semibold">${wr}%</span> win rate`;
+      headlineEl.innerHTML = html;
+    } else {
+      const dir   = totalProfit >= 0 ? 'Up' : 'Down';
+      const cls   = totalProfit >= 0 ? 'text-tertiary' : 'text-error';
+      const money = '$' + fmt(Math.abs(totalProfit));
+      const pct   = (totalProfit >= 0 ? '+' : '−') + Math.abs(roi).toFixed(2) + '%';
+      let html =
+        `<span class="${cls} font-semibold">${dir} ${money} (${pct})</span>` +
+        ` over <span class="font-semibold">${rows.length}</span> trade${rows.length === 1 ? '' : 's'}`;
+      if (closed.length) html += ` · <span class="font-semibold">${wr}%</span> win rate`;
+      headlineEl.innerHTML = html;
+    }
   }
 
   // Biggest Win / Biggest Loss cards were removed from the dashboard;
@@ -1155,16 +1213,23 @@ async function loadAll(forceRefresh = true) {
   // meaningful (>0.5pp). Always shown when we have a window to summarise.
   const noteEl = $('perf-gap-note');
   const noteTx = $('perf-gap-text');
-  const absLabel = `${totalProfit >= 0 ? 'Up' : 'Down'} $${fmt(Math.abs(totalProfit))} (${totalProfit >= 0 ? '+' : '−'}${Math.abs(roi).toFixed(1)}%)`;
-  let msg = absLabel + '.';
-  if (vsHodl != null && Math.abs(vsHodl) >= 0.5) {
-    const gap = Math.abs(vsHodl).toFixed(1);
-    if (vsHodl >= 0)                              msg = `${absLabel} · ahead of Buy & Hold by ${gap}pp.`;
-    else if (hodlRoi != null && hodlRoi > 0)      msg = `${absLabel} · Buy & Hold ran ${gap}pp further this rally; HOLD periods reduced exposure.`;
-    else                                          msg = `${absLabel} · softer drawdown than Buy & Hold by ${gap}pp.`;
+  if (totalProfit == null) {
+    // Wallet unavailable — skip the absolute-profit caption rather than
+    // computing it from a possibly-poisoned cumulative_pnl_usdt.
+    noteTx.textContent = 'Live performance unavailable — figures will return when /api/wallet recovers.';
+    noteEl.classList.remove('hidden');
+  } else {
+    const absLabel = `${totalProfit >= 0 ? 'Up' : 'Down'} $${fmt(Math.abs(totalProfit))} (${totalProfit >= 0 ? '+' : '−'}${Math.abs(roi).toFixed(1)}%)`;
+    let msg = absLabel + '.';
+    if (vsHodl != null && Math.abs(vsHodl) >= 0.5) {
+      const gap = Math.abs(vsHodl).toFixed(1);
+      if (vsHodl >= 0)                              msg = `${absLabel} · ahead of Buy & Hold by ${gap}pp.`;
+      else if (hodlRoi != null && hodlRoi > 0)      msg = `${absLabel} · Buy & Hold ran ${gap}pp further this rally; HOLD periods reduced exposure.`;
+      else                                          msg = `${absLabel} · softer drawdown than Buy & Hold by ${gap}pp.`;
+    }
+    noteTx.textContent = msg;
+    noteEl.classList.remove('hidden');
   }
-  noteTx.textContent = msg;
-  noteEl.classList.remove('hidden');
 
   // ── Section renderers (post-stats, pre-chart) ───────────────────────
   // These three populate the new IA sections (hero Last Decision card,
@@ -2068,7 +2133,15 @@ function _renderTradesTable() {
     // Original index in _rows so the click handler can open the right modal.
     const idx   = _rows.indexOf(r);
     const ac    = r.action === 'BUY' ? 'text-tertiary' : r.action === 'SELL' ? 'text-error' : 'text-warn';
-    const sc    = r.execution_status === 'executed' ? 'text-tertiary' : 'text-ink-secondary';
+    // Status pill — mirrors the modal/Recent Activity styling so DONE/SKIPPED/
+    // ERROR/RECONCILING look consistent across the dashboard.
+    const statusKey = (r.execution_status || '').toLowerCase();
+    const statusLabel = STATUS_LABELS[statusKey] || (r.execution_status || '--');
+    const statusCls =
+        statusKey === 'executed' ? 'bg-tertiary-soft text-tertiary'
+      : statusKey === 'skipped'  ? 'bg-warn-bg text-warn'
+      : statusKey === 'error'    ? 'bg-error-bg text-error'
+      : 'bg-surface dark:bg-dk-bg text-ink-secondary';
     const posBuy  = r.position_buy_pct  ? Math.round(parseFloat(r.position_buy_pct)  * 100) + '%' : '--';
     const posSell = r.position_sell_pct ? Math.round(parseFloat(r.position_sell_pct) * 100) + '%' : '--';
     const posStr  = r.action === 'BUY' ? posBuy : r.action === 'SELL' ? posSell : '--';
@@ -2119,9 +2192,9 @@ function _renderTradesTable() {
       <td class="px-4 py-3 text-numeric tabular text-ink-primary dark:text-on-surface">${amountUsdt != null ? '$' + fmt(amountUsdt) : '--'}</td>
       <td class="px-4 py-3 text-numeric tabular">${posStr}${volBadge}</td>
       <td class="px-4 py-3 text-numeric tabular ${unrealCls}">${unrealStr}</td>
-      <td class="px-4 py-3 ${sc} uppercase text-micro">
+      <td class="px-4 py-3">
         <span class="inline-flex items-center gap-1">
-          ${STATUS_LABELS[(r.execution_status || '').toLowerCase()] || (r.execution_status || '--')}
+          <span class="px-2 py-0.5 rounded-md text-micro uppercase font-semibold ${statusCls}">${statusLabel}</span>
           <span class="material-symbols-outlined text-[14px] text-ink-tertiary opacity-0 group-hover:opacity-100 transition-opacity">chevron_right</span>
         </span>
       </td>
