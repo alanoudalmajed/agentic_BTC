@@ -2,6 +2,7 @@
 {% block title %}Admin · Decisions · MetaBTC{% endblock %}
 
 {% block content %}
+{% set active_admin = "decisions" %}
 {% include "partials/_admin_header.html" %}
 
 <section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 mb-3">
@@ -82,7 +83,7 @@
     const explanation  = tryParse(row.explanation_json);
 
     return `
-      <details class="py-3" ${idx === 0 ? 'open' : ''}>
+      <details class="py-3">
         <summary class="flex flex-wrap items-baseline gap-3 cursor-pointer list-none">
           <span class="text-numeric tabular text-ink-primary dark:text-on-surface">${escapeHtml(date)}</span>
           <span class="text-label font-semibold ${action === 'BUY' ? 'text-tertiary' : action === 'SELL' ? 'text-error' : 'text-ink-secondary'}">${escapeHtml(action)}</span>

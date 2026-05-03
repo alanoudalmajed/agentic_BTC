@@ -3,22 +3,8 @@
 {% block title %}Users · Admin | MetaBTC{% endblock %}
 
 {% block content %}
-
-<header class="flex flex-col sm:flex-row sm:items-end justify-between mb-6 gap-3">
-  <div>
-    <p class="text-micro uppercase text-ink-secondary tracking-wider mb-1">Admin · User management</p>
-    <h1 class="text-display text-ink-primary dark:text-on-surface">Users</h1>
-  </div>
-  <div class="flex items-center gap-2">
-    <span class="inline-flex items-center gap-1 px-3 py-2 rounded-md text-micro uppercase tracking-wider bg-admin-bg text-admin border border-admin/40">
-      <span class="material-symbols-outlined text-[14px]">shield_person</span>
-      Admin only
-    </span>
-    <button id="btn-refresh" class="btn-control bg-white dark:bg-dk-card border border-border-default dark:border-dk-border hover:border-primary transition-colors text-ink-primary dark:text-on-surface disabled:opacity-50 disabled:cursor-not-allowed">
-      <span id="btn-refresh-icon" class="material-symbols-outlined text-[14px]">refresh</span><span id="btn-refresh-label">Refresh</span>
-    </button>
-  </div>
-</header>
+{% set active_admin = "users" %}
+{% include "partials/_admin_header.html" %}
 
 <!-- ── Forbidden state (rendered when /api/admin/users returns 401/403) ───── -->
 <div id="forbidden-state" class="hidden bg-error-bg dark:bg-[#1a0c0c] border border-error/40 rounded-xl p-6 text-center">
@@ -94,9 +80,14 @@
 
 <!-- ── Table ──────────────────────────────────────────────────────────────── -->
 <div class="bg-white dark:bg-dk-card rounded-xl border border-border-default dark:border-dk-border overflow-hidden">
-  <div class="px-4 py-3 border-b border-border-default dark:border-dk-border flex items-center justify-between">
+  <div class="px-4 py-3 border-b border-border-default dark:border-dk-border flex items-center justify-between gap-3">
     <h3 class="text-body font-semibold text-ink-primary dark:text-on-surface">User roster</h3>
-    <span class="text-label text-ink-secondary" id="row-count">--</span>
+    <div class="flex items-center gap-3">
+      <span class="text-label text-ink-secondary" id="row-count">--</span>
+      <button id="btn-refresh" class="btn-control bg-white dark:bg-dk-card border border-border-default dark:border-dk-border hover:border-primary transition-colors text-ink-primary dark:text-on-surface disabled:opacity-50 disabled:cursor-not-allowed">
+        <span id="btn-refresh-icon" class="material-symbols-outlined text-[14px]">refresh</span><span id="btn-refresh-label">Refresh</span>
+      </button>
+    </div>
   </div>
 
   <div class="overflow-x-auto">

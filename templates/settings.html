@@ -183,6 +183,14 @@
       <span id="risk-state" class="inline-block px-2 py-1 rounded-full text-micro uppercase bg-surface dark:bg-dk-bg text-ink-secondary">--</span>
     </div>
 
+    <!-- Recovery hint — only revealed when the safety rail has tripped. Pairs
+         with the Resume button at the bottom of this card so the user knows
+         what to do next instead of being stuck staring at "Paused (triggered)". -->
+    <p id="risk-paused-hint" class="hidden mb-3 p-3 rounded-md bg-warn-bg dark:bg-[#1a170c] text-warn text-label flex items-start gap-2">
+      <span class="material-symbols-outlined text-[16px] mt-0.5 flex-shrink-0">info</span>
+      <span>To resume, reset your stop-loss settings below.</span>
+    </p>
+
     <!-- Trigger / current strip — replaces the hidden placeholders so the
          user sees what the safety rail will actually do. JS in
          loadRiskState() (template script) computes:
@@ -587,6 +595,7 @@ async function loadRiskState() {
     else                  setRiskState('armed');
 
     $('risk-unpause').classList.toggle('hidden', !r.paused);
+    $('risk-paused-hint')?.classList.toggle('hidden', !r.paused);
   } catch (e) {
     setRiskState('off');
   }
@@ -711,9 +720,13 @@ function paintUserCard() {
   sw.classList.toggle('opacity-50', joinBlocked);
   sw.classList.toggle('cursor-not-allowed', joinBlocked);
 
+  // When the toggle is disabled because admins haven't set any slots, swap
+  // the generic "Auto-trade is off" line for one that explains the silence.
   next.textContent = _user_auto_on
     ? 'Your wallet is included in scheduled runs.'
-    : 'Auto-trade is off.';
+    : (joinBlocked
+        ? "No scheduled runs yet — admins haven't set times."
+        : 'Auto-trade is off.');
 }
 
 async function toggleUserAuto() {

@@ -97,9 +97,12 @@
     <h2 class="text-heading text-ink-primary dark:text-on-surface">Step 2 — What we'd do</h2>
   </div>
 
-  <!-- Hidden meta IDs — see comment below. Pulled out of the grid so they
-       don't influence layout. -->
-  <div class="hidden" aria-hidden="true">
+  <!-- Admin diagnostic placeholders — meta thresholds & confidence-to-act
+       targets that the JS writes into. Wrapped in `.admin-only` (not just
+       inline `hidden`) so the gating follows the same CSS pattern used
+       elsewhere in the app for consistency. Still visually hidden via
+       `hidden` since these spans are read by JS, not surfaced as UI. -->
+  <div class="admin-only hidden" aria-hidden="true">
     <span id="meta-buy-pct">--</span>
     <span id="meta-sell-pct">--</span>
     <span id="meta-vol">--</span>
@@ -188,8 +191,10 @@
 
         <!-- Admin diagnostic state — kept as hidden placeholders so existing
              JS writes (mgr-score, mgr-status-tag, mgr-reason, etc.) don't
-             error. The visible footer/reason block was removed by request. -->
-        <div class="hidden" aria-hidden="true">
+             error. Wrapped in `.admin-only` so the gating uses the same CSS
+             pattern as the rest of the app; `hidden` keeps the container
+             invisible for everyone since these spans feed JS, not UI. -->
+        <div class="admin-only hidden" aria-hidden="true">
           <span id="mgr-score">--</span>
           <span id="mgr-score-pct">--</span>
           <span id="mgr-active-count">--</span>

@@ -2,6 +2,7 @@
 {% block title %}Admin · Overview · MetaBTC{% endblock %}
 
 {% block content %}
+{% set active_admin = "home" %}
 {% include "partials/_admin_header.html" %}
 
 {# System-health KPI strip — sourced from /api/admin/system_health #}

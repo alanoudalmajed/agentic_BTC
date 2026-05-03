@@ -121,7 +121,7 @@
       </div>
       <p class="text-micro text-ink-tertiary tabular" id="trust-summary-line">—</p>
     </div>
-    <p class="text-label text-ink-secondary mb-3">Meta gives each agent a weight based on its recent accuracy — stronger agents have a bigger say in the next trade.</p>
+    <p class="text-label text-ink-secondary mb-3">Higher weight means the system trusts that signal more this week. Meta sets these from each agent's recent accuracy.</p>
 
     <div id="consensus-bar"
          class="flex h-2 rounded-full overflow-hidden border border-border-default dark:border-dk-border bg-surface dark:bg-dk-bg mb-3"></div>
@@ -161,7 +161,7 @@
         <span id="rules-source"
               class="text-micro uppercase tracking-wider bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-secondary px-2 py-0.5 rounded">—</span>
       </div>
-      <p class="text-label text-ink-secondary mb-4">Then Meta tunes the confidence required to act — based on the manager's read of recent market behaviour.</p>
+      <p class="text-label text-ink-secondary mb-4">The threshold is the confidence level the system needs before it acts. Below this number, the next trade is HOLD.</p>
 
       <!-- Hero: a single confidence value (BUY threshold == SELL threshold
            in the backend; act_confidence mirrors around 0.5). Showing it
@@ -191,7 +191,7 @@
         </div>
         <span class="text-micro uppercase tracking-wider text-ink-tertiary">Auto · Weekly</span>
       </div>
-      <p class="text-label text-ink-secondary mb-4">Finally, Meta sets how much of the wallet the next trade will use — bigger when conviction is strong, smaller when it's not.</p>
+      <p class="text-label text-ink-secondary mb-4">The position size is how much of the wallet the next trade will use — larger when the system is more confident, smaller when it isn't.</p>
 
       <!-- Two stacked rows: BUY (green) and SELL (red). Big number is the
            hero; range below is small context. renderRulesAndRisk() writes

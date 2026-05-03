@@ -2,6 +2,7 @@
 {% block title %}Admin · Scheduler · MetaBTC{% endblock %}
 
 {% block content %}
+{% set active_admin = "scheduler" %}
 {% include "partials/_admin_header.html" %}
 
 {# Hardened client gate: shell renders `hidden` and only un-hides after
