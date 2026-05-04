@@ -15,10 +15,12 @@
          a connected Binance wallet to make sense; app.js hides them and
          bounces direct visits to /settings until keys are saved. -->
     <div class="hidden md:flex items-center gap-1">
+      {# /dashboard was a token-preview placeholder and is now redirected to /,
+         so it's removed from the nav to stop offering users a duplicate
+         destination. The Overview link covers that role. #}
       {% set links = [
         ('/',          'dashboard',    'Overview',  false),
         ('/execute',   'analysis',     'Trade',     false),
-        ('/dashboard', 'history',      'Dashboard', true),
         ('/meta',      'meta',         'Meta Agent', true),
         ('/settings',  'settings',     'Settings',  false),
         ('/landing',   'landing',      'About',     false),
@@ -113,9 +115,6 @@
             </a>
             <a href="/admin/decisions" class="block px-3 py-2 rounded hover:bg-admin-bg dark:hover:bg-[#2a1f4a] text-admin">
               <span class="material-symbols-outlined text-[16px] mr-2">checklist</span>Decisions
-            </a>
-            <a href="/admin/scheduler" class="block px-3 py-2 rounded hover:bg-admin-bg dark:hover:bg-[#2a1f4a] text-admin">
-              <span class="material-symbols-outlined text-[16px] mr-2">schedule</span>Scheduler
             </a>
           </div>
           <button id="btn-logout"

@@ -64,21 +64,28 @@
 
 <!-- BTC candlestick chart moved to /overview as the page anchor. -->
 
-<!-- ─── STEP 1: ANALYSIS ─────────────────────────────────────────── -->
+<!-- ─── STEP 1: ANALYSIS ───────────────────────────────────────────
+     Per-agent breakdown is visible to every user as a clean summary
+     (icon, name, status, signal, confidence, why). Admins additionally
+     get an in-card collapsible "Admin details" block (`admin-only`)
+     with the API endpoint, input, output, prompt, and metadata pulled
+     from `_inspectorState`. The deeper Inspector drawer below the page
+     is still available for copy/expand workflows. -->
 <section id="step-analysis" class="mb-6">
   <div class="flex items-center gap-2 mb-4">
     <div id="step1-num" class="w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center text-label font-semibold">1</div>
     <h2 class="text-heading text-ink-primary dark:text-on-surface">Step 1 — What each Agent sees</h2>
     <span class="text-micro tabular text-ink-tertiary ml-auto" id="step1-status">4 Agents · parallel</span>
-    <!-- Admin-only Inspector trigger. Lives next to the section title (not the
-         primary CTA) so it doesn't compete with "Run Analysis" — Proximity
-         principle: it operates on the agents, sits with the agents. -->
+    <!-- Admin-only deep-inspect link. De-emphasised (text link, not a
+         button) because the per-card "Admin details" collapsible now
+         covers the common forensic case inline. The drawer keeps its
+         value for copy-friendly + full-prompt workflows. -->
     <button id="btn-inspector"
-            class="admin-only ml-2 px-3 py-1 text-label font-semibold rounded-md border border-border-default dark:border-dk-border text-ink-secondary hover:text-ink-primary hover:border-ink-secondary dark:hover:text-on-surface flex items-center gap-1 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            class="admin-only ml-2 text-micro font-medium text-ink-tertiary hover:text-ink-primary dark:hover:text-on-surface inline-flex items-center gap-1 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             disabled
             title="Run analysis first to populate inspector data">
       <span class="material-symbols-outlined text-[14px]">manage_search</span>
-      Inspect agent data
+      Open full inspector
     </button>
   </div>
 
@@ -93,8 +100,12 @@
      analysis. -->
 <section id="step-decision" class="mb-6 hidden transition-opacity duration-500">
   <div class="flex items-center gap-2 mb-4">
-    <div id="step2-num" class="w-6 h-6 rounded-full bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-tertiary flex items-center justify-center text-label font-semibold">2</div>
-    <h2 class="text-heading text-ink-primary dark:text-on-surface">Step 2 — What we'd do</h2>
+    <!-- Step number is only meaningful in admin view, where Step 1 is also
+         visible above. Regular users see Step 2 as the only step on the page,
+         so the "2" badge + "Step 2 —" prefix would be a dangling reference. -->
+    <div id="step2-num" class="admin-only w-6 h-6 rounded-full bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-tertiary flex items-center justify-center text-label font-semibold">2</div>
+    <h2 class="admin-only text-heading text-ink-primary dark:text-on-surface">Step 2 — What we'd do</h2>
+    <h2 class="user-only text-heading text-ink-primary dark:text-on-surface">What we'd do</h2>
   </div>
 
   <!-- Admin diagnostic placeholders — meta thresholds & confidence-to-act
@@ -123,7 +134,7 @@
       <div class="flex items-center justify-between mb-3">
         <div class="flex items-center gap-2">
           <span class="material-symbols-outlined text-primary text-[18px]">how_to_vote</span>
-          <h3 class="text-heading text-ink-primary dark:text-on-surface">Agent votes<span class="help-icon" data-tip="Each Agent's signal = direction (Bullish or Bearish) × confidence × weight.">?</span></h3>
+          <h3 class="text-heading text-ink-primary dark:text-on-surface">Agent votes<span class="help-icon" data-tip="Each agent picks a direction (Bullish or Bearish) and how strongly. Meta's trust weight scales their impact on the final Score.">?</span></h3>
         </div>
         <span id="meta-badge" class="text-micro uppercase px-2 py-1 rounded-md bg-surface dark:bg-dk-bg text-ink-secondary">waiting</span>
       </div>
@@ -158,14 +169,15 @@
         <div class="text-center">
           <p id="mgr-action" class="text-display text-ink-tertiary leading-none mb-2">--</p>
           <p class="text-body font-semibold text-ink-secondary mb-4">
+            <span class="mr-1">Score<span class="help-icon" data-tip="The Score is normalized from the weighted agent signal: ((Σ contribution / Σ weight) + 1) / 2. A raw signal of -1 becomes 0%, 0 becomes 50%, and +1 becomes 100%.">?</span></span>
             <span id="mgr-confidence" class="text-ink-primary dark:text-on-surface">--</span>
-            <span class="mx-1">confident ·</span>
+            <span class="mx-1">·</span>
             <span id="mgr-direction" class="lowercase">--</span>
           </p>
         </div>
 
         <!-- Threshold bar — primary visual evidence (moved above secondary content) -->
-        <div class="w-full mb-4" title="Acts only when confidence reaches the Bullish or Bearish edge">
+        <div class="w-full mb-4" title="Acts only when the score crosses into the Bullish or Bearish edge.">
           <div class="relative h-2 rounded-full overflow-hidden bg-ink-tertiary/20 dark:bg-dk-bg">
             <div id="conf-bar-bearish" class="bg-error/80 absolute left-0 top-0 bottom-0" style="width:15%"></div>
             <div id="conf-bar-bullish" class="bg-tertiary/80 absolute right-0 top-0 bottom-0" style="width:15%"></div>
@@ -617,14 +629,56 @@ const AGENTS = [
         </div>
       </div>
       <!-- Why — first reason visible by default; "Show details" reveals the
-           rest. Admin Fields / Raw API Input / Raw LLM Output blocks were
-           removed from the card body to reduce visual weight; all that data
-           is still available to admins via the Inspector drawer (button at
-           the top-right of the agent grid). -->
+           rest. Visible to every user. -->
       <div class="mt-3 pt-3 border-t border-border-default dark:border-dk-border">
         <p class="text-micro uppercase text-ink-secondary mb-2">Why</p>
         <div id="${a.id}-reasons" class="text-label text-ink-primary dark:text-on-surface leading-relaxed"><span class="text-ink-secondary italic">Run analysis to see why.</span></div>
       </div>
+
+      <!-- Admin details — collapsed by default. Hidden from regular users via
+           .admin-only CSS. Populated from _inspectorState[id] by
+           _renderAgentAdminDetails(); each block falls back to a compact
+           missing-state line when its field is null. Native <details> means
+           no JS state to manage; chevron rotates via group-open: variant. -->
+      <details class="admin-only group mt-3 pt-3 border-t border-border-default dark:border-dk-border">
+        <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer flex items-center justify-between text-micro uppercase tracking-wider text-ink-secondary hover:text-ink-primary dark:hover:text-on-surface select-none py-1">
+          <span class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-[14px] text-admin" style="font-variation-settings:'FILL' 1">shield_person</span>
+            Admin details
+          </span>
+          <span class="material-symbols-outlined text-[16px] transition-transform group-open:rotate-180">expand_more</span>
+        </summary>
+        <div class="mt-2">
+          {# Compact pre-analysis empty state. Hidden by JS once any field
+             becomes available (input pre-fetched OR agent_done arrives). #}
+          <p id="${a.id}-admin-empty" class="text-label text-ink-tertiary italic py-2">No technical data captured yet. Run analysis to inspect this agent.</p>
+
+          <div id="${a.id}-admin-blocks" class="hidden space-y-2.5">
+            <div>
+              <p class="text-micro uppercase text-ink-tertiary mb-1">API endpoint</p>
+              <p id="${a.id}-admin-endpoint" class="text-micro tabular text-ink-primary dark:text-on-surface break-all"><span class="text-ink-tertiary italic">Not captured yet.</span></p>
+            </div>
+            <div>
+              <p class="text-micro uppercase text-ink-tertiary mb-1">Input data</p>
+              <pre id="${a.id}-admin-input" class="text-micro tabular leading-snug bg-surface dark:bg-dk-bg p-2 rounded-md border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface max-h-40 overflow-auto whitespace-pre-wrap break-words"><span class="text-ink-tertiary italic">No input captured yet.</span></pre>
+            </div>
+            <div>
+              <p class="text-micro uppercase text-ink-tertiary mb-1">Model response</p>
+              <pre id="${a.id}-admin-output" class="text-micro tabular leading-snug bg-surface dark:bg-dk-bg p-2 rounded-md border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface max-h-40 overflow-auto whitespace-pre-wrap break-words"><span class="text-ink-tertiary italic">No output captured yet.</span></pre>
+            </div>
+            <div>
+              <p class="text-micro uppercase text-ink-tertiary mb-1">Prompt</p>
+              <pre id="${a.id}-admin-prompt" class="text-micro tabular leading-snug bg-surface dark:bg-dk-bg p-2 rounded-md border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface max-h-48 overflow-auto whitespace-pre-wrap"><span class="text-ink-tertiary italic">No prompt captured yet.</span></pre>
+            </div>
+            {# Metadata is hidden entirely when null, per spec — small block,
+               not worth the visual weight when empty. #}
+            <div id="${a.id}-admin-meta-wrap" class="hidden">
+              <p class="text-micro uppercase text-ink-tertiary mb-1">Metadata</p>
+              <pre id="${a.id}-admin-meta" class="text-micro tabular leading-snug bg-surface dark:bg-dk-bg p-2 rounded-md border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface max-h-32 overflow-auto whitespace-pre-wrap"></pre>
+            </div>
+          </div>
+        </div>
+      </details>
     </div>`).join('');
 
   // Event delegation for per-card section toggles. One listener on the grid
@@ -668,10 +722,25 @@ const _signalState = { market: {}, news: {}, economic: {}, onchain: {} };
         <div class="flex-1 h-2 bg-surface dark:bg-dk-bg rounded-full overflow-hidden">
           <div class="h-full transition-all duration-500" id="impact-${a.id}-bar" style="width:0"></div>
         </div>
-        <span class="admin-only text-micro tabular text-ink-tertiary" id="impact-${a.id}-val">--</span>
-        <span class="admin-only text-micro tabular text-ink-tertiary" id="impact-${a.id}-conf">--</span>
-        <span class="admin-only text-micro text-ink-tertiary">×</span>
-        <span class="admin-only text-micro tabular text-ink-tertiary" id="impact-${a.id}-w">--</span>
+        <!-- Admin-only diagnostic triplet. Labelled so a reader doesn't try to
+             multiply two adjacent percentages — Contribution is the signed
+             scalar (direction × confidence × weight), Confidence and Weight
+             are the inputs. Each label/value pair is its own span so the
+             label is part of the document and survives screen-reader passes. -->
+        <span class="admin-only text-micro tabular text-ink-tertiary inline-flex items-baseline gap-1" title="Contribution = direction × confidence × weight">
+          <span class="text-ink-secondary">Contribution</span>
+          <span id="impact-${a.id}-val" class="font-semibold">--</span>
+        </span>
+        <span class="admin-only text-micro text-ink-tertiary">·</span>
+        <span class="admin-only text-micro tabular text-ink-tertiary inline-flex items-baseline gap-1">
+          <span class="text-ink-secondary">Confidence</span>
+          <span id="impact-${a.id}-conf">--</span>
+        </span>
+        <span class="admin-only text-micro text-ink-tertiary">·</span>
+        <span class="admin-only text-micro tabular text-ink-tertiary inline-flex items-baseline gap-1">
+          <span class="text-ink-secondary">Weight</span>
+          <span id="impact-${a.id}-w">--</span>
+        </span>
       </div>
     </div>`).join('');
 })();
@@ -1123,7 +1192,7 @@ function resetAnalysisUI() {
   // run is in flight; analysis_complete will bring it to full opacity.
   $('step-decision').classList.remove('hidden');
   $('step-decision').style.opacity = '0.4';
-  $('step2-num').className = 'w-6 h-6 rounded-full bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-tertiary flex items-center justify-center text-label font-semibold';
+  $('step2-num').className = 'admin-only w-6 h-6 rounded-full bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-tertiary flex items-center justify-center text-label font-semibold';
   $('btn-confirm').disabled = true;
   $('btn-confirm').className = 'w-full mt-4 py-3 bg-primary/30 text-on-primary/50 font-semibold text-body rounded-md cursor-not-allowed flex items-center justify-center gap-2';
   $('btn-confirm').innerHTML = '<span class="material-symbols-outlined text-[18px]">check_circle</span> Confirm &amp; Execute';
@@ -1161,6 +1230,7 @@ function fetchAgentInputs() {
         _renderCardInput(id);
         _renderCardOutput(id);
         _renderCardFields(id);
+        _renderAgentAdminDetails(id);
       })
       .catch(e => {
         _inspectorState[id].input = `Failed: ${e.message}`;
@@ -1168,6 +1238,7 @@ function fetchAgentInputs() {
         _renderCardInput(id);
         _renderCardOutput(id);
         _renderCardFields(id);
+        _renderAgentAdminDetails(id);
       });
   });
 }
@@ -1339,6 +1410,7 @@ function handleEvent(d, es) {
         _renderCardInput(d.name);
         _renderCardOutput(d.name);
         _renderCardFields(d.name);
+        _renderAgentAdminDetails(d.name);
       }
       // Feed the per-signal impact panel
       _signalState[d.name] = { ..._signalState[d.name],
@@ -1387,7 +1459,7 @@ function handleEvent(d, es) {
       analysisRunning = false;
       analysisComplete = true;
       $('step-decision').style.opacity = '1';
-      $('step2-num').className = 'w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center text-label font-semibold';
+      $('step2-num').className = 'admin-only w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center text-label font-semibold';
       $('btn-confirm').disabled = false;
       $('btn-confirm').className = 'w-full mt-4 py-3 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-body rounded-md flex items-center justify-center gap-2';
       // Fresh analysis complete → server-side stash is valid, hide the
@@ -1426,11 +1498,9 @@ function handleEvent(d, es) {
       $('mgr-action').className   = 'text-display leading-none mb-2 ' +
         (previewAction === 'BUY' ? 'text-tertiary' : previewAction === 'SELL' ? 'text-error' : 'text-ink-secondary');
 
-      // Confidence = magnitude of conviction = |score − 0.5| × 2. The score
-      // itself is a directional position (0=SELL, 0.5=HOLD, 1=BUY); displaying
-      // it as "X% confident" mislabels strong SELLs as low-confidence.
-      const confidencePct = previewScore != null ? Math.round(Math.abs(previewScore - 0.5) * 200) : null;
-      $('mgr-confidence').textContent = confidencePct != null ? confidencePct + '%' : '--';
+      // Show the raw score (0–100%) so the number the user sees is the same
+      // one compared against the BUY / SELL trigger in the explanation.
+      $('mgr-confidence').textContent = scorePct != null ? scorePct + '%' : '--';
       // Direction reflects the combined score, not the action. HOLD with
       // score 0.81 means "bullish-leaning, below action threshold" — labelling
       // it Neutral misleads. Only the narrow band around 0.50 is truly Neutral.
@@ -1637,8 +1707,7 @@ function restoreLastAnalysis() {
       $('mgr-action').textContent = previewAction;
       $('mgr-action').className   = 'text-display leading-none mb-2 ' +
         (previewAction === 'BUY' ? 'text-tertiary' : previewAction === 'SELL' ? 'text-error' : 'text-ink-secondary');
-      const confidencePct = previewScore != null ? Math.round(Math.abs(previewScore - 0.5) * 200) : null;
-      $('mgr-confidence').textContent = confidencePct != null ? confidencePct + '%' : '--';
+      $('mgr-confidence').textContent = scorePct != null ? scorePct + '%' : '--';
       const _dirLabel = previewScore == null ? '--'
                       : previewScore >= 0.55 ? 'Bullish'
                       : previewScore <= 0.45 ? 'Bearish' : 'Neutral';
@@ -1892,8 +1961,7 @@ async function confirmTrade() {
 
     // Subhead — direction reflects the executed score, not the action label.
     // A HOLD with bullish-leaning score is still bullish; only ~0.50 is Neutral.
-    const confidencePct = isNaN(score) ? null : Math.round(Math.abs(score - 0.5) * 200);
-    $('mgr-confidence').textContent = confidencePct != null ? confidencePct + '%' : '--';
+    $('mgr-confidence').textContent = isNaN(score) ? '--' : scorePct + '%';
     const _dirLabelExec = isNaN(score)   ? '--'
                         : score >= 0.55  ? 'Bullish'
                         : score <= 0.45  ? 'Bearish'
@@ -2007,6 +2075,67 @@ function _setInspectorAvailable() {
 
 function _renderInspectorIfActive(id) {
   if (id === _inspectorActiveTab) _renderInspector(id);
+}
+
+// ── In-card "Admin details" collapsible ─────────────────────────────────────
+// Populates the per-agent admin section in the agent card from the same
+// _inspectorState the drawer uses — single source of truth, no extra fetches.
+// Each block falls back to a compact "Not captured yet." line when its field
+// is null. The whole panel shows a single empty state until ANY field arrives,
+// then swaps to the per-block layout.
+function _renderAgentAdminDetails(id) {
+  const empty   = $(id + '-admin-empty');
+  const blocks  = $(id + '-admin-blocks');
+  if (!empty || !blocks) return;             // user-mode: panel not in DOM
+  const s = _inspectorState[id];
+  const hasAny = !!(s && (s.source || s.input || s.prompt || s.raw || s.fallback_output || s.meta));
+  if (!hasAny) {
+    empty.classList.remove('hidden');
+    blocks.classList.add('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+  blocks.classList.remove('hidden');
+
+  // Helpers — write strings safely (textContent), HTML only for the static
+  // missing-state spans which we control, never user/LLM data.
+  const MISSING = (label) =>
+    `<span class="text-ink-tertiary italic">${label}</span>`;
+  const setPre = (el, value, missingLabel) => {
+    if (!el) return;
+    const str = _fmtInspectorValue(value);
+    if (str == null) { el.innerHTML = MISSING(missingLabel); return; }
+    el.textContent = str;
+  };
+
+  // 1) Endpoint (string) — short value, plain <p>.
+  const epEl = $(id + '-admin-endpoint');
+  if (epEl) {
+    if (s.source) epEl.textContent = String(s.source);
+    else          epEl.innerHTML   = MISSING('Not captured yet.');
+  }
+
+  // 2) Input
+  setPre($(id + '-admin-input'), s.input, 'No input captured yet.');
+
+  // 3) Output — prefer raw LLM output; fall back to the parsed payload.
+  setPre($(id + '-admin-output'), s.raw ?? s.fallback_output, 'No output captured yet.');
+
+  // 4) Prompt
+  setPre($(id + '-admin-prompt'), s.prompt, 'No prompt captured yet.');
+
+  // 5) Metadata — hide the whole block when null (per spec: don't render
+  //    empty boxes for fields that aren't there).
+  const metaWrap = $(id + '-admin-meta-wrap');
+  const metaEl   = $(id + '-admin-meta');
+  if (metaWrap && metaEl) {
+    if (s.meta) {
+      metaWrap.classList.remove('hidden');
+      metaEl.textContent = _fmtInspectorValue(s.meta) ?? '';
+    } else {
+      metaWrap.classList.add('hidden');
+    }
+  }
 }
 
 // Mirror the Inspector's "Input" pane onto the agent card itself (admin-only
@@ -2246,6 +2375,7 @@ function _resetInspectorForRun() {
     _renderCardInput(a.id);
     _renderCardOutput(a.id);
     _renderCardFields(a.id);
+    _renderAgentAdminDetails(a.id);
   });
   if (!$('inspector-drawer').classList.contains('hidden')) {
     _renderInspector(_inspectorActiveTab);

@@ -10,10 +10,11 @@
   </div>
 
   <nav class="p-3 space-y-1">
+    {# /dashboard was a token-preview placeholder and is now redirected to /,
+       so it's removed from the drawer to match the desktop nav. #}
     {% set links = [
       ('/',          'dashboard',    'Overview',  'home',         false),
       ('/execute',   'analysis',     'Trade',     'play_arrow',   false),
-      ('/dashboard', 'history',      'Dashboard', 'dashboard',    true),
       ('/meta',      'meta',         'Meta Agent', 'insights',     true),
       ('/settings',  'settings',     'Settings',  'settings',     false),
       ('/landing',   'landing',      'About',     'info',         false),
@@ -37,7 +38,6 @@
         ('/admin/users',     'admin-users',      'Users',      'groups'),
         ('/admin/meta',      'admin-meta',       'Meta Agent', 'tune'),
         ('/admin/decisions', 'admin-decisions',  'Decisions',  'checklist'),
-        ('/admin/scheduler', 'admin-scheduler',  'Scheduler',  'schedule'),
       ] %}
       {% for href, key, label, icon in admin_links %}
         {% if active_page == key %}

@@ -70,6 +70,31 @@ _scheduler_state = {
     "thread":  None,
 }
 
+# ── BUG-008 fix: scheduler failure counter for /api/admin/system_health ─────
+# Without this the admin dashboard says "scheduler: active" even when every
+# fired slot crashes. We track total failure count, the last error message,
+# and when it happened so the operator has a real signal.
+_scheduler_failures: dict = {
+    "count":      0,
+    "last_error": None,
+    "last_at":    None,
+}
+_scheduler_failures_lock = threading.Lock()
+
+
+def _record_scheduler_failure(scope: str, exc: BaseException) -> None:
+    """Record a scheduler/per-user failure for the admin health probe."""
+    from datetime import datetime, timezone
+    with _scheduler_failures_lock:
+        _scheduler_failures["count"] += 1
+        _scheduler_failures["last_error"] = f"{scope}: {exc}"[:500]
+        _scheduler_failures["last_at"] = datetime.now(timezone.utc).isoformat()
+
+
+def _get_scheduler_failures_snapshot() -> dict:
+    with _scheduler_failures_lock:
+        return dict(_scheduler_failures)
+
 # ── Two-step execution state ────────────────────────────────────────────────
 #
 # `/api/run?mode=analyze` runs the pipeline and stashes the resulting state so
@@ -382,6 +407,7 @@ def _run_trade_for_user(user_id: int) -> dict:
         state = trading_manager_node(state, user_id)
     except Exception as e:
         logger.exception("scheduler-fanout: user=%s manager failed", user_id)
+        _record_scheduler_failure(f"user={user_id} manager", e)
         state["execution_status"] = "error"
         state["execution_details"] = {"error": str(e)}
 
@@ -412,15 +438,17 @@ def _run_trading_slot(slot: str) -> None:
     from memory.trading_memory import list_users_opted_into_slot
     try:
         users = list_users_opted_into_slot(slot)
-    except Exception:
+    except Exception as e:
         logger.exception("scheduler: slot=%s could not load opted-in users", slot)
+        _record_scheduler_failure(f"slot={slot} load_users", e)
         return
     logger.info("scheduler: slot=%s firing for %d user(s)", slot, len(users))
     for u in users:
         try:
             _run_trade_for_user(u["id"])
-        except Exception:
+        except Exception as e:
             logger.exception("scheduler: slot=%s user=%s CRASHED", slot, u["id"])
+            _record_scheduler_failure(f"slot={slot} user={u['id']}", e)
 
 
 def _start_scheduler(times: list[str], tz_name: str = _SCHEDULER_TZ) -> list[str]:
@@ -846,9 +874,14 @@ async def login_page(request: Request):
     return _render(request, "login.html", "login", no_nav=True, no_footer=False)
 
 
-@app.get("/dashboard", response_class=HTMLResponse)
+@app.get("/dashboard")
 async def dashboard_page(request: Request):
-    return _render(request, "dashboard.html", "history")
+    """The dedicated dashboard page is being rebuilt — for now redirect to the
+    Overview page (/), which already carries the live portfolio + recent
+    activity. 308 keeps method/cache semantics safe for any external links or
+    bookmarks. Templated `dashboard.html` is left on disk as dead code."""
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse(url="/", status_code=308)
 
 
 @app.get("/execute", response_class=HTMLResponse)
@@ -896,13 +929,6 @@ async def admin_decisions_page(request: Request):
     raw API responses, model meta. Sources from existing trade history
     rows (no new endpoint required)."""
     return _render(request, "admin_decisions.html", "admin-decisions", active_admin="decisions")
-
-
-@app.get("/admin/scheduler", response_class=HTMLResponse)
-async def admin_scheduler_page(request: Request):
-    """Scheduler slot editor — moved out of /settings so the user
-    Settings page focuses on per-user opt-in only."""
-    return _render(request, "admin_scheduler.html", "admin-scheduler", active_admin="scheduler")
 
 
 # ── Settings (Binance keys) ─────────────────────────────────────────────────
@@ -1321,7 +1347,15 @@ def _user_performance(rows: list[dict]) -> dict | None:
     iterating Binance balances for every user from the admin endpoint would be
     slow, would require their API keys, and would tie the metric to a moving
     BTC mid-price instead of a stable per-trade snapshot.
+
+    Performance metrics anchor to the *executed* ledger only. Reconciliation_
+    pending / skipped / error rows are excluded so a quarantined tail row
+    (e.g. a phantom-BUY caught by Layer-1 reconciliation, like trade #10 in
+    the demo data) cannot inflate cumulative return or pollute the drawdown
+    walk. Audit views still see every row via /api/history; this filter is
+    only for performance numbers.
     """
+    rows = [r for r in (rows or []) if r.get("execution_status") == "executed"]
     if not rows:
         return None
 
@@ -1517,6 +1551,10 @@ def admin_system_health(user: AdminUser):
             "times":    list(_scheduler_state.get("times") or []),
             "tz_name":  _scheduler_state.get("tz_name", "Asia/Riyadh"),
             "next_run": next_run.strftime("%Y-%m-%d %H:%M UTC") if next_run else None,
+            # BUG-008 fix: surface the failure counter so the admin dashboard
+            # shows the scheduler as unhealthy when its fired slots are crashing,
+            # even though the thread itself is still alive.
+            "failures": _get_scheduler_failures_snapshot(),
         }
     except Exception as e:
         logger.exception("admin/system_health: scheduler probe failed")
