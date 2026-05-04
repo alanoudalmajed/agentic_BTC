@@ -480,16 +480,28 @@ def _sse(data: dict) -> str:
 
 def _risk_check_once() -> None:
     """
+    Hourly risk-monitoring sweep — observe-only.
+
     For each user with risk_enabled=1:
       - update peak high-water mark
-      - if drawdown ≥ stop_loss_pct → liquidate BTC and pause risk
+      - if drawdown ≥ stop_loss_pct → log a warning, send an alert email,
+        and pause auto-trading (so the scheduler stops opening new positions)
+
+    The monitor never places a BUY/SELL itself. All buy/sell decisions are
+    owned by the agentic pipeline (`/execute`) so that every executed trade
+    has a full agent-snapshot, meta-snapshot, and decision-context recorded.
+    Auto-liquidation here would create trade rows with no signals, no
+    weights, and no explainability — which broke replayability when this
+    behavior existed in earlier versions.
+
     Errors in one user never abort the whole sweep.
     """
     from datetime import datetime, timezone
     from memory.trading_memory import (
-        list_risk_enabled_users, update_risk_settings, save_trade,
+        list_risk_enabled_users, update_risk_settings, get_user_by_id,
     )
-    from wallet.binance_executor import get_balances, place_market_order
+    from wallet.binance_executor import get_balances
+    from notifications.email_notify import send_trade_notification
 
     users = list_risk_enabled_users()
     if not users:
@@ -534,33 +546,51 @@ def _risk_check_once() -> None:
                 last_check     = now_iso,
             )
 
-            if drawdown >= threshold and bal["BTC"] > 0:
+            if drawdown >= threshold:
+                # 1) LOG — the warning lands in the application log so ops
+                #    can correlate with anything else happening on that user.
                 logger.warning(
-                    "risk-monitor: STOP-LOSS triggered for user %s — drawdown %.2f%% >= %.2f%%, liquidating %.6f BTC",
-                    uid, drawdown * 100, threshold * 100, bal["BTC"],
+                    "risk-monitor: drawdown breach for user %s — %.2f%% >= %.2f%% "
+                    "(portfolio $%.2f, peak $%.2f) — pausing auto-trading. "
+                    "No SELL placed: liquidation is the user's call.",
+                    uid, drawdown * 100, threshold * 100, current, new_peak,
                 )
+
+                # 2) PAUSE — flip auto-trading off so the scheduler stops
+                #    opening new positions for this user. Existing BTC stays
+                #    on the books; the user decides whether to liquidate.
+                update_risk_settings(uid, paused=True)
+
+                # 3) ALERT — best-effort email notification. Re-uses the
+                #    existing trade-notification template with a synthetic
+                #    state shaped as an "error" so subject/body render
+                #    consistently with other risk emails. Failure here is
+                #    non-fatal — pause is what matters.
                 try:
-                    order = place_market_order("SELL", round(bal["BTC"], 6), user_id=uid)
-                    new_bal = get_balances(uid)
-                    save_trade({
+                    user = get_user_by_id(uid)
+                    user_email = user.get("email") if user else None
+                    send_trade_notification({
+                        "action":                "RISK_ALERT",
+                        "execution_status":      "error",
                         "btc_price_at_decision": btc_price,
-                        "action":                "SELL",
-                        "combined_score":        0.0,
-                        "action_reason":         (f"Stop-loss — drawdown {drawdown:.2%} "
-                                                  f"≥ threshold {threshold:.2%}"),
-                        "execution_status":      "executed",
-                        "execution_details":     {
-                            "order_id":       order.get("orderId"),
-                            "amount":         bal["BTC"],
+                        "combined_score":        None,
+                        "action_reason": (
+                            f"Drawdown {drawdown:.2%} ≥ stop-loss "
+                            f"{threshold:.2%}. Auto-trading paused. "
+                            f"No SELL placed by the risk monitor — review "
+                            f"and act manually if you want to liquidate."
+                        ),
+                        "execution_details": {
+                            "order_id":       None,
+                            "amount":         None,
                             "balance_before": bal,
-                            "balance_after":  new_bal,
-                            "trigger":        "stop_loss",
+                            "balance_after":  bal,
+                            "trigger":        "drawdown_alert",
+                            "user_email":     user_email,
                         },
-                    }, uid)
-                    update_risk_settings(uid, paused=True)
+                    })
                 except Exception:
-                    logger.exception("risk-monitor: SELL failed for user %s", uid)
-                    update_risk_settings(uid, paused=True)
+                    logger.exception("risk-monitor: alert email failed for user %s", uid)
         except Exception:
             logger.exception("risk-monitor: error for user %s", uid)
 

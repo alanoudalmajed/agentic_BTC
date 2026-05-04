@@ -13,12 +13,19 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# ── Model
-# claude-opus-4-7 is Anthropic's most capable model — used for every LLM call
-# in the system (signal agents + meta-manager analysis + meta reviews). Swap
-# to "claude-sonnet-4-6" for ~5x lower cost if signal-agent latency matters
-# more than absolute reasoning quality.
-MODEL_NAME = "claude-opus-4-7"
+# ── Models (split agents vs meta-side narrative for cost/quality tradeoff) ──
+# Specialized agents do narrow, single-source analysis with a strict JSON
+# contract → Sonnet 4.6 is the right tier (≈5× cheaper than Opus, same JSON
+# fidelity). The meta-side analytical review (every 10 ops) reasons across
+# many trades and benefits from Opus 4.7. Both env-driven so ops can A/B
+# without redeploying.
+AGENT_MODEL = os.getenv("AGENT_MODEL", "claude-sonnet-4-6")
+META_MODEL  = os.getenv("META_MODEL",  "claude-opus-4-7")
+
+# Backward-compat alias. Older imports may still reference MODEL_NAME; keep
+# it pointing at the meta model so any unmigrated call site falls back to
+# the more capable tier rather than silently downgrading.
+MODEL_NAME = META_MODEL
 
 # ── Trading symbol (Binance perpetual / spot pair)
 TRADING_SYMBOL = "BTCUSDT"
@@ -78,21 +85,26 @@ def get_anthropic_client() -> Anthropic:
     return Anthropic(api_key=api_key)
 
 
-def call_claude(prompt: str, max_tokens: int = DEFAULT_MAX_TOKENS) -> str:
+def call_claude(
+    prompt: str,
+    max_tokens: int = DEFAULT_MAX_TOKENS,
+    model: str | None = None,
+) -> str:
     """
     Send a single prompt to Claude and return the response text.
 
-    Replaces the OpenAI Responses API one-shot pattern
-    (`client.responses.create(...).output_text`). Centralises the
-    SDK-specific extraction of the first text block so call sites stay
-    short and identical to each other.
+    `model` selects between AGENT_MODEL (Sonnet) and META_MODEL (Opus). When
+    omitted, falls back to AGENT_MODEL — the cheaper tier — so any new call
+    site has to opt into the expensive model deliberately.
     """
-    text, _ = call_claude_with_meta(prompt, max_tokens)
+    text, _ = call_claude_with_meta(prompt, max_tokens, model=model)
     return text
 
 
 def call_claude_with_meta(
-    prompt: str, max_tokens: int = DEFAULT_MAX_TOKENS
+    prompt: str,
+    max_tokens: int = DEFAULT_MAX_TOKENS,
+    model: str | None = None,
 ) -> tuple[str, dict]:
     """
     Same call as `call_claude`, but also returns operational metadata captured
@@ -101,7 +113,7 @@ def call_claude_with_meta(
     site themselves.
 
     Returns (text, meta) where meta = {
-        "model": "claude-opus-4-7",
+        "model": "claude-sonnet-4-6",
         "latency_ms": 1234,
         "tokens_in":  321,
         "tokens_out": 145,
@@ -110,10 +122,11 @@ def call_claude_with_meta(
     }
     """
     import time
+    selected_model = model or AGENT_MODEL
     client = get_anthropic_client()
     t0 = time.perf_counter()
     response = client.messages.create(
-        model      = MODEL_NAME,
+        model      = selected_model,
         max_tokens = max_tokens,
         messages   = [{"role": "user", "content": prompt}],
     )
@@ -129,7 +142,7 @@ def call_claude_with_meta(
     # to stay tolerant of future SDK shape changes (e.g. mock responses in tests).
     usage = getattr(response, "usage", None)
     meta = {
-        "model":       getattr(response, "model", MODEL_NAME),
+        "model":       getattr(response, "model", selected_model),
         "latency_ms":  latency_ms,
         "tokens_in":   getattr(usage, "input_tokens", None)  if usage else None,
         "tokens_out":  getattr(usage, "output_tokens", None) if usage else None,

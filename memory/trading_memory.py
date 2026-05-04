@@ -1221,13 +1221,23 @@ def _build_agent_snapshot(state: dict, weights: dict) -> dict:
 
     `impact` = direction (+1 / −1 / 0) × confidence × weight. This is the
     quantity the trading manager actually compares; including it here
-    means a saved trade can be replayed without recomputing combine logic."""
+    means a saved trade can be replayed without recomputing combine logic.
+
+    `model_version` is read from the agent's trace meta (set by
+    `call_claude_with_meta` from the SDK response, so it reflects the exact
+    model id Anthropic served — including any pinned date suffix). When the
+    LLM call failed before round-trip, the trace meta is empty and the
+    field is None."""
     snapshot: dict = {}
     for prefix, _label, _bull, _bear in _AGENTS_FOR_EXPLANATION:
         sig    = state.get(f"{prefix}_signal")
         conf   = state.get(f"{prefix}_confidence")
         reasons = state.get(f"{prefix}_reasons") or []
         weight = weights.get(prefix)
+
+        trace      = state.get(f"{prefix}_trace") or {}
+        trace_meta = trace.get("meta") or {}
+        model_ver  = trace_meta.get("model")
 
         if sig is None:
             direction = 0
@@ -1241,12 +1251,13 @@ def _build_agent_snapshot(state: dict, weights: dict) -> dict:
                 impact = None
 
         snapshot[prefix] = {
-            "signal":     sig,
-            "confidence": conf,
-            "reasons":    list(reasons),
-            "weight":     weight,
-            "direction":  direction,
-            "impact":     impact,
+            "signal":        sig,
+            "confidence":    conf,
+            "reasons":       list(reasons),
+            "weight":        weight,
+            "direction":     direction,
+            "impact":        impact,
+            "model_version": model_ver,
         }
     return snapshot
 
@@ -1254,7 +1265,15 @@ def _build_agent_snapshot(state: dict, weights: dict) -> dict:
 def _build_meta_snapshot(state: dict, weights: dict, prev_weights: dict,
                          meta_run_id: int | None) -> dict:
     """Snapshot the meta-manager state that fed this trade — enough to
-    replay why the agents had the influence they did."""
+    replay why the agents had the influence they did.
+
+    `models` records the LLM tier configuration that was active when this
+    trade was decided. The Meta-Manager itself is pure math (no LLM), but
+    we still pin `agent_model` so a stored row reveals which model produced
+    its signals, and `meta_review_model` so the corresponding 10-op review
+    can be tied back to the model that wrote it.
+    """
+    from config import AGENT_MODEL, META_MODEL  # late import to avoid cycle
     meta_report = state.get("meta_report") or {}
     return {
         "meta_run_id":      meta_run_id,
@@ -1269,6 +1288,10 @@ def _build_meta_snapshot(state: dict, weights: dict, prev_weights: dict,
             "conflict": state.get("conflict_threshold"),
         },
         "reasoning":        meta_report.get("reasoning"),
+        "models": {
+            "agent_model":       AGENT_MODEL,
+            "meta_review_model": META_MODEL,
+        },
     }
 
 
@@ -1279,7 +1302,16 @@ def _build_decision_context(state: dict, btc_price: float,
     """Snapshot the manager-side inputs/outputs that drove this decision.
 
     Captured so a future audit can answer "why did the gate fire?" or
-    "what wallet state did position-sizing see?" without rebuilding state."""
+    "what wallet state did position-sizing see?" without rebuilding state.
+
+    Risk-rule values fall back to the live `config` constants when the
+    pipeline state doesn't carry them explicitly — that way the saved row
+    always records the policy that was in effect at decision time, even
+    when the manager didn't propagate them through `state`."""
+    from config import (  # late import to avoid module-load cycle
+        DRAWDOWN_LIMIT_USDT, STOP_LOSS_PCT,
+        MIN_ACTIVE_AGENTS, ACT_CONFIDENCE, CONFLICT_THRESHOLD,
+    )
     details = state.get("execution_details") or {}
     return {
         "action":           action,
@@ -1298,10 +1330,11 @@ def _build_decision_context(state: dict, btc_price: float,
         "position_size_reasoning": state.get("position_size_reasoning") or "",
         "volatility_regime":      state.get("market_volatility_regime") or "",
         "gates": {
-            "drawdown_limit_usdt": state.get("drawdown_limit_usdt"),
-            "stop_loss_pct":       state.get("stop_loss_pct"),
-            "min_active_agents":   state.get("min_active_agents"),
-            "act_confidence":      state.get("act_confidence"),
+            "drawdown_limit_usdt": state.get("drawdown_limit_usdt", DRAWDOWN_LIMIT_USDT),
+            "stop_loss_pct":       state.get("stop_loss_pct",       STOP_LOSS_PCT),
+            "min_active_agents":   state.get("min_active_agents",   MIN_ACTIVE_AGENTS),
+            "act_confidence":      state.get("act_confidence",      ACT_CONFIDENCE),
+            "conflict_threshold":  state.get("conflict_threshold",  CONFLICT_THRESHOLD),
         },
     }
 
@@ -2096,11 +2129,14 @@ Write a clear, actionable review (200-400 words).
 """
 
     try:
-        from config import call_claude
+        from config import META_MODEL, call_claude
         # Reviews are 200-400 words → ~600-1200 tokens, with headroom for any
         # bullet-list expansion. 4096 max_tokens is safely above that.
-        review_text = call_claude(prompt, max_tokens=4096)
-        logger.info("meta_review: LLM call complete — saving to DB")
+        # Routed to META_MODEL (Opus) because this review is the only place
+        # the system reasons across many trades at once — the multi-trade
+        # synthesis is where the more capable tier earns its cost.
+        review_text = call_claude(prompt, max_tokens=4096, model=META_MODEL)
+        logger.info("meta_review: LLM call complete (model=%s) — saving to DB", META_MODEL)
     except Exception as e:
         review_text = f"LLM review failed: {e}"
         logger.exception("meta_review: LLM call failed")

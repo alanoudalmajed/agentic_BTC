@@ -6,7 +6,7 @@ JSON, validates the signal, and clamps the confidence. They only differ
 in their data and base prompts.
 """
 
-from config import call_claude_with_meta
+from config import AGENT_MODEL, call_claude_with_meta
 from graph.utils import parse_json_safely
 
 
@@ -26,7 +26,7 @@ def run_signal_agent(
     raw = ""
     meta: dict = {}
     try:
-        raw, meta = call_claude_with_meta(prompt)
+        raw, meta = call_claude_with_meta(prompt, model=AGENT_MODEL)
         parsed    = parse_json_safely(raw)
 
         signal     = (parsed.get("signal") or "").lower()
