@@ -390,7 +390,25 @@ def _run_trade_for_user(user_id: int) -> dict:
 
 def _run_trading_slot(slot: str) -> None:
     """Fan-out: at scheduled tick `slot`, find every user who opted in and
-    run their per-user pipeline. Per-user errors are isolated."""
+    run their per-user pipeline. Per-user errors are isolated.
+
+    Defence-in-depth: even if the scheduler thread is alive (e.g. because a
+    reload landed mid-day after RUN_BACKGROUND_TASKS was already evaluated),
+    re-check the kill switches at fire time. A trade is irreversible once
+    placed; refusing to fire is always the safe default."""
+    if not _BG_TASKS_ENABLED:
+        logger.warning(
+            "scheduler: slot=%s SKIPPED — RUN_BACKGROUND_TASKS disabled at fire-time",
+            slot,
+        )
+        return
+    if not _scheduler_state.get("active"):
+        logger.warning(
+            "scheduler: slot=%s SKIPPED — scheduler state is not active at fire-time",
+            slot,
+        )
+        return
+
     from memory.trading_memory import list_users_opted_into_slot
     try:
         users = list_users_opted_into_slot(slot)
@@ -580,7 +598,73 @@ def _is_thread_alive(state: dict) -> bool:
 # When the app is run with multiple uvicorn workers each process would start
 # its own background threads, multiplying scheduled trades. Setting this env
 # var to "0" lets the operator disable background tasks on all workers but one.
-_BG_TASKS_ENABLED = os.getenv("RUN_BACKGROUND_TASKS", "1") != "0"
+#
+# The default stays "1" so production deployments don't silently lose their
+# scheduler/risk-monitor on the next boot. But an *unset* value is logged
+# loudly at startup so demo/local runs can't drift into firing trades by
+# accident — that's how the Asia/Riyadh 18:00 fan-out fired during the
+# frozen-presentation window.
+_BG_TASKS_RAW       = os.getenv("RUN_BACKGROUND_TASKS")
+_BG_TASKS_ENABLED   = (_BG_TASKS_RAW or "1") != "0"
+_BG_TASKS_UNSET     = _BG_TASKS_RAW is None
+
+
+@app.on_event("startup")
+def _log_startup_safety_banner() -> None:
+    """Single multi-line summary at boot so the operator can see at a glance
+    whether the process is in a "frozen for demo" state or live-trading.
+    Always runs, regardless of the env value — silence at startup is what
+    lets unsafe states slip through unnoticed."""
+    try:
+        from memory.trading_memory import get_admin_run_times, _get_conn
+    except Exception:
+        get_admin_run_times = lambda: []  # type: ignore[assignment]
+        _get_conn = None  # type: ignore[assignment]
+
+    try:
+        admin_times = get_admin_run_times() or []
+    except Exception:
+        admin_times = []
+
+    opted_in_count = "?"
+    if _get_conn is not None:
+        try:
+            conn = _get_conn()
+            try:
+                row = conn.execute(
+                    "SELECT COUNT(*) AS n FROM users "
+                    "WHERE auto_trade_enabled = 1 "
+                    "  AND COALESCE(admin_suspended, 0) = 0 "
+                    "  AND COALESCE(risk_paused, 0)     = 0"
+                ).fetchone()
+                opted_in_count = int(row["n"]) if row else 0
+            finally:
+                conn.close()
+        except Exception:
+            opted_in_count = "?"
+
+    logger.info(
+        "──────── BTC Trading Terminal — startup safety banner ────────"
+    )
+    logger.info("RUN_BACKGROUND_TASKS raw=%r effective=%s",
+                _BG_TASKS_RAW, "ENABLED" if _BG_TASKS_ENABLED else "DISABLED")
+    if _BG_TASKS_UNSET:
+        logger.warning(
+            "RUN_BACKGROUND_TASKS is not set — defaulting to ENABLED. "
+            "For demo/local runs use:  RUN_BACKGROUND_TASKS=0 uvicorn api:app --port 8765"
+        )
+    logger.info("scheduler:     %s  (tz=%s)",
+                "enabled" if _BG_TASKS_ENABLED else "disabled", _SCHEDULER_TZ)
+    logger.info("risk-monitor:  %s",
+                "enabled" if _BG_TASKS_ENABLED else "disabled")
+    logger.info("meta-retrain:  %s",
+                "enabled" if _BG_TASKS_ENABLED else "disabled")
+    logger.info("auto_trade_times (admin): %s", admin_times or "(none configured)")
+    logger.info("users with auto_trade_enabled=1 (and not suspended/paused): %s",
+                opted_in_count)
+    logger.info(
+        "─────────────────────────────────────────────────────────────"
+    )
 
 
 @app.on_event("startup")
