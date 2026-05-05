@@ -13,19 +13,20 @@
 {% block content %}
 
 {# ============================================================================
-   /meta — Decision Cockpit (user view) + collapsible admin view.
+   /meta — Meta Agent page. Regular users see the decision-relevant content;
+   admins additionally see a collapsed Advanced section with charts + reports.
    ----------------------------------------------------------------------------
-   USER VIEW (5 sections, decision-first):
-     1. Meta Verdict     — color-coded card with action, confidence ring, reason
-     2. Status Strip     — Last / Next / Mode / Progress bar
-     3. Agent Consensus  — single stacked bar (replaces 4-row weight grid)
-     4. Why              — 3 rule chips + one dynamic explanation line
-     5. Risk Control     — 2 read-only sliders (BUY size · SELL size)
+   USER VIEW (top-to-bottom):
+     1. Status card           — Last / Next / Mode / Trades / Status pill
+     2. What changed this week — bullets from real weight deltas + reasoning
+     3. Trust weights          — consensus bar + 4 compact agent cards
+     4. Next trade settings    — Decision threshold + Position size (paired)
+     5. How this affects the next trade — one plain-English summary sentence
 
-   ADMIN VIEW (collapsibles, ALL closed by default):
-     1. Review details · 2. Trust changes (with before/after, conditional)
-     3. Evaluation rules · 4. Risk settings · 5. Performance charts
-     6. Progress reports
+   ADMIN VIEW additionally shows:
+     6. Advanced (collapsed by default, admin-tinted) — CR/AR (when valid),
+        Trust-over-time chart, BUY-size chart (when there's data),
+        Progress reports (when there are any).
 
    View toggling is CSS-only (no JS branching) via [data-view-mode]:
      [data-view-mode="user"]  .admin-only { display: none }
@@ -35,10 +36,7 @@
 <header class="mb-5">
   <h1 class="text-display text-ink-primary dark:text-on-surface">Meta Agent</h1>
   <p class="text-label text-ink-secondary mt-1 max-w-2xl">
-    Every 7 days, Meta runs three steps for the next trade:
-    <span class="text-ink-primary dark:text-on-surface font-semibold">(1)</span> re-weights the agents,
-    <span class="text-ink-primary dark:text-on-surface font-semibold">(2)</span> tunes the BUY/SELL thresholds,
-    <span class="text-ink-primary dark:text-on-surface font-semibold">(3)</span> sets position size from the wallet.
+    Every week, Meta reviews recent trades and adjusts agent trust, decision thresholds, and trade size for the next trading cycle.
   </p>
 </header>
 
@@ -58,22 +56,16 @@
 </div>
 
 <!-- Main content (revealed by loadMeta() once /api/meta resolves).
-     Section flow: B summary cards → C trust weights → D verdict summary →
-     E before/after → F rules+risk → G full reasoning → H admin advanced.
-     Sections D-H were previously a tall stack of admin <details>; they are
-     now compact, scannable cards with the long reasoning hidden by default. -->
+     Section flow: B summary cards → C trust weights → F rules+risk → H admin advanced.
+     Sections were previously a tall stack of admin <details>; they are
+     now compact, scannable cards. -->
 <div id="meta-content" style="display:none">
 
   {# ─────────────────────────────────────────────────────────────────────
-     New flow (B → H). Each section is one card; nothing competes for
-     attention. The long reasoning paragraph is hidden in section G by
-     default — only short reason ever shows in the verdict (D).
+     Each section is one card; nothing competes for attention.
        B  Summary cards    — when / mode / trades / status pill
        C  Trust weights    — slim consensus bar + 4 compact agent cards
-       D  Verdict          — 1-line reason, small confidence ring
-       E  Before / after   — only renders when weights actually moved
        F  Rules + Risk     — two columns, "Not configured" fallbacks
-       G  Full reasoning   — collapsed; long paragraph lives ONLY here
        H  Advanced         — admin-only; charts + reports + scheduler
   ───────────────────────────────────────────────────────────────────── #}
 
@@ -109,22 +101,29 @@
     </div>
   </section>
 
-  <!-- C. Step 1 — Trust weights. Merges the old "Trust weights" + "Before /
-       after — next trade" cards: the before→after weights now live in each
-       agent card, and the run metadata (status / trigger / when) sits in a
-       small footer at the bottom of this section. -->
+  <!-- What changed this week — concise plain-English bullets derived from
+       real observed weight deltas, trade count, and (when present) the
+       reasoning text returned by the latest meta run. Hidden entirely when
+       there's nothing real to say (no run on record). -->
+  <section id="what-changed-section"
+           class="mb-3 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-5 hidden">
+    <h2 class="text-heading text-ink-primary dark:text-on-surface mb-2">What changed this week</h2>
+    <ul id="what-changed-list" class="space-y-1.5"></ul>
+  </section>
+
+  <!-- C. Trust weights. Merges the old "Trust weights" + "Before / after —
+       next trade" cards: the before→after weights now live in each agent
+       card, and the run metadata (status / trigger / when) sits in a small
+       footer at the bottom of this section. -->
   <section class="mb-3 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-5">
     <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 mb-1">
-      <div class="flex items-baseline gap-2 min-w-0">
-        <span class="text-numeric tabular text-primary font-semibold">1</span>
-        <h2 class="text-heading text-ink-primary dark:text-on-surface">Trust weights</h2>
-      </div>
+      <h2 class="text-heading text-ink-primary dark:text-on-surface">Trust weights</h2>
       <p class="text-micro text-ink-tertiary tabular" id="trust-summary-line">—</p>
     </div>
     <p class="text-label text-ink-secondary mb-3">Higher weight means the system trusts that signal more this week. Meta sets these from each agent's recent accuracy.</p>
 
     <div id="consensus-bar"
-         class="flex h-2 rounded-full overflow-hidden border border-border-default dark:border-dk-border bg-surface dark:bg-dk-bg mb-3"></div>
+         class="flex h-3.5 rounded-full overflow-hidden border border-border-default dark:border-dk-border bg-surface dark:bg-dk-bg mb-3"></div>
     <div id="agent-cards" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
 
     <!-- Run metadata footer — only shown when there's an active before→after
@@ -142,123 +141,160 @@
        the status pill in the Summary cards above, and the full reasoning
        lives in section G which is now open by default.) -->
 
-  <!-- F. Steps 2 + 3 — paired side-by-side. Both describe settings for the
-       NEXT trade, so they live in one row instead of stacking.
-       Step 2: Decision thresholds (when to act).
-       Step 3: Position size (how much to use).
-       Each card uses big tabular numbers as the hero, with range/context
-       below in a smaller line — no inner row-cards (those added chrome
-       without information). -->
-  <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-3">
-
-    <!-- Step 2 -->
-    <section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-5">
-      <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 mb-1">
-        <div class="flex items-baseline gap-2 min-w-0">
-          <span class="text-numeric tabular text-primary font-semibold">2</span>
-          <h2 class="text-heading text-ink-primary dark:text-on-surface">Decision thresholds</h2>
-        </div>
-        <span id="rules-source"
-              class="text-micro uppercase tracking-wider bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-secondary px-2 py-0.5 rounded">—</span>
+  <!-- Next trade configuration — three Meta tasks side-by-side.
+       The page header already names what Meta tunes weekly: "agent trust,
+       decision thresholds, and trade size". Trust weights have their own
+       card above (section C); the remaining tasks are surfaced here as
+       three parallel columns (not a sequence — they all apply together):
+         · Decision threshold   (when to act)   — flag icon
+         · BUY trade size       (how much to buy)  — green up arrow
+         · SELL trade size      (how much to sell) — red down arrow
+       Read-only meters (NOT sliders) since these are auto-tuned. Icons
+       carry the semantics that the old 1/2/3 badges falsely implied
+       (numbering suggested an order that doesn't exist). -->
+  <section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5 sm:p-6 mb-3">
+    <!-- Card header: title + single Auto-tuned pill (was repeated per card before). -->
+    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-1">
+      <div class="flex items-center gap-2">
+        <span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings:'FILL' 1">tune</span>
+        <h3 class="text-heading text-ink-primary dark:text-on-surface">Next trade configuration</h3>
       </div>
-      <p class="text-label text-ink-secondary mb-4">The threshold is the confidence level the system needs before it acts. Below this number, the next trade is HOLD.</p>
+      <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-micro uppercase tracking-wider bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary border border-primary/40">
+        <span class="material-symbols-outlined text-[14px]">auto_awesome</span>
+        <span id="rules-source">Auto-tuned</span>
+      </span>
+    </div>
+    <p class="text-label text-ink-secondary mb-5">Three Meta tasks the system retunes weekly based on agent accuracy. Read-only.</p>
 
-      <!-- Hero: a single confidence value (BUY threshold == SELL threshold
-           in the backend; act_confidence mirrors around 0.5). Showing it
-           once with a sub-line that splits BUY/SELL by direction. -->
-      <p class="text-micro uppercase text-ink-tertiary mb-1">Act when confidence is</p>
-      <p class="text-display tabular text-primary leading-none mb-1.5">
-        <span id="rule-buy">—</span>
-      </p>
-      <p class="text-micro text-ink-tertiary">
-        BUY when UP <span class="text-ink-secondary">·</span> SELL when DOWN
-        <span class="hidden" id="rule-sell"></span>
-      </p>
+    {# Three columns on lg, stack on mobile. Each column carries:
+         · semantic icon (flag / up-arrow / down-arrow)
+         · label + value
+         · meter (read-only marker on a thin track)
+         · range / zone labels
+         · status sentence
+       The vertical dividers (lg:divide-x) replace the old horizontal
+       <div my-5 h-px>'s — same role, but works inside a grid layout. #}
+    <div class="grid grid-cols-1 lg:grid-cols-3 lg:divide-x divide-border-default dark:divide-dk-border gap-y-6">
 
-      <!-- Conflict — fallback rule, secondary visual weight -->
-      <div class="mt-4 pt-3 border-t border-border-default dark:border-dk-border flex items-baseline justify-between gap-3">
-        <span class="text-label text-ink-secondary">If agents disagree</span>
-        <span class="text-label font-semibold text-ink-primary dark:text-on-surface">HOLD</span>
-      </div>
-    </section>
-
-    <!-- Step 3 -->
-    <section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-5">
-      <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 mb-1">
-        <div class="flex items-baseline gap-2 min-w-0">
-          <span class="text-numeric tabular text-primary font-semibold">3</span>
-          <h2 class="text-heading text-ink-primary dark:text-on-surface">Position size</h2>
-        </div>
-        <span class="text-micro uppercase tracking-wider text-ink-tertiary">Auto · Weekly</span>
-      </div>
-      <p class="text-label text-ink-secondary mb-4">The position size is how much of the wallet the next trade will use — larger when the system is more confident, smaller when it isn't.</p>
-
-      <!-- Two stacked rows: BUY (green) and SELL (red). Big number is the
-           hero; range below is small context. renderRulesAndRisk() writes
-           "16% (range 5%–40%)" into these spans, so we render the whole
-           thing in one place — no need to split format here. -->
-      <div class="space-y-3">
-        <div class="flex items-baseline justify-between gap-3 pb-3 border-b border-border-default dark:border-dk-border">
-          <span class="text-label text-ink-secondary">BUY size</span>
-          <span class="text-numeric-lg font-semibold tabular text-tertiary" id="risk-buy-size">—</span>
+      <!-- Decision threshold ─────────────────────────────────────────── -->
+      <div class="space-y-2.5 lg:px-5 lg:first:pl-0">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="material-symbols-outlined text-primary text-[18px]" style="font-variation-settings:'FILL' 1">flag</span>
+          <span class="text-label font-semibold text-ink-primary dark:text-on-surface">Decision threshold</span>
         </div>
         <div class="flex items-baseline justify-between gap-3">
-          <span class="text-label text-ink-secondary">SELL size</span>
-          <span class="text-numeric-lg font-semibold tabular text-error" id="risk-sell-size">—</span>
+          <span class="text-micro uppercase text-ink-tertiary">Act when confidence ≥</span>
+          <span id="rule-buy" class="text-numeric-lg tabular text-ink-primary dark:text-on-surface font-semibold">—</span>
+        </div>
+        {# Bar layout (read-only meter):
+           · Track surface bar (h-2).
+           · ACT-zone overlay covers threshold→100 in primary tint.
+           · Threshold marker is a 3px vertical line at the boundary.
+           · Latest-score marker (chevron) sits above the bar; distinct
+             shape so it reads as "where are we now" vs "where the line is". #}
+        <div class="relative h-2 mt-3 mb-1">
+          <div class="absolute inset-x-0 top-0 bottom-0 rounded-full bg-surface dark:bg-dk-bg overflow-hidden">
+            <div id="rule-bar-zone" class="absolute inset-y-0 bg-primary/40" style="left:0%; width:0%"></div>
+          </div>
+          <div id="rule-bar-marker"
+               class="absolute -top-1 h-4 w-[3px] rounded-full bg-primary shadow-sm"
+               style="left:0%; transform:translateX(-50%);"></div>
+          <div id="latest-score-marker"
+               class="hidden absolute -top-[18px] text-info dark:text-info pointer-events-none"
+               style="left:0%; transform:translateX(-50%);">
+            <span class="material-symbols-outlined text-[16px] block leading-none" style="font-variation-settings:'FILL' 1">arrow_drop_down</span>
+          </div>
+        </div>
+        <div class="flex justify-between text-micro uppercase tracking-wider text-ink-tertiary">
+          <span>HOLD</span>
+          <span>ACT</span>
+        </div>
+        <p id="rule-status" class="text-micro text-ink-secondary leading-relaxed">
+          <span class="text-ink-tertiary">No recent analysis — Latest score will appear once the AI runs.</span>
+        </p>
+        <span class="hidden" id="rule-sell"></span>
+      </div>
+
+      <!-- BUY trade size ─────────────────────────────────────────────── -->
+      <div class="space-y-2.5 lg:px-5">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="material-symbols-outlined text-tertiary text-[18px]">arrow_upward</span>
+          <span class="text-label font-semibold text-ink-primary dark:text-on-surface">BUY trade size</span>
+        </div>
+        <div class="flex items-baseline justify-between gap-3">
+          <span class="text-micro uppercase text-ink-tertiary">% of cash next BUY uses</span>
+          <span id="risk-buy-size" class="text-numeric-lg tabular text-ink-primary dark:text-on-surface font-semibold">—</span>
+        </div>
+        <div class="relative h-2 mt-3 mb-1">
+          <div class="absolute inset-x-0 top-0 bottom-0 rounded-full bg-surface dark:bg-dk-bg"></div>
+          <div id="risk-buy-marker"
+               class="absolute -top-1 h-4 w-[3px] rounded-full bg-primary shadow-sm"
+               style="left:0%; transform:translateX(-50%);"></div>
+        </div>
+        <div class="flex justify-between text-micro text-ink-tertiary tabular">
+          <span><span id="risk-buy-min" class="font-medium text-ink-secondary">—</span> auto min</span>
+          <span>auto max <span id="risk-buy-max" class="font-medium text-ink-secondary">—</span></span>
         </div>
       </div>
-    </section>
 
-  </div>
-
-  <!-- G. Full reasoning — collapsed by default (UI cleanup pass) so the
-       page reads as a tight summary; admins click to expand the long
-       paragraph. The verdict in section D still shows the first sentence
-       as the headline. -->
-  <details class="mb-3 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl overflow-hidden group">
-    <summary class="px-4 py-3 flex items-center justify-between cursor-pointer hover:bg-surface dark:hover:bg-dk-bg select-none gap-2">
-      <h3 class="text-body font-semibold text-ink-primary dark:text-on-surface">Full reasoning</h3>
-      <span class="material-symbols-outlined text-ink-secondary text-[18px] transition-transform group-open:rotate-180">expand_more</span>
-    </summary>
-    <div class="px-4 pb-4 pt-1 border-t border-border-default dark:border-dk-border">
-      <p class="text-label text-ink-secondary leading-relaxed mt-3 whitespace-pre-wrap" id="full-reasoning-text">No reasoning recorded yet.</p>
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-3 border-t border-border-default dark:border-dk-border">
-        <div>
-          <p class="text-micro uppercase text-ink-tertiary mb-0.5">Triggered by</p>
-          <p class="text-label font-semibold text-ink-primary dark:text-on-surface" id="full-trigger">—</p>
+      <!-- SELL trade size ────────────────────────────────────────────── -->
+      <div class="space-y-2.5 lg:px-5 lg:last:pr-0">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="material-symbols-outlined text-error text-[18px]">arrow_downward</span>
+          <span class="text-label font-semibold text-ink-primary dark:text-on-surface">SELL trade size</span>
         </div>
-        <div>
-          <p class="text-micro uppercase text-ink-tertiary mb-0.5">Applied to</p>
-          <p class="text-label font-semibold text-ink-primary dark:text-on-surface" id="full-applied">—</p>
+        <div class="flex items-baseline justify-between gap-3">
+          <span class="text-micro uppercase text-ink-tertiary">% of holdings next SELL uses</span>
+          <span id="risk-sell-size" class="text-numeric-lg tabular text-ink-primary dark:text-on-surface font-semibold">—</span>
         </div>
-        <div>
-          <p class="text-micro uppercase text-ink-tertiary mb-0.5">Lookback</p>
-          <p class="text-label font-semibold tabular text-ink-primary dark:text-on-surface" id="full-lookback">—</p>
+        <div class="relative h-2 mt-3 mb-1">
+          <div class="absolute inset-x-0 top-0 bottom-0 rounded-full bg-surface dark:bg-dk-bg"></div>
+          <div id="risk-sell-marker"
+               class="absolute -top-1 h-4 w-[3px] rounded-full bg-primary shadow-sm"
+               style="left:0%; transform:translateX(-50%);"></div>
         </div>
-        <div>
-          <p class="text-micro uppercase text-ink-tertiary mb-0.5">Trades reviewed</p>
-          <p class="text-label font-semibold tabular text-ink-primary dark:text-on-surface" id="full-trades-reviewed">—</p>
+        <div class="flex justify-between text-micro text-ink-tertiary tabular">
+          <span><span id="risk-sell-min" class="font-medium text-ink-secondary">—</span> auto min</span>
+          <span>auto max <span id="risk-sell-max" class="font-medium text-ink-secondary">—</span></span>
         </div>
       </div>
+
     </div>
-  </details>
 
-  <!-- H. Advanced — admin-only single accordion. Open by default so the
-       Chart.js canvases size correctly on first paint (they'd render at
-       0×0 inside a closed <details> until first toggle). Still hidden
-       entirely for non-admins via the .admin-only class. -->
-  <details open class="admin-only mb-3 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl overflow-hidden group">
-    <summary class="px-4 py-3 flex items-center justify-between cursor-pointer hover:bg-surface dark:hover:bg-dk-bg select-none gap-2">
+    <!-- Footer: agents-disagree note (replaces the old standalone "→ HOLD" tail). -->
+    <div class="mt-5 pt-4 border-t border-border-default dark:border-dk-border flex items-start gap-2 text-micro text-ink-tertiary">
+      <span class="material-symbols-outlined text-[14px] mt-px">info</span>
+      <span>If the four agents disagree strongly, the next trade is held regardless of these settings.</span>
+    </div>
+  </section>
+
+  <!-- How this affects the next trade — one short plain-English sentence
+       composed only from the threshold + buy/sell sizes shown above. The
+       JS hides this whole section if any of those values is missing. -->
+  <section id="impact-section"
+           class="mb-3 bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-4 sm:p-5 hidden">
+    <h2 class="text-heading text-ink-primary dark:text-on-surface mb-1">How this affects the next trade</h2>
+    <p id="impact-text" class="text-label text-ink-secondary leading-relaxed">—</p>
+  </section>
+
+  <!-- H. Advanced — admin-only single accordion. Collapsed by default;
+       charts re-render on the `toggle` event so Chart.js canvases get a
+       real size before drawing. Still hidden entirely for non-admins via
+       the .admin-only class. Subtle admin tint distinguishes it from the
+       regular-user cards above. -->
+  <details id="meta-advanced"
+           class="admin-only mb-3 bg-admin-bg/30 dark:bg-[#1a1230] border border-admin/30 dark:border-[#3a2c5a] rounded-xl overflow-hidden group">
+    <summary class="px-4 py-3 flex items-center justify-between cursor-pointer hover:bg-admin-bg/50 dark:hover:bg-[#21183a] select-none gap-2">
       <div class="flex items-center gap-2 min-w-0">
-        <span class="material-symbols-outlined text-ink-tertiary text-[16px]">build</span>
+        <span class="material-symbols-outlined text-admin text-[16px]">build</span>
         <h3 class="text-body font-semibold text-ink-primary dark:text-on-surface">Advanced · performance &amp; reports</h3>
-        <span class="px-2 py-0.5 bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-secondary rounded text-micro uppercase">Admin</span>
+        <span class="px-2 py-0.5 bg-admin/15 dark:bg-admin/20 border border-admin/40 text-admin rounded text-micro uppercase font-semibold">Admin</span>
       </div>
       <span class="material-symbols-outlined text-ink-secondary text-[18px] transition-transform group-open:rotate-180 ml-auto">expand_more</span>
     </summary>
-    <div class="px-4 pb-4 pt-1 border-t border-border-default dark:border-dk-border space-y-4">
-      <!-- Performance KPIs -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+    <div class="px-4 pb-4 pt-1 border-t border-admin/30 dark:border-[#3a2c5a] space-y-4">
+      <!-- Performance KPIs (hidden when no valid CR/AR can be computed) -->
+      <div id="kpi-cards" class="hidden grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
         <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-xl p-4">
           <p class="text-micro uppercase text-ink-secondary mb-1">Cumulative Return (CR)</p>
           <p class="text-heading" id="kpi-cum-return">—</p>
@@ -279,7 +315,8 @@
           </div>
           <div class="h-52 relative"><canvas id="evol-chart"></canvas></div>
         </div>
-        <div class="bg-surface dark:bg-dk-bg rounded-xl p-4 border border-border-default dark:border-dk-border">
+        <!-- BUY-size chart card hidden when no series data -->
+        <div id="size-card" class="hidden bg-surface dark:bg-dk-bg rounded-xl p-4 border border-border-default dark:border-dk-border">
           <div class="flex flex-wrap items-baseline justify-between mb-3 gap-1">
             <h4 class="text-body font-semibold">BUY trade size</h4>
             <span id="size-range" class="text-micro text-ink-tertiary tabular">—</span>
@@ -287,8 +324,8 @@
           <div class="h-52 relative"><canvas id="size-chart"></canvas></div>
         </div>
       </div>
-      <!-- Reports -->
-      <div class="border-t border-border-default dark:border-dk-border pt-3">
+      <!-- Reports (hidden when 0 reports) -->
+      <div id="reports-section" class="hidden border-t border-admin/30 dark:border-[#3a2c5a] pt-3">
         <div class="flex items-center justify-between mb-2">
           <h4 class="text-body font-semibold text-ink-primary dark:text-on-surface">Progress reports</h4>
           <div class="flex items-center gap-2">
@@ -330,9 +367,11 @@ const AGENTS = [
 ];
 
 // Cache responses so the renderers can re-paint when either parallel
-// loader (loadMeta / loadLatestMetaRun) lands.
-let _metaCache = null;
-let _runCache  = null;
+// loader (loadMeta / loadLatestMetaRun / loadLastAnalysis) lands.
+let _metaCache     = null;
+let _runCache      = null;
+let _analysisCache = null;   // /api/last_analysis snapshot — drives the
+                             // "Latest score" chevron on the threshold bar.
 
 // ── Date helpers ────────────────────────────────────────────────────────────
 
@@ -461,13 +500,19 @@ function renderTrustWeights(weights, prevWeights) {
   const pw = prevWeights || {};
   const trades = (_metaCache && _metaCache.executed_trades) || 0;
 
-  // Slim consensus bar
+  // Consensus bar. Inline % labels inside segments wide enough to host
+  // them (≥12%); narrower segments stay text-free and rely on the
+  // hover tooltip + agent card below for identification. Goal: bar
+  // reads itself without forcing the user to map colors → cards.
   bar.innerHTML = AGENTS.map(a => {
     const v = (w[a.id] || 0) * 100;
     const color = AGENT_COLORS[a.id] || '#848E9C';
-    return `<div class="h-full transition-all duration-700"
+    const label = v >= 12
+      ? `<span class="text-[10px] font-semibold leading-none text-white tabular" style="text-shadow:0 1px 1px rgba(0,0,0,0.35)">${v.toFixed(0)}%</span>`
+      : '';
+    return `<div class="h-full flex items-center justify-center transition-all duration-700"
                  style="width: ${v.toFixed(2)}%; background: ${color};"
-                 title="${a.label}: ${v.toFixed(1)}%"></div>`;
+                 title="${a.label}: ${v.toFixed(1)}%">${label}</div>`;
   }).join('');
 
   // Top / Lowest trusted summary line — only when weights actually differ.
@@ -482,10 +527,10 @@ function renderTrustWeights(weights, prevWeights) {
     }
   }
 
-  // Compact agent cards. Status pill rules:
+  // Compact agent cards. Badge rules (deviations only — see badgeHtml below):
   //   Insufficient data → no trades on record
   //   Disabled          → weight is exactly 0
-  //   Active            → otherwise
+  //   Otherwise         → no badge (active is the default state)
   cards.innerHTML = AGENTS.map(a => {
     const cur   = w[a.id]  || 0;
     const prev  = pw[a.id] || 0;
@@ -498,16 +543,16 @@ function renderTrustWeights(weights, prevWeights) {
                    ? 'no change'
                    : `${arrow} ${(delta >= 0 ? '+' : '') + (delta * 100).toFixed(1)}pp`;
 
-    let status, statusCls;
+    // Show only deviations from the norm. The "Active" pill / dot
+    // previously appeared on every card when all agents were healthy,
+    // but the dot was meaningless without a legend and the pill was
+    // visual noise. Now: empty badge slot = active (the default), and
+    // a badge appears ONLY when something is off (no data / disabled).
+    let badgeHtml = '';
     if (trades === 0) {
-      status = 'Insufficient data';
-      statusCls = 'bg-warn-bg dark:bg-warn/10 text-warn border-warn/30';
+      badgeHtml = `<span class="px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wider font-semibold border whitespace-nowrap bg-warn-bg dark:bg-warn/10 text-warn border-warn/30">Insufficient data</span>`;
     } else if (cur === 0) {
-      status = 'Disabled';
-      statusCls = 'bg-error-bg dark:bg-error/10 text-error border-error/30';
-    } else {
-      status = 'Active';
-      statusCls = 'bg-tertiary-soft dark:bg-tertiary/10 text-tertiary border-tertiary/30';
+      badgeHtml = `<span class="px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wider font-semibold border whitespace-nowrap bg-error-bg dark:bg-error/10 text-error border-error/30">Disabled</span>`;
     }
 
     // Show "prev → cur" only when the weight actually moved; otherwise the
@@ -520,15 +565,28 @@ function renderTrustWeights(weights, prevWeights) {
          <span class="text-numeric-lg tabular text-ink-primary dark:text-on-surface leading-none">${(cur * 100).toFixed(0)}%</span>`
       : `<span class="text-numeric-lg tabular text-ink-primary dark:text-on-surface leading-none">${(cur * 100).toFixed(0)}%</span>`;
 
+    // Significant movers (≥5pp absolute change) get a tinted frame so
+    // they read above the background of stable agents. Without this a
+    // -15pp drop looked the same as a +2pp drift — both just small text
+    // in the corner. Threshold tuned to surface 1-2 cards in a typical
+    // week, not 4 (which would defeat the purpose).
+    const SIG_THRESHOLD = 0.05; // 5 percentage points
+    let frameCls = 'bg-surface dark:bg-dk-bg border-border-default dark:border-dk-border';
+    if (delta <= -SIG_THRESHOLD) {
+      frameCls = 'bg-error-bg/40 dark:bg-error/5 border-error/40';
+    } else if (delta >= SIG_THRESHOLD) {
+      frameCls = 'bg-tertiary-soft/50 dark:bg-tertiary/5 border-tertiary/40';
+    }
+
     const color = AGENT_COLORS[a.id] || '#848E9C';
     return `
-      <div class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-lg p-3">
+      <div class="border rounded-lg p-3 ${frameCls}">
         <div class="flex items-center justify-between gap-2 mb-1.5">
           <div class="flex items-center gap-1.5 min-w-0">
             <span class="w-2 h-2 rounded-sm flex-shrink-0" style="background: ${color};"></span>
             <p class="text-label font-semibold text-ink-primary dark:text-on-surface truncate">${a.label}</p>
           </div>
-          <span class="px-1.5 py-0.5 rounded text-[10px] uppercase tracking-wider font-semibold border whitespace-nowrap ${statusCls}">${status}</span>
+          ${badgeHtml}
         </div>
         <div class="flex items-baseline justify-between gap-2">
           <p class="leading-none">${numericHtml}</p>
@@ -540,35 +598,177 @@ function renderTrustWeights(weights, prevWeights) {
 }
 
 
-// F. Decision rules + Risk control — plain text values with explicit
-// "Not configured" fallback when the backend hasn't sent a value yet.
+// What changed this week — plain-English bullets derived only from real
+// observed data: weight deltas, trade count, and (when present) the
+// `weight_changes` text returned by the latest meta run. No fabricated
+// reasoning. The whole section is hidden when there's no run on record.
+function renderWhatChanged() {
+  const section = $('what-changed-section');
+  const list    = $('what-changed-list');
+  if (!section || !list) return;
+
+  const meta = _metaCache;
+  const run  = _runCache;
+  if (!meta || !run) { section.classList.add('hidden'); return; }
+
+  const w  = meta.weights || {};
+  const pw = meta.previous_weights || {};
+  const trades = meta.executed_trades || 0;
+
+  const bullets = [];
+
+  // 1) Trade count for the cycle (factual).
+  if (trades > 0) {
+    bullets.push(`Meta reviewed ${trades} trade${trades === 1 ? '' : 's'} in the latest cycle.`);
+  } else {
+    bullets.push('Meta has not reviewed any completed trades yet — weights are baseline.');
+  }
+
+  // 2) Per-agent weight movements ≥ 0.5pp (factual delta only — no reasons).
+  const moves = AGENTS
+    .map(a => ({ a, delta: (w[a.id] || 0) - (pw[a.id] || 0) }))
+    .filter(m => Math.abs(m.delta) >= 0.005)
+    .sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));
+
+  if (!moves.length) {
+    bullets.push('Agent trust is unchanged from the previous cycle.');
+  } else {
+    moves.slice(0, 3).forEach(m => {
+      const pp   = (Math.abs(m.delta) * 100).toFixed(1);
+      const verb = m.delta > 0 ? 'gained' : 'lost';
+      bullets.push(`${m.a.label} ${verb} trust by ${m.delta > 0 ? '+' : '−'}${pp}pp.`);
+    });
+  }
+
+  // 3) Real reasoning text from the run, if present. Trim to a single line
+  //    so it reads like a bullet, never fabricate.
+  const reason = (run.reasoning || '').trim();
+  if (reason) {
+    const oneLine = reason.replace(/\s+/g, ' ').slice(0, 200);
+    bullets.push(oneLine + (reason.length > 200 ? '…' : ''));
+  }
+
+  list.innerHTML = bullets.map(b => `
+    <li class="flex gap-2 text-label text-ink-secondary leading-relaxed">
+      <span class="text-primary mt-0.5">•</span>
+      <span>${escapeHtml(b)}</span>
+    </li>
+  `).join('');
+  section.classList.remove('hidden');
+}
+
+
+// How this affects the next trade — one short factual sentence built only
+// from the threshold + buy/sell sizes shown above. Hidden if any of those
+// values is missing so we never print a half-formed sentence.
+function renderNextTradeImpact() {
+  const section = $('impact-section');
+  const text    = $('impact-text');
+  if (!section || !text) return;
+
+  const meta = _metaCache;
+  if (!meta) { section.classList.add('hidden'); return; }
+
+  const calib  = meta.risk_calibration || {};
+  const thr    = meta.thresholds || {};
+  const conf   = (typeof calib.action_threshold === 'number') ? calib.action_threshold
+               : (typeof thr.act_confidence === 'number')    ? thr.act_confidence
+               : null;
+  const pos    = calib.position_size_base || {};
+  const buy    = (typeof pos.buy_pct  === 'number') ? pos.buy_pct  : null;
+  const sell   = (typeof pos.sell_pct === 'number') ? pos.sell_pct : null;
+
+  if (conf == null || buy == null || sell == null) {
+    section.classList.add('hidden');
+    return;
+  }
+
+  const pctI = v => Math.round(v * 100) + '%';
+  text.textContent =
+    `The system will act only when confidence reaches ${pctI(conf)}. ` +
+    `If it buys, it will use ${pctI(buy)} of the wallet; ` +
+    `if it sells, it will use ${pctI(sell)}. ` +
+    `If agents disagree, it will hold.`;
+  section.classList.remove('hidden');
+}
+
+
+// F. Decision rules + Risk control — read-only auto-tuned settings, shown
+// as range bars. Numbers stay neutral; the marker's position within the
+// allowed range carries the meaning. "Not configured" fallback collapses
+// the bar (marker at 0%) so the empty state still reads cleanly.
 function renderRulesAndRisk(thresholds, calib) {
   const set = (id, val) => { const el = $(id); if (el) el.textContent = val; };
+  const setLeft  = (id, pct) => { const el = $(id); if (el) el.style.left  = `${pct}%`; };
+  const setWidth = (id, pct) => { const el = $(id); if (el) el.style.width = `${pct}%`; };
   const NA  = 'Not configured';
   const fmtPct = v => Math.round(v * 100) + '%';
+  const clamp01 = v => Math.max(0, Math.min(1, v));
 
-  // Confidence threshold drives both BUY and SELL bars (mirror around 0.5).
+  // Confidence threshold — bar is 0–100, marker on the threshold,
+  // shaded zone covers the "act" region from threshold → 100%.
   let conf = null;
   if (calib && typeof calib.action_threshold === 'number')              conf = calib.action_threshold;
   else if (thresholds && typeof thresholds.act_confidence === 'number') conf = thresholds.act_confidence;
 
-  const confTxt = conf == null ? NA : `≥ ${fmtPct(conf)}`;
-  set('rule-buy',  confTxt);
-  set('rule-sell', confTxt);
+  if (conf == null) {
+    set('rule-buy', NA);
+    set('rule-sell', '');
+    setLeft('rule-bar-marker', 0);
+    setLeft('rule-bar-zone', 0);
+    setWidth('rule-bar-zone', 0);
+  } else {
+    const pct = clamp01(conf) * 100;
+    // Label already reads "Act when confidence ≥", so the value just
+    // shows the number — avoids the doubled "≥ ≥ 59%" the old form had.
+    set('rule-buy',  fmtPct(conf));
+    set('rule-sell', fmtPct(conf));
+    setLeft('rule-bar-marker', pct);
+    setLeft('rule-bar-zone', pct);
+    setWidth('rule-bar-zone', 100 - pct);
+  }
 
-  // Risk sizes — "X% (range A–B%)" or "Not configured".
+  // Latest-score chevron — turns the static threshold bar into a live state
+  // indicator. Pulls from /api/last_analysis (preview snapshot of the most
+  // recent run, even if it ended in HOLD). Falls back to the most recent
+  // logged trade's combined_score so the chevron still shows after a fresh
+  // page load when no analysis has been re-run yet.
+  paintLatestScoreOnThreshold(conf);
+
+  // Risk sizes — marker position is relative to the allowed range so
+  // the user instantly sees "low / mid / high within bounds" without
+  // having to do the math in their head.
   const pos = (calib && calib.position_size_base) || {};
   const bnd = (calib && calib.bounds) || {};
-  const fmtRange = (cur, range) => {
-    if (typeof cur !== 'number') return NA;
-    if (Array.isArray(range) && range.length === 2)
-      return `${fmtPct(cur)} (range ${fmtPct(range[0])}–${fmtPct(range[1])})`;
-    return fmtPct(cur);
-  };
-  set('risk-buy-size',  fmtRange(pos.buy_pct,  bnd.buy_pct));
-  set('risk-sell-size', fmtRange(pos.sell_pct, bnd.sell_pct));
 
-  // Source pill: baseline (defaults) vs auto-tuned (Meta has moved the dial).
+  function paintSize(sizeId, minId, maxId, markerId, cur, range) {
+    if (typeof cur !== 'number') {
+      set(sizeId, NA);
+      set(minId, '—');
+      set(maxId, '—');
+      setLeft(markerId, 0);
+      return;
+    }
+    set(sizeId, fmtPct(cur));
+    if (Array.isArray(range) && range.length === 2) {
+      const [lo, hi] = range;
+      set(minId, fmtPct(lo));
+      set(maxId, fmtPct(hi));
+      const span = hi - lo;
+      const rel  = span > 0 ? clamp01((cur - lo) / span) : 0;
+      setLeft(markerId, rel * 100);
+    } else {
+      set(minId, '0%');
+      set(maxId, '100%');
+      setLeft(markerId, clamp01(cur) * 100);
+    }
+  }
+
+  paintSize('risk-buy-size',  'risk-buy-min',  'risk-buy-max',  'risk-buy-marker',  pos.buy_pct,  bnd.buy_pct);
+  paintSize('risk-sell-size', 'risk-sell-min', 'risk-sell-max', 'risk-sell-marker', pos.sell_pct, bnd.sell_pct);
+
+  // Source pill (Card 2): baseline (defaults) vs auto-tuned. Card 3's
+  // pill is static "Auto-tuned · Weekly" since the cadence is fixed.
   const dft = (calib && calib.defaults) || {};
   const isDefault = calib && typeof calib.action_threshold === 'number'
     && Math.abs(calib.action_threshold - (dft.action_threshold ?? 0.70)) < 0.005
@@ -578,75 +778,99 @@ function renderRulesAndRisk(thresholds, calib) {
 }
 
 
-// G. Full reasoning accordion — the only place the long REASON paragraph
-// is rendered. Also surfaces trigger / applied-to / lookback / trades for
-// context, since this is where admins go to understand a specific run.
-function renderFullReasoning() {
-  const meta = _metaCache;
-  const run  = _runCache;
-  const set = (id, val) => { const el = $(id); if (el) el.textContent = val; };
+// ── Latest score → threshold-row chevron + status sentence ────────────────
+// Reads _analysisCache.preview.score (live preview of the most recent run);
+// falls back to _metaCache.logs[0].score (most recent logged trade) when no
+// preview is cached yet. Positioning the chevron at the score lets the user
+// see "are we close to acting?" at a glance.
+function paintLatestScoreOnThreshold(threshold) {
+  const marker = document.getElementById('latest-score-marker');
+  const status = document.getElementById('rule-status');
+  if (!marker || !status) return;
 
-  const text = (run && run.reasoning && run.reasoning.trim())
-            || 'No reasoning recorded yet.';
-
-  // Render as bullets if the reasoning splits cleanly on newlines or
-  // sentence boundaries. Falls back to the plain-text node when nothing
-  // splits (single short line). Uses textContent so LLM-generated text
-  // can never inject HTML — this is the long REASON field from a meta_run.
-  const el = $('full-reasoning-text');
-  if (el) {
-    el.innerHTML = '';
-    const parts = text
-      .split(/\r?\n+|(?<=[.!?])\s+(?=[A-Z])/)
-      .map(s => s.trim())
-      .filter(s => s.length > 0);
-    if (parts.length > 1) {
-      const ul = document.createElement('ul');
-      ul.className = 'list-disc pl-5 space-y-1';
-      parts.forEach(p => {
-        const li = document.createElement('li');
-        li.textContent = p;
-        ul.appendChild(li);
-      });
-      el.appendChild(ul);
-    } else {
-      el.textContent = text;
-    }
+  // Resolve a [0..1] score from either cache, or null if neither is set.
+  let score = null;
+  const snap = _analysisCache && _analysisCache.preview;
+  if (snap && typeof snap.score === 'number') {
+    score = snap.score;
+  } else if (_metaCache && Array.isArray(_metaCache.logs) && _metaCache.logs.length) {
+    const raw = _metaCache.logs[0].score;
+    const num = typeof raw === 'number' ? raw : parseFloat(raw);
+    if (Number.isFinite(num)) score = num > 1 ? num / 100 : num;
   }
 
-  const TRIGGER_LABELS = {
-    forced:     'Manual run',
-    weekly:     'Weekly auto-run',
-    cold_start: 'First-time setup',
-    trade:      'Triggered by a trade',
-  };
-  set('full-trigger', run ? (TRIGGER_LABELS[run.triggered_by] || run.triggered_by || '—') : '—');
-  // `applied_to_trade` is misnamed in the DB — it actually stores the date
-  // when this meta-run got picked up by the next trade. Don't render it as
-  // "Trade <date>"; show it as a date.
-  set('full-applied', run && run.applied_to_trade ? `Used on ${run.applied_to_trade}` : (run ? 'Pending next trade' : '—'));
+  if (score == null) {
+    marker.classList.add('hidden');
+    status.innerHTML = '<span class="text-ink-tertiary">No recent analysis — Latest score will appear here once the AI runs.</span>';
+    return;
+  }
 
-  const lookback = meta && meta.lookback_days;
-  set('full-lookback', lookback ? `${lookback} days` : '—');
+  const scorePct = Math.max(0, Math.min(1, score)) * 100;
+  marker.style.left = `${scorePct}%`;
+  marker.classList.remove('hidden');
 
-  const trades = meta && typeof meta.executed_trades === 'number' ? meta.executed_trades : null;
-  set('full-trades-reviewed', trades == null ? '—' : trades);
+  const scoreLabel = `${Math.round(scorePct)}%`;
+  if (typeof threshold !== 'number') {
+    status.innerHTML = `<span class="text-ink-secondary">Latest score</span> <span class="font-semibold text-ink-primary dark:text-on-surface">${scoreLabel}</span>`;
+    return;
+  }
+  const thrPct = Math.round(threshold * 100);
+  if (score >= threshold) {
+    status.innerHTML =
+      `<span class="text-ink-secondary">Latest score</span> ` +
+      `<span class="font-semibold text-tertiary">${scoreLabel}</span> · ` +
+      `above ${thrPct}% threshold → ACT next slot`;
+  } else {
+    const gap = thrPct - Math.round(scorePct);
+    status.innerHTML =
+      `<span class="text-ink-secondary">Latest score</span> ` +
+      `<span class="font-semibold text-ink-tertiary">${scoreLabel}</span> · ` +
+      `${gap}pp below ${thrPct}% threshold → HOLD`;
+  }
+}
+
+
+// ── /api/last_analysis loader ──────────────────────────────────────────────
+// Independent of /api/meta — fires on boot so the chevron + status sentence
+// land as soon as either response is available. If renderRulesAndRisk has
+// already painted (loadMeta finished first), we re-run paintLatestScore on
+// the cached threshold so the chevron appears without needing a full repaint.
+async function loadLastAnalysis() {
+  try {
+    const r = await fetch('/api/last_analysis', { headers: Auth.headers() });
+    if (!r.ok) return;
+    const d = await r.json();
+    _analysisCache = (d && d.snapshot) || null;
+
+    const meta = _metaCache;
+    if (!meta) return;
+    const conf = (meta.risk_calibration && typeof meta.risk_calibration.action_threshold === 'number')
+      ? meta.risk_calibration.action_threshold
+      : (meta.thresholds && typeof meta.thresholds.act_confidence === 'number'
+          ? meta.thresholds.act_confidence
+          : null);
+    paintLatestScoreOnThreshold(conf);
+  } catch (e) {
+    console.warn('[meta] loadLastAnalysis failed:', e);
+  }
 }
 
 
 // ── Admin Performance metrics — CR + AR ─────────────────────────────────────
 
 async function renderResearchMetrics(meta) {
+  const cards = $('kpi-cards');
   const ar = $('kpi-annual-return');
   const cr = $('kpi-cum-return');
-  if (!ar || !cr) return;
+  if (!cards || !ar || !cr) return;
+
+  // Hide the whole CR/AR row if we don't have anything real to show — beats
+  // surfacing two big "—" cards or a "waiting on first complete trade" hero.
+  const hide = () => { cards.classList.add('hidden'); cards.classList.remove('grid'); };
+  const show = () => { cards.classList.remove('hidden'); cards.classList.add('grid'); };
 
   const logs = (meta && meta.logs) || [];
-  if (!logs.length) {
-    ar.textContent = cr.textContent = '—';
-    $('kpi-annual-detail').textContent = $('kpi-cum-detail').textContent = 'no trades yet';
-    return;
-  }
+  if (!logs.length) { hide(); return; }
 
   const oldest = logs[logs.length - 1];
   const newest = logs[0];
@@ -660,12 +884,9 @@ async function renderResearchMetrics(meta) {
     }
   } catch (e) { /* fall back */ }
 
-  if (!(Vstart > 0) || !(Vend > 0)) {
-    ar.textContent = cr.textContent = '—';
-    $('kpi-annual-detail').textContent = $('kpi-cum-detail').textContent = 'waiting on first complete trade';
-    return;
-  }
+  if (!(Vstart > 0) || !(Vend > 0)) { hide(); return; }
 
+  show();
   const crPct = ((Vend - Vstart) / Vstart) * 100;
   cr.textContent = (crPct >= 0 ? '+' : '') + crPct.toFixed(2) + '%';
   cr.className   = 'text-numeric-lg tabular ' + (crPct >= 0 ? 'text-tertiary' : 'text-error');
@@ -695,19 +916,18 @@ function renderPositionSize(logs) {
   const baseline = series.map(() => 10);
   const hasAny   = series.some(v => v !== null);
 
+  // Hide the entire BUY-size card when there's no real series — beats
+  // showing an empty chart with a "appears after the first BUY" caption.
+  const card = $('size-card');
+  if (sizeChart) { sizeChart.destroy(); sizeChart = null; }
+  if (!hasAny) { if (card) card.classList.add('hidden'); return; }
+  if (card) card.classList.remove('hidden');
+
   const rangeEl = $('size-range');
   if (rangeEl) rangeEl.textContent = dates.length ? `${dates[0]} → ${dates[dates.length - 1]}` : '—';
 
-  if (sizeChart) sizeChart.destroy();
   const canvas = $('size-chart');
   if (!canvas) return;
-  if (!hasAny) {
-    const ctx = canvas.getContext('2d');
-    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    ctx.fillStyle = '#848E9C'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText('Trade-size history appears after the first BUY', ctx.canvas.width / 2, ctx.canvas.height / 2);
-    return;
-  }
 
   sizeChart = new Chart(canvas, {
     type: 'line',
@@ -810,14 +1030,18 @@ async function loadMeta() {
 
     _metaCache = d;
 
-    // Sections B + Step 1 + Step 2/3 + G — each isolated via safeRender so
-    // a single render error in one section can't kill the whole Meta page.
-    safeRender('renderSummaryCards',  () => renderSummaryCards());
-    safeRender('renderTrustWeights',  () => renderTrustWeights(d.weights || {}, d.previous_weights || {}));
-    safeRender('renderRulesAndRisk',  () => renderRulesAndRisk(d.thresholds, d.risk_calibration));
-    safeRender('renderFullReasoning', () => renderFullReasoning());
+    // Each section isolated via safeRender so a single render error in one
+    // section can't kill the whole Meta page.
+    safeRender('renderSummaryCards',     () => renderSummaryCards());
+    safeRender('renderWhatChanged',      () => renderWhatChanged());
+    safeRender('renderTrustWeights',     () => renderTrustWeights(d.weights || {}, d.previous_weights || {}));
+    safeRender('renderRulesAndRisk',     () => renderRulesAndRisk(d.thresholds, d.risk_calibration));
+    safeRender('renderNextTradeImpact',  () => renderNextTradeImpact());
 
-    // Section H (admin-only — charts + reports)
+    // Section H (admin-only — charts + reports). Charts re-render on the
+    // <details> toggle (see _renderAdminChartsIfOpen) so they get a real
+    // canvas size before drawing; we still call them once here so the data
+    // is ready if the admin opens the section immediately.
     safeRender('renderEvolution',       () => renderEvolution(d.logs));
     safeRender('renderPositionSize',    () => renderPositionSize(d.logs));
     safeRender('renderResearchMetrics', () => renderResearchMetrics(d));
@@ -836,8 +1060,8 @@ async function loadLatestMetaRun() {
     const run = d.run;
 
     _runCache = run || null;
-    safeRender('renderSummaryCards',  () => renderSummaryCards());
-    safeRender('renderFullReasoning', () => renderFullReasoning());
+    safeRender('renderSummaryCards', () => renderSummaryCards());
+    safeRender('renderWhatChanged',  () => renderWhatChanged());
 
     // Footer line at the bottom of Step 1 — shows status pill + trigger +
     // when. The before→after weights themselves are now rendered inside the
@@ -855,12 +1079,15 @@ async function loadLatestMetaRun() {
 
     banner.classList.remove('hidden');
 
+    // Status pill carries ONLY the live/pending state. The "used on"
+    // date moved to the timeline on the right, alongside the compute
+    // date, so the two distinct events (computed vs. applied to a trade)
+    // are no longer mashed into the same string.
     const status = $('meta-run-status');
     if (status) {
       const baseCls = 'px-1.5 py-0.5 text-[10px] uppercase tracking-wider rounded ';
       if (run.applied_to_trade) {
-        // `applied_to_trade` actually stores the date the run was used on.
-        status.textContent = 'Live · used on ' + run.applied_to_trade;
+        status.textContent = 'Live';
         status.className   = baseCls + 'bg-tertiary/15 text-tertiary';
       } else {
         status.textContent = 'Ready for next trade';
@@ -868,8 +1095,21 @@ async function loadLatestMetaRun() {
       }
     }
 
+    // Timeline: explicitly label each timestamp.
+    //   · run_at            → when Meta computed the weights
+    //   · applied_to_trade  → when those weights were actually used
+    // Showing both unlabelled (as before) made users wonder why two
+    // dates existed; the labels remove that ambiguity.
     const whenEl = $('meta-run-when');
-    if (whenEl) whenEl.textContent = _timeAgo(run.run_at) + ' · ' + (run.run_at || '');
+    if (whenEl) {
+      const computed = run.run_at
+        ? `Computed ${_timeAgo(run.run_at)}`
+        : '';
+      const used = run.applied_to_trade
+        ? `Used ${run.applied_to_trade}`
+        : '';
+      whenEl.textContent = [computed, used].filter(Boolean).join(' · ');
+    }
 
     const TRIGGER_LABELS = {
       forced:     'Manual run',
@@ -889,23 +1129,21 @@ async function loadLatestMetaRun() {
 
 function renderReviews(reviews, totalOps, nextLabel) {
   const container = $('reviews-container');
+  const section   = $('reports-section');
   if (!container) return;
-  const n = reviews ? reviews.length : 0;
-  const countEl = $('reviews-count');           if (countEl)    countEl.textContent       = `${n} report${n === 1 ? '' : 's'}`;
-  const nextBadge = $('next-review-badge');     if (nextBadge)  nextBadge.textContent     = 'Next: ' + (nextLabel || 'Friday');
 
-  if (!reviews || !reviews.length) {
-    container.innerHTML = `
-      <div class="px-5 py-12 text-center">
-        <span class="material-symbols-outlined text-3xl text-ink-tertiary mb-2 block">description</span>
-        <p class="text-heading text-ink-primary dark:text-on-surface mb-1">Your first report arrives soon</p>
-        <p class="text-label text-ink-secondary max-w-sm mx-auto leading-relaxed">
-          Performance reports are generated every Friday. The next one is scheduled for
-          <span class="font-semibold text-primary">${nextLabel || 'this Friday'}</span>.
-        </p>
-      </div>`;
+  const n = reviews ? reviews.length : 0;
+
+  // Hide the whole Reports section (admin-only) when there are 0 reports —
+  // beats surfacing a "Your first report arrives soon" hero in admin view.
+  if (!n) {
+    if (section) section.classList.add('hidden');
     return;
   }
+
+  if (section) section.classList.remove('hidden');
+  const countEl = $('reviews-count');           if (countEl)    countEl.textContent       = `${n} report${n === 1 ? '' : 's'}`;
+  const nextBadge = $('next-review-badge');     if (nextBadge)  nextBadge.textContent     = 'Next: ' + (nextLabel || 'Friday');
 
   container.innerHTML = reviews.slice().reverse().map((r) => {
     const wr      = r.win_rate != null ? Math.round(r.win_rate * 100) : 0;
@@ -998,9 +1236,22 @@ async function loadReviews() {
   }
 }
 
-$('btn-retry').addEventListener('click', () => { loadMeta(); loadReviews(); loadLatestMetaRun(); });
+$('btn-retry').addEventListener('click', () => { loadMeta(); loadReviews(); loadLatestMetaRun(); loadLastAnalysis(); });
 loadMeta();
 loadReviews();
 loadLatestMetaRun();
+loadLastAnalysis();
+
+// Advanced section is collapsed by default; Chart.js needs a real canvas
+// size before it can draw, so re-render the charts the first time the
+// admin opens it (and on each subsequent open in case dimensions changed).
+const _adv = $('meta-advanced');
+if (_adv) {
+  _adv.addEventListener('toggle', () => {
+    if (!_adv.open || !_metaCache) return;
+    safeRender('renderEvolution',    () => renderEvolution(_metaCache.logs));
+    safeRender('renderPositionSize', () => renderPositionSize(_metaCache.logs));
+  });
+}
 </script>
 {% endblock %}
