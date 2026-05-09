@@ -1494,6 +1494,58 @@ def _gated_period_metrics(rows_in_window: list[dict]) -> dict:
                 # is a one-line change when we have a clean source).
                 sharpe_value = (mean / std) * (252 ** 0.5)
 
+    # Avg hold time — FIFO match BUYs against SELLs in chronological order;
+    # each closed BUY-portion contributes one (sell_ts − buy_ts) duration.
+    # The mean across those durations is the avg hold for the window.
+    # Sample-size gate uses count of *closing legs* (executed SELLs) rather
+    # than count of duration entries — matches the spec's "AVG HOLD —
+    # (N=0)" semantic where N is closed positions.
+    from datetime import datetime as _dt
+    def _parse_ts(ts_str):
+        if not ts_str:
+            return None
+        try:
+            return _dt.fromisoformat(str(ts_str).replace(" ", "T"))
+        except (ValueError, TypeError):
+            return None
+
+    buy_queue: list[list] = []
+    hold_seconds: list[float] = []
+    for r in executions:
+        action  = (r.get("action") or "").upper()
+        qty_delta = abs(float(r.get("btc_after") or 0.0) - float(r.get("btc_before") or 0.0))
+        if qty_delta <= 0:
+            continue
+        if action == "BUY":
+            ts = _parse_ts(r.get("ts_utc"))
+            if ts:
+                buy_queue.append([ts, qty_delta])
+        elif action == "SELL":
+            sell_ts = _parse_ts(r.get("ts_utc"))
+            if not sell_ts:
+                continue
+            qty_to_close = qty_delta
+            while qty_to_close > 1e-12 and buy_queue:
+                buy_ts, buy_qty = buy_queue[0]
+                consumed = min(buy_qty, qty_to_close)
+                hold_seconds.append((sell_ts - buy_ts).total_seconds())
+                qty_to_close       -= consumed
+                buy_queue[0][1]    -= consumed
+                if buy_queue[0][1] <= 1e-12:
+                    buy_queue.pop(0)
+
+    avg_hold_seconds = (sum(hold_seconds) / len(hold_seconds)) if hold_seconds else None
+
+    # Sample-size gate counts SELLs (closed positions), not durations.
+    n_closes = sum(1 for r in executions if (r.get("action") or "").upper() == "SELL")
+    avg_hold_floor = MIN_SAMPLES.get("avg_hold_time", 0)
+    if n_closes < avg_hold_floor:
+        avg_hold_gated = {"value": None, "reason": "insufficient_executions",
+                          "n": n_closes, "need": avg_hold_floor}
+    else:
+        avg_hold_gated = {"value": round(avg_hold_seconds, 1) if avg_hold_seconds is not None else None,
+                          "n": n_closes}
+
     return {
         "n_executions": n_exec,
         "win_rate":     _gate("win_rate",     round(win_rate_value, 2) if win_rate_value is not None else None,
@@ -1502,6 +1554,7 @@ def _gated_period_metrics(rows_in_window: list[dict]) -> dict:
                               "max_drawdown"),
         "sharpe":       _gate("sharpe",       round(sharpe_value, 3) if sharpe_value is not None else None,
                               "sharpe"),
+        "avg_hold_seconds": avg_hold_gated,
     }
 
 

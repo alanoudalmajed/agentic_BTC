@@ -275,21 +275,11 @@
   </div>
 </section>
 
-<!-- Recent Activity — compact card showing the latest 5 trades. Replaces
-     the full Past Trades table as the default visible activity section;
-     the full table sits collapsed below Performance Insights for users
-     who want to dig. Rendered by _renderRecent() in the loadAll path. -->
-<section class="bg-white dark:bg-dk-card rounded-xl shadow-sm border border-border-default dark:border-dk-border overflow-hidden mb-6">
-  <div class="px-4 py-3 border-b border-border-default dark:border-dk-border flex items-center justify-between">
-    <h3 class="text-heading text-ink-primary dark:text-on-surface">Recent Activity</h3>
-    <span class="text-label text-ink-tertiary">last 5 trades</span>
-  </div>
-  <ul id="recent-activity-body" class="divide-y divide-border-default dark:divide-dk-border">
-    {% for _ in range(3) %}
-    <li class="px-4 py-3"><span class="skeleton inline-block h-4 w-full"></span></li>
-    {% endfor %}
-  </ul>
-</section>
+<!-- Recent Activity — REMOVED in PR4. The card was duplicating the full
+     trade table directly below it; one table with sensible defaults reads
+     cleaner than two with overlapping data. The _renderRecent() function
+     in the JS layer is null-safe and stays as a no-op so any external
+     reference (admin views, follow-up PRs) doesn't break. -->
 
 <!-- Performance Insights — plain-language summary card. Consolidates the
      scattered insight strings that previously lived inside the Trade
@@ -306,21 +296,18 @@
   </ul>
 </section>
 
-<!-- Full trade history — the original Past Trades table (search +
-     filters + sortable columns + modal click-through), wrapped in a
-     collapsed <details> so the default page focuses on Recent Activity
-     above. The table HTML is still rendered into the DOM so click
-     handlers attach as before; expanding the section just reveals it. -->
-<details id="full-trade-history" class="mb-6 group">
-  <summary class="cursor-pointer list-none select-none flex items-center gap-2 px-4 py-3 bg-white dark:bg-dk-card rounded-xl shadow-sm border border-border-default dark:border-dk-border hover:border-primary transition-colors">
-    <span class="material-symbols-outlined text-[18px] text-ink-tertiary transition-transform group-open:rotate-90">chevron_right</span>
-    <span class="text-heading text-ink-primary dark:text-on-surface">Full trade history</span>
-    <span class="text-label text-ink-tertiary">complete table · search · filters</span>
-  </summary>
-<section class="mt-4 bg-white dark:bg-dk-card rounded-xl shadow-sm border border-border-default dark:border-dk-border overflow-hidden">
+<!-- ── DECISION HISTORY (PR4) ───────────────────────────────────────────────
+     Promoted from a collapsed <details> wrapper to a main-flow card.
+     Replaces the duplicate "Recent Activity" + "Past Trades" pair with a
+     single table that lists every decision (BUY / SELL / HOLD) and every
+     execution (with the source discriminator surfacing auto-stoploss
+     fills as their own kind). Filters narrow visible rows only — the
+     time-period tabs at the top of the page re-scope the charts and
+     stats above. -->
+<section class="mb-6 bg-white dark:bg-dk-card rounded-xl shadow-sm border border-border-default dark:border-dk-border overflow-hidden">
   <div class="px-4 py-4 border-b border-border-default dark:border-dk-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
     <div class="flex items-center gap-4">
-      <h3 class="text-heading text-ink-primary dark:text-on-surface">Past Trades</h3>
+      <h3 class="text-heading text-ink-primary dark:text-on-surface">Decision history</h3>
       <span class="text-label text-ink-secondary" id="table-count">--</span>
     </div>
 
@@ -397,25 +384,16 @@
     </table>
   </div>
 </section>
-</details>
 
-<!-- Advanced analytics — Agent Voting + Trade Mix collapsed by default.
-     These are useful but secondary; collapsing them keeps the default
-     scroll focused on Wallet → KPIs → Growth → Past Trades. The toggle
-     event listener (added in JS) calls chart.resize() on first open so
-     Chart.js, which builds at 0×0 inside a hidden <details>, recovers
-     to its real container size. -->
-<details id="advanced-analytics" class="mb-4 group">
-  <summary class="cursor-pointer list-none select-none flex items-center gap-2 px-4 py-3 bg-white dark:bg-dk-card rounded-xl shadow-sm border border-border-default dark:border-dk-border hover:border-primary transition-colors">
-    <span class="material-symbols-outlined text-[18px] text-ink-tertiary transition-transform group-open:rotate-90">chevron_right</span>
-    <span class="text-heading text-ink-primary dark:text-on-surface">Advanced analytics</span>
-    <span class="text-label text-ink-tertiary">Agent Voting · Trade Mix</span>
-  </summary>
-
-  <!-- Agent Voting (col-span-7) + Trade Mix donut (col-span-5). Same
-       chrome and 7/5 split as before; only their default visibility
-       changed when they moved into <details>. -->
-  <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mt-4">
+<!-- ── AGENT ACTIVITY (PR4) ─────────────────────────────────────────────────
+     Promoted from the buried "Advanced analytics" accordion to a main-flow
+     card per spec §6.5. Two side-by-side panels: per-agent vote bars on
+     the left, decision mix donut on the right. The toggle event listener
+     (added in JS) is now a no-op since the section is always visible —
+     keeping the chart.resize() on first-paint logic isn't needed without
+     the hidden-details size collapse. -->
+<section class="mb-4">
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
     <section class="lg:col-span-7 bg-white dark:bg-dk-card rounded-xl shadow-sm p-4 sm:p-5 border border-border-default dark:border-dk-border flex flex-col">
       <div class="flex items-baseline justify-between mb-1">
         <h3 class="text-heading text-ink-primary dark:text-on-surface">Agent Voting</h3>
@@ -462,7 +440,34 @@
       </div>
     </section>
   </div>
-</details>
+</section>
+
+<!-- ── RISK STRIP (PR4) ────────────────────────────────────────────────────
+     Footer-style single row with four cells: drawdown today, current BTC
+     exposure, time-in-market over the active window, and average hold
+     duration of closed positions. Tight typography — these are stats, not
+     the headline. Hovers on each cell carry the precise definition.
+     AVG HOLD is sample-size-gated server-side via period_metrics. -->
+<section class="mb-6 bg-white dark:bg-dk-card rounded-xl shadow-sm border border-border-default dark:border-dk-border px-4 py-3">
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 text-label">
+    <div>
+      <p class="text-micro uppercase text-ink-secondary leading-tight">Drawdown today<span class="help-icon" data-tip="Largest peak-to-trough drop on the equity curve since 00:00 UTC.">?</span></p>
+      <p class="tabular font-semibold text-ink-primay dark:text-on-surface mt-0.5" id="risk-dd-today">--</p>
+    </div>
+    <div>
+      <p class="text-micro uppercase text-ink-secondary leading-tight">Exposure<span class="help-icon" data-tip="BTC value as a percentage of total portfolio at the current price.">?</span></p>
+      <p class="tabular font-semibold text-ink-primary dark:text-on-surface mt-0.5" id="risk-exposure">--</p>
+    </div>
+    <div>
+      <p class="text-micro uppercase text-ink-secondary leading-tight">Time in market<span class="help-icon" data-tip="Fraction of the active window where the bot was holding any BTC. 0% means the bot stayed in cash the entire period.">?</span></p>
+      <p class="tabular font-semibold text-ink-primary dark:text-on-surface mt-0.5" id="risk-time-in-mkt">--</p>
+    </div>
+    <div>
+      <p class="text-micro uppercase text-ink-secondary leading-tight">Avg hold<span class="help-icon" data-tip="Average duration of closed positions in the active window. Sample-size-gated — needs at least N closed positions.">?</span></p>
+      <p class="tabular font-semibold text-ink-primary dark:text-on-surface mt-0.5" id="risk-avg-hold">--</p>
+    </div>
+  </div>
+</section>
 
 <!-- ── ADMIN-ONLY: System & per-user performance ─────────────────────────
      Wrapped in a collapsed <details> so it sits clearly below the user
@@ -1602,6 +1607,7 @@ function _renderDashboardCards() {
   _renderLatestDecision();
   _renderPerformanceKPIs();
   _renderPerformanceChart();
+  _renderRiskStrip();
 }
 // Backwards-compat alias.
 const _renderHeroStrip = _renderDashboardCards;
@@ -2139,6 +2145,132 @@ function _renderPerformanceChart() {
   const loadingEl = $('perf-loading');
   if (loadingEl) loadingEl.style.display = 'none';
 }
+
+
+// ── PR4: Risk strip ──────────────────────────────────────────────────────
+//
+// Footer-style row — four cells. Drawdown today and Time-in-market are
+// computed client-side from the cached /api/history rows (_allRows);
+// Exposure reads the live wallet (_walletData) so the user sees the
+// current cash:BTC split rather than a stale post-trade snapshot;
+// Avg hold reads /api/dashboard/state.period_metrics.avg_hold_seconds
+// which is FIFO-computed and sample-size-gated server-side.
+
+function _renderRiskStrip() {
+  _renderRiskDrawdownToday();
+  _renderRiskExposure();
+  _renderRiskTimeInMarket();
+  _renderRiskAvgHold();
+}
+
+function _renderRiskDrawdownToday() {
+  const el = $('risk-dd-today');
+  if (!el) return;
+  // Today's rows from the cached history. We walk the equity series of
+  // today's rows specifically (not the full window) so the cell answers
+  // "how much did the bot bleed today?" — a different question from the
+  // window-scoped Max DD KPI in the Performance section.
+  const today = new Date().toISOString().slice(0, 10);
+  const todays = (typeof _allRows !== 'undefined' ? _allRows : [])
+    .filter(r => (r.date || '').slice(0, 10) === today);
+  if (todays.length < 2) {
+    el.innerHTML = '<span class="text-ink-tertiary">--</span>';
+    return;
+  }
+  let peak = 0, maxDd = 0;
+  for (const r of todays) {
+    const v = Number(r.portfolio_after || 0);
+    if (v <= 0) continue;
+    if (v > peak) peak = v;
+    else if (peak > 0) {
+      const dd = (peak - v) / peak;
+      if (dd > maxDd) maxDd = dd;
+    }
+  }
+  const pct  = maxDd * 100;
+  const tone = pct > 0.01 ? 'text-error' : 'text-ink-primary dark:text-on-surface';
+  el.innerHTML = `<span class="${tone}">−${pct.toFixed(2)}%</span>`;
+}
+
+function _renderRiskExposure() {
+  const el = $('risk-exposure');
+  if (!el) return;
+  if (!_walletData) {
+    el.innerHTML = '<span class="text-ink-tertiary">--</span>';
+    return;
+  }
+  const usdt     = Number(_walletData.usdt      || 0);
+  const btcQty   = Number(_walletData.btc       || 0);
+  const btcPrice = Number(_walletData.btc_price || 0);
+  const btcUsd   = btcQty * btcPrice;
+  const total    = usdt + btcUsd;
+  if (total <= 0) {
+    el.innerHTML = '<span class="text-ink-tertiary">--</span>';
+    return;
+  }
+  const pct = (btcUsd / total) * 100;
+  el.textContent = `${pct.toFixed(0)}% BTC`;
+}
+
+function _renderRiskTimeInMarket() {
+  const el = $('risk-time-in-mkt');
+  if (!el) return;
+  // Walk in-window rows by ts_utc; compute the duration each row spent
+  // "in-market" (btc_after > 0) until the next row. The fraction of
+  // total period spent in-market is the answer.
+  const rows = (typeof _rows !== 'undefined' ? _rows : []);
+  if (rows.length < 2) {
+    el.innerHTML = '<span class="text-ink-tertiary">--</span>';
+    return;
+  }
+  function _toTs(r) {
+    if (!r || !r.ts_utc) return null;
+    const t = Date.parse(String(r.ts_utc).replace(' ', 'T') + 'Z');
+    return isNaN(t) ? null : t;
+  }
+  let inMarketMs = 0, totalMs = 0;
+  for (let i = 0; i < rows.length - 1; i++) {
+    const a = _toTs(rows[i]);
+    const b = _toTs(rows[i + 1]);
+    if (a == null || b == null) continue;
+    const dur = b - a;
+    if (dur <= 0) continue;
+    totalMs += dur;
+    if (Number(rows[i].btc_after || 0) > 1e-9) inMarketMs += dur;
+  }
+  if (totalMs <= 0) {
+    el.innerHTML = '<span class="text-ink-tertiary">--</span>';
+    return;
+  }
+  const pct = (inMarketMs / totalMs) * 100;
+  el.textContent = `${pct.toFixed(0)}%`;
+}
+
+function _renderRiskAvgHold() {
+  const el = $('risk-avg-hold');
+  if (!el) return;
+  const pm = (_heroState && _heroState.period_metrics) || {};
+  const ah = pm.avg_hold_seconds || null;
+  if (!ah || ah.value == null) {
+    const n    = ah && ah.n    != null ? ah.n    : 0;
+    const need = ah && ah.need != null ? ah.need : '?';
+    el.innerHTML = `<span class="text-ink-tertiary text-label">— (N=${n}, need ${need})</span>`;
+    return;
+  }
+  // Format seconds as "Xd Yh" / "Xh Ym" / "Xm" — concise enough for the
+  // narrow risk-strip cell. Days dominate display once a position is
+  // held more than ~2 days; minutes only show on intra-day positions.
+  const s = Math.max(0, Number(ah.value));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  let label;
+  if (d > 0)      label = `${d}d ${h}h`;
+  else if (h > 0) label = `${h}h ${m}m`;
+  else            label = `${m}m`;
+  el.textContent = label;
+}
+
 
 let sigmixChart = null;
 let mixChart    = null;

@@ -497,3 +497,98 @@ def test_series_period_24h_accepted(fresh_db):
     body = r.json()
     assert body["ok"] is True
     assert body["period"] == "24h"
+
+
+# ── PR4 — avg_hold_seconds (FIFO-matched, sample-size gated) ────────────────
+
+def test_avg_hold_seconds_gated_below_floor(fresh_db):
+    """With fewer than MIN_SAMPLES['avg_hold_time']=3 closed positions,
+    the metric returns null with reason='insufficient_executions'. The UI
+    renders '— (N=k, need 3)' instead of a misleading '0m'."""
+    uid, mem = fresh_db
+    # 1 BUY + 1 SELL = 1 closed position, below the floor of 3.
+    _insert_row(mem, uid, date="2026-01-10", ts_utc="2026-01-10 12:00:00",
+                action="BUY", execution_status="executed",
+                btc_before=0.0, btc_after=0.1, portfolio_after=10000.0)
+    _insert_row(mem, uid, date="2026-01-12", ts_utc="2026-01-12 12:00:00",
+                action="SELL", execution_status="executed",
+                btc_before=0.1, btc_after=0.0,
+                portfolio_after=10500.0, realised_pnl_usdt=500.0)
+
+    from api import _gated_period_metrics
+    metrics = _gated_period_metrics(mem.load_history(uid))
+    ah = metrics["avg_hold_seconds"]
+    assert ah["value"] is None
+    assert ah["reason"] == "insufficient_executions"
+    assert ah["n"]    == 1     # one closed position
+    assert ah["need"] == 3
+
+
+def test_avg_hold_seconds_above_floor_returns_fifo_average(fresh_db):
+    """At/above the floor, the metric returns the FIFO-matched average
+    duration. With three BUY-then-SELL pairs at 1d, 2d, 3d holds, the
+    expected average is 2 days = 172800 seconds."""
+    uid, mem = fresh_db
+    pairs = [
+        # BUY date,         SELL date,         hold days
+        ("2026-01-01", "2026-01-02", 1),
+        ("2026-01-05", "2026-01-07", 2),
+        ("2026-01-10", "2026-01-13", 3),
+    ]
+    op = 0
+    for buy_date, sell_date, _ in pairs:
+        op += 1
+        _insert_row(mem, uid, date=buy_date, ts_utc=f"{buy_date} 12:00:00",
+                    action="BUY", execution_status="executed",
+                    btc_before=0.0, btc_after=0.1, portfolio_after=10000.0,
+                    operation_number=op)
+        op += 1
+        _insert_row(mem, uid, date=sell_date, ts_utc=f"{sell_date} 12:00:00",
+                    action="SELL", execution_status="executed",
+                    btc_before=0.1, btc_after=0.0, portfolio_after=10100.0,
+                    realised_pnl_usdt=100.0,
+                    operation_number=op)
+
+    from api import _gated_period_metrics
+    metrics = _gated_period_metrics(mem.load_history(uid))
+    ah = metrics["avg_hold_seconds"]
+    assert ah["value"] is not None, "avg_hold_seconds must return numeric at floor"
+    assert ah["n"] == 3
+    # 1d + 2d + 3d = 6d total, 3 holds → 2d average = 172800 s.
+    assert abs(ah["value"] - 172800.0) < 1.0
+
+
+def test_avg_hold_seconds_fifo_partial_close(fresh_db):
+    """A SELL that partially closes a BUY contributes one duration
+    entry; a subsequent BUY that gets fully closed by another SELL
+    contributes another. Total contributions match the spec's 'each
+    closed lot is one hold-time observation' framing."""
+    uid, mem = fresh_db
+    # BUY 0.2 BTC, then SELL 0.1 (partial close), then BUY 0.1 more,
+    # then SELL all 0.2. Both BUYs eventually close completely; FIFO
+    # produces 3 hold-time entries (0.1 from BUY1 → SELL1, then 0.1
+    # remaining from BUY1 → SELL2, then 0.1 from BUY2 → SELL2).
+    _insert_row(mem, uid, date="2026-01-01", ts_utc="2026-01-01 12:00:00",
+                action="BUY", execution_status="executed",
+                btc_before=0.0, btc_after=0.2, operation_number=1)
+    _insert_row(mem, uid, date="2026-01-02", ts_utc="2026-01-02 12:00:00",
+                action="SELL", execution_status="executed",
+                btc_before=0.2, btc_after=0.1, realised_pnl_usdt=50.0,
+                operation_number=2)
+    _insert_row(mem, uid, date="2026-01-03", ts_utc="2026-01-03 12:00:00",
+                action="BUY", execution_status="executed",
+                btc_before=0.1, btc_after=0.2, operation_number=3)
+    _insert_row(mem, uid, date="2026-01-05", ts_utc="2026-01-05 12:00:00",
+                action="SELL", execution_status="executed",
+                btc_before=0.2, btc_after=0.0, realised_pnl_usdt=80.0,
+                operation_number=4)
+
+    from api import _gated_period_metrics
+    metrics = _gated_period_metrics(mem.load_history(uid))
+    ah = metrics["avg_hold_seconds"]
+    # n counts CLOSED POSITIONS (i.e. SELLs), not duration entries —
+    # matches the spec's "AVG HOLD — (N=0)" framing.
+    assert ah["n"] == 2     # two SELLs
+    # Two SELLs is below the floor of 3; metric should be gated null.
+    assert ah["value"] is None
+    assert ah["reason"] == "insufficient_executions"
