@@ -383,3 +383,117 @@ def test_dashboard_series_endpoint_smoke(fresh_db):
     assert body["ok"] is True
     assert body["period"] == "7d"
     assert isinstance(body["points"], list)
+    # PR3 — endpoint also returns decisions_overlay for chart markers.
+    assert isinstance(body["decisions_overlay"], list)
+
+
+# ── PR3 — /api/dashboard/series decisions_overlay shape ────────────────────
+
+def test_series_decisions_overlay_shape(fresh_db):
+    """Each in-window row produces one overlay entry with the expected keys.
+    Validates the contract the frontend chart relies on for marker
+    rendering."""
+    uid, mem = fresh_db
+    _insert_row(mem, uid, date="2026-01-10", ts_utc="2026-01-10 12:00:00",
+                action="BUY", execution_status="executed",
+                portfolio_after=10000.0)
+    _insert_row(mem, uid, date="2026-01-15", ts_utc="2026-01-15 12:00:00",
+                action="HOLD", execution_status="skipped",
+                portfolio_after=10000.0)
+    _insert_row(mem, uid, date="2026-01-20", ts_utc="2026-01-20 12:00:00",
+                action="SELL", execution_status="executed",
+                portfolio_after=10500.0, realised_pnl_usdt=500.0)
+
+    from fastapi.testclient import TestClient
+    from api import app
+    r = TestClient(app).get(
+        "/api/dashboard/series?period=all",
+        headers=_auth_headers(uid),
+    )
+    overlay = r.json()["decisions_overlay"]
+
+    assert len(overlay) == 3
+    types = [e["type"] for e in overlay]
+    assert types == ["BUY", "HOLD", "SELL"]
+
+    for e in overlay:
+        # Frontend chart's marker-builder reads exactly these four keys.
+        # If the contract widens, the builder needs to be told.
+        assert set(e.keys()) == {"t", "type", "executed", "source"}
+        assert e["source"] in ("agent", "auto_stoploss")
+
+
+def test_series_overlay_executed_flag_excludes_holds_and_errors(fresh_db):
+    """HOLD and ERRORED rows must report executed=False. The frontend
+    renders these as smaller / outlined markers vs. solid filled markers
+    for real fills — getting the flag wrong makes a HOLD or errored row
+    look like a successful trade."""
+    uid, mem = fresh_db
+    _insert_row(mem, uid, date="2026-01-10", ts_utc="2026-01-10 12:00:00",
+                action="HOLD", execution_status="skipped")
+    _insert_row(mem, uid, date="2026-01-11", ts_utc="2026-01-11 12:00:00",
+                action="BUY",  execution_status="error")
+    _insert_row(mem, uid, date="2026-01-12", ts_utc="2026-01-12 12:00:00",
+                action="BUY",  execution_status="executed",
+                portfolio_after=10000.0)
+    _insert_row(mem, uid, date="2026-01-13", ts_utc="2026-01-13 12:00:00",
+                action="SELL", execution_status="executed",
+                portfolio_after=10500.0, realised_pnl_usdt=500.0)
+
+    from fastapi.testclient import TestClient
+    from api import app
+    overlay = TestClient(app).get(
+        "/api/dashboard/series?period=all",
+        headers=_auth_headers(uid),
+    ).json()["decisions_overlay"]
+
+    by_type_status = {(e["type"], e["executed"]) for e in overlay}
+    assert ("HOLD", False) in by_type_status, "HOLD must report executed=False"
+    assert ("BUY",  False) in by_type_status, "Errored BUY must report executed=False"
+    assert ("BUY",  True)  in by_type_status, "Executed BUY must report executed=True"
+    assert ("SELL", True)  in by_type_status, "Executed SELL must report executed=True"
+
+
+def test_series_overlay_marks_auto_stoploss_source(fresh_db):
+    """Rows inserted by record_external_stoploss_sell carry the
+    `binance_auto_record` sentinel in decision_context_json. The overlay
+    discriminator surfaces this as source="auto_stoploss" so the chart
+    can distinguish them from agent-driven fills."""
+    uid, mem = fresh_db
+    import json as _json
+    # Agent-driven SELL.
+    _insert_row(mem, uid, date="2026-01-10", ts_utc="2026-01-10 12:00:00",
+                action="SELL", execution_status="executed",
+                decision_context_json="{}")
+    # Auto-recorded stop-loss SELL.
+    _insert_row(mem, uid, date="2026-01-15", ts_utc="2026-01-15 12:00:00",
+                action="SELL", execution_status="executed_via_stoploss",
+                decision_context_json=_json.dumps({"source": "binance_auto_record",
+                                                    "kind":   "stoploss"}))
+
+    from fastapi.testclient import TestClient
+    from api import app
+    overlay = TestClient(app).get(
+        "/api/dashboard/series?period=all",
+        headers=_auth_headers(uid),
+    ).json()["decisions_overlay"]
+
+    sources = {e["source"] for e in overlay}
+    assert "agent" in sources
+    assert "auto_stoploss" in sources
+
+
+# ── PR3 — period=24h support on /api/dashboard/series ──────────────────────
+
+def test_series_period_24h_accepted(fresh_db):
+    """Hero sparkline (Cell 1) fetches /series?period=24h. The parser must
+    accept that token and return a 1-day window without erroring."""
+    uid, _mem = fresh_db
+    from fastapi.testclient import TestClient
+    from api import app
+    r = TestClient(app).get("/api/dashboard/series?period=24h",
+                            headers=_auth_headers(uid))
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is True
+    assert body["period"] == "24h"

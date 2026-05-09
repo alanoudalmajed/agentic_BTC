@@ -1507,24 +1507,71 @@ def _gated_period_metrics(rows_in_window: list[dict]) -> dict:
 
 @app.get("/api/dashboard/series")
 async def dashboard_series(user: CurrentUser, period: str = "30d"):
-    """Equity series + HODL benchmark for the user, period-scoped.
+    """Equity series + HODL benchmark + decision markers, period-scoped.
 
     Response:
-      { ok, period, points: [{t, bot_value, hodl_value}, ...] }
+      { ok, period,
+        points: [{t, bot_value, hodl_value}, ...],
+        decisions_overlay: [{t, type, executed, source}, ...] }
 
-    The series follows the execution-driven invariant — see
+    Equity series (`points`) follows the execution-driven invariant — see
     memory.compute_equity_series. The first point is an explicit anchor at
-    period_start so bot and HODL share that value (apples-to-apples). For
-    period=all the anchor is the user's first row (initial capital).
+    period_start so bot and HODL share that value (apples-to-apples).
+
+    `decisions_overlay` (PR3) is one entry per in-window decision row,
+    tagged with `type` (BUY/SELL/HOLD), `executed` (true if the row
+    actually moved the wallet), and `source` ("agent" | "auto_stoploss").
+    The chart paints these as small markers below the x-axis (▲ BUY,
+    ▼ SELL, • HOLD) so the user can see when decisions cluster vs. the
+    equity step-shape. Executed/non-executed differ visually (filled vs.
+    outlined glyph) so an errored BUY is distinguishable from a real one.
     """
-    from memory.trading_memory import compute_equity_series
+    from memory.trading_memory import compute_equity_series, load_history
     start, end = _parse_period(period)
     try:
         points = compute_equity_series(user["id"], start, end)
     except Exception as e:
         logger.exception("api/dashboard/series: failed for user %s", user["id"])
-        return _err("series_unavailable", str(e), period=period, points=[])
-    return _ok(period=period, points=points)
+        return _err("series_unavailable", str(e),
+                    period=period, points=[], decisions_overlay=[])
+
+    # Decisions overlay — every row inside the window, plus its source
+    # discriminator. Cheap second pass over the user's history; we read it
+    # once via load_history above (compute_equity_series also reads it,
+    # but we keep the calls separate so the helper stays focused on the
+    # equity invariant — the read is bounded by user_id and the SQLite
+    # query is sub-millisecond at our row counts).
+    decisions: list[dict] = []
+    try:
+        rows = load_history(user["id"])
+        for r in rows:
+            date = (r.get("date") or "")[:10]
+            if start and date < start:
+                continue
+            if end and date > end:
+                continue
+            action = (r.get("action") or "").upper()
+            if action not in ("BUY", "SELL", "HOLD"):
+                continue
+            is_exec = (
+                (r.get("execution_status") or "")
+                in ("executed", "executed_via_stoploss")
+                and action in ("BUY", "SELL")
+            )
+            ctx_raw = r.get("decision_context_json") or ""
+            source  = "auto_stoploss" if "binance_auto_record" in str(ctx_raw) else "agent"
+            decisions.append({
+                "t":        r.get("ts_utc") or r.get("date") or "",
+                "type":     action,
+                "executed": is_exec,
+                "source":   source,
+            })
+    except Exception:
+        # Decisions overlay is decorative — keep the equity points even if
+        # the secondary pass fails. The chart still renders the lines.
+        logger.exception("api/dashboard/series: decisions_overlay failed for user %s", user["id"])
+
+    return _ok(period=period, points=points, decisions_overlay=decisions)
 
 
 @app.get("/api/dashboard/state")

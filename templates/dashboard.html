@@ -116,7 +116,7 @@
   <!-- Cell 3: Bot vs HODL (30d) -->
   <div class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl shadow-sm p-4 min-h-[120px] flex flex-col justify-between">
     <div>
-      <p class="text-micro uppercase text-ink-secondary mb-1">Bot vs HODL <span class="text-ink-tertiary normal-case">· 30d</span><span class="help-icon" data-tip="Bot's return over the last 30 days versus the same period of buy-and-hold BTC. Spread shows whether the strategy added value.">?</span></p>
+      <p class="text-micro uppercase text-ink-secondary mb-1">Bot vs HODL <span class="text-ink-tertiary normal-case" id="hero-vshodl-period">· 30d</span><span class="help-icon" data-tip="Bot's return over the selected window versus the same period of buy-and-hold BTC. Spread shows whether the strategy added value.">?</span></p>
       <p class="text-2xl tabular font-semibold leading-none" id="hero-vshodl-spread">
         <span class="skeleton inline-block h-7 w-24"></span>
       </p>
@@ -154,17 +154,107 @@
   <span id="stat-last-decision"></span>
 </div>
 
+<!-- ── LATEST DECISION CARD (PR3) ──────────────────────────────────────────
+     Promoted from the buried "Advanced analytics" accordion to a main-flow
+     card so users can answer "what did the bot just decide and why?" in
+     one glance. Reads /api/dashboard/state.latest_decision (already wired
+     in PR1). The expand → drawer for full reasoning is deferred to a
+     follow-up — for now the truncated action_reason text answers most
+     questions. -->
+<section id="latest-decision-card"
+         class="bg-white dark:bg-dk-card rounded-xl shadow-sm p-4 sm:p-5 border border-border-default dark:border-dk-border mb-4">
+  <div class="flex items-start justify-between gap-3 mb-3">
+    <div class="flex items-center gap-2">
+      <h3 class="text-heading text-ink-primary dark:text-on-surface">Latest Decision</h3>
+      <span id="ld-time-ago" class="text-label text-ink-tertiary tabular">--</span>
+    </div>
+    <span id="ld-status" class="text-micro uppercase tracking-wider text-ink-tertiary tabular">--</span>
+  </div>
+
+  <!-- Action pill + confidence summary line. The pill is the visual
+       signature; the line beside it carries the numeric story. -->
+  <div class="flex items-center flex-wrap gap-3 mb-3">
+    <span id="ld-action-pill"
+          class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-label font-semibold border bg-surface dark:bg-dk-bg border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface">
+      <span class="w-1.5 h-1.5 rounded-full bg-ink-tertiary" id="ld-action-dot"></span>
+      <span id="ld-action-label">--</span>
+    </span>
+    <span class="text-label text-ink-secondary tabular" id="ld-confidence">--</span>
+  </div>
+
+  <!-- Agent vote rows. Four agents: Market, News, Economy, On-Chain.
+       Each row: dot (colour by direction) + name + direction + confidence.
+       Dots use semantic colour: bullish = tertiary (green), bearish =
+       error (red), neutral/missing = ink-tertiary (gray). -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 mb-3">
+    {% for agent_key, agent_label in [
+       ('market',   'Market'),
+       ('news',     'News'),
+       ('economic', 'Economy'),
+       ('onchain',  'On-Chain'),
+    ] %}
+    <div class="flex items-center justify-between text-label tabular border-l-2 border-transparent pl-2"
+         id="ld-agent-{{ agent_key }}">
+      <span class="flex items-center gap-2">
+        <span class="w-1.5 h-1.5 rounded-full bg-ink-tertiary" id="ld-agent-{{ agent_key }}-dot"></span>
+        <span class="text-ink-primary dark:text-on-surface font-medium">{{ agent_label }}</span>
+      </span>
+      <span>
+        <span class="text-ink-secondary" id="ld-agent-{{ agent_key }}-signal">--</span>
+        <span class="text-ink-primary dark:text-on-surface ml-1.5" id="ld-agent-{{ agent_key }}-conf">--</span>
+      </span>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Reasoning summary — single-paragraph rationale truncated to fit;
+       full text always available on hover via the title attribute. -->
+  <div class="border-t border-border-default dark:border-dk-border pt-3">
+    <p class="text-body text-ink-secondary leading-relaxed" id="ld-reason"
+       title="">--</p>
+  </div>
+</section>
+
 <!-- Portfolio Growth — Bot vs Buy & Hold. The performance gap sentence
      used to live as a small caption *under* the chart; promoted here to
      a subtitle directly under the title so the user reads the story
      before staring at the lines. Chart height stays h-40 lg:h-48. -->
 <section class="bg-white dark:bg-dk-card rounded-xl shadow-sm p-4 sm:p-5 border border-border-default dark:border-dk-border mb-4">
-  <div class="mb-4">
-    <h3 class="text-heading text-ink-primary dark:text-on-surface">Portfolio Growth</h3>
-    <p id="perf-gap-note" class="hidden text-label text-ink-secondary mt-1">
-      <span id="perf-gap-text"></span>
-    </p>
+  <div class="mb-3 flex items-baseline justify-between">
+    <h3 class="text-heading text-ink-primary dark:text-on-surface">Performance</h3>
+    <span class="text-micro uppercase tracking-wider text-ink-tertiary tabular" id="perf-period-label">--</span>
   </div>
+
+  <!-- ── KPI strip (PR3) ────────────────────────────────────────────────
+       Six metrics, period-scoped via the global range pills. Bot/HODL
+       return percentages have no sample-size floor — they're always
+       defined from the equity series anchors. Max DD / Win rate /
+       Sharpe are gated by config.MIN_SAMPLES; below the floor we render
+       "— (N=2, need 5)" instead of misleading zeros. -->
+  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-4 gap-y-2 mb-4 pb-3 border-b border-border-default dark:border-dk-border">
+    {% for kpi_id, kpi_label, kpi_tip in [
+       ('bot-return',  'Bot return',  'Bot equity change over the selected window. Anchored at the user-equivalent value at period start.'),
+       ('hodl-return', 'HODL return', 'Buy-and-hold benchmark over the same window, anchored at the same starting value.'),
+       ('spread',      'Spread',      'Bot return minus HODL return. Positive means the bot beat holding.'),
+       ('max-dd',      'Max DD',      'Worst peak-to-trough drop on executed trades in the window.'),
+       ('win-rate',    'Win rate',    'Fraction of closing SELLs with positive realised P&L. Reported only above the sample-size floor.'),
+       ('sharpe',      'Sharpe',      'Mean / stdev of per-execution returns, annualised. Reported only above the sample-size floor.'),
+    ] %}
+    <div>
+      <p class="text-micro uppercase text-ink-secondary leading-tight">{{ kpi_label }}<span class="help-icon" data-tip="{{ kpi_tip }}">?</span></p>
+      <p class="text-xl tabular font-semibold leading-tight mt-0.5" id="perf-kpi-{{ kpi_id }}">
+        <span class="skeleton inline-block h-6 w-14"></span>
+      </p>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Decision-focused insight retained from the v1 chart card so the
+       narrative caption keeps its slot. PR3 just refeeds it from the new
+       data — the JS site at _renderHeroVsHodl / Performance handler. -->
+  <p id="perf-gap-note" class="hidden text-label text-ink-secondary mb-3">
+    <span id="perf-gap-text"></span>
+  </p>
 
   <!-- Legend chips — only the two main series; Buy/Sell point markers are
        self-explanatory on the chart itself, no legend dot needed. -->
@@ -1339,6 +1429,22 @@ async function loadAll(forceRefresh = true) {
     (r.action === 'BUY' || r.action === 'SELL') ? '#ffffff' : '#F3BA2F'
   );
 
+  // ── PR3 short-circuit ──
+  // When _perfSeries is populated (the dashboard cards fetch succeeded),
+  // _renderPerformanceChart paints the equity chart from the
+  // execution-driven invariant in /api/dashboard/series. Skipping the
+  // legacy client-side path avoids a brief flash of the old (potentially-
+  // buggy) chart before the API-backed one replaces it. The legacy code
+  // still computes vs-Buy&Hold caption text and trade-table state above
+  // and below — the only short-circuited piece is the chart itself.
+  if (_perfSeries && Array.isArray(_perfSeries.points) && _perfSeries.points.length >= 2) {
+    _renderTradesTable();
+    renderActionMix(rows);
+    renderSignalMix(rows);
+    await _loadHeroAddon();
+    return;
+  }
+
   if (perfChart) perfChart.destroy();
   const datasets = [
     { label: 'Your bot',
@@ -1428,43 +1534,77 @@ async function loadAll(forceRefresh = true) {
   await _loadHeroAddon();
 }
 
-// ── PR2: Hero strip data flow ────────────────────────────────────────────
+// ── PR2/PR3: Dashboard data flow ─────────────────────────────────────────
 //
-// Cells 1, 3, 4 consume /api/dashboard/state (period=30d for the Bot vs
-// HODL spread) and /api/dashboard/series?period=24h (for the sparkline +
-// 24h delta). Cell 2 (position bar) reuses _walletData. Cell 4's
-// countdown ticks every second via setInterval; the underlying
-// next_check_at refreshes whenever loadAll re-runs (Refresh button or
-// reload).
+// One fetch site (_loadDashboardCards) keeps three caches in sync:
+//   _heroState   — /api/dashboard/state?period=<currentRange>
+//                  Drives Bot vs HODL (Cell 3), Latest Decision card,
+//                  Performance KPI strip, bot-status fields.
+//   _hero24h     — /api/dashboard/series?period=24h
+//                  Drives Cell 1 sparkline + 24h delta. Always 24h
+//                  regardless of range pill.
+//   _perfSeries  — /api/dashboard/series?period=<currentRange>
+//                  Drives the main equity chart (PR3 rewire). Replaces
+//                  the legacy client-side portfolio/hodl computation
+//                  that read portfolio_after on every row — the
+//                  failure mode that produced the phantom $90K spike.
+//
+// Cell 4 countdown ticks every second via setInterval; the
+// next_check_at value refreshes only when _loadDashboardCards re-runs
+// (Refresh button or page reload).
 
-let _heroState          = null;   // last successful /state payload
-let _hero24h            = null;   // last successful /series?period=24h payload
-let _heroSparkChart     = null;   // Chart.js instance for the Cell 1 sparkline
+let _heroState          = null;
+let _hero24h            = null;
+let _perfSeries         = null;
+let _heroSparkChart     = null;
 let _heroCountdownTimer = null;
 
-async function _loadHeroAddon() {
-  try {
-    const [stateRes, seriesRes] = await Promise.allSettled([
-      fetch('/api/dashboard/state?period=30d',  { headers: Auth.headers() }).then(r => r.json()),
-      fetch('/api/dashboard/series?period=24h', { headers: Auth.headers() }).then(r => r.json()),
-    ]);
-    _heroState = (stateRes.status === 'fulfilled'  && !stateRes.value.error)  ? stateRes.value  : _heroState;
-    _hero24h   = (seriesRes.status === 'fulfilled' && !seriesRes.value.error) ? seriesRes.value : _hero24h;
-  } catch (err) {
-    // Network failure — keep prior cached payload so cells render last-
-    // known state instead of going blank.
-    console.warn('hero addon fetch failed', err);
-  }
-  _renderHeroStrip();
+// _currentRange is set elsewhere ("7"|"30"|"90"|"all"). Map to the API
+// period string the dashboard endpoints expect.
+function _currentPeriodAPI() {
+  const r = (typeof _currentRange === 'undefined') ? 'all' : _currentRange;
+  if (r === '7')   return '7d';
+  if (r === '30')  return '30d';
+  if (r === '90')  return '90d';
+  return 'all';
 }
 
-function _renderHeroStrip() {
+async function _loadDashboardCards() {
+  const period = _currentPeriodAPI();
+  try {
+    const [stateRes, perfRes, sparkRes] = await Promise.allSettled([
+      fetch('/api/dashboard/state?period='  + encodeURIComponent(period), { headers: Auth.headers() }).then(r => r.json()),
+      fetch('/api/dashboard/series?period=' + encodeURIComponent(period), { headers: Auth.headers() }).then(r => r.json()),
+      fetch('/api/dashboard/series?period=24h',                          { headers: Auth.headers() }).then(r => r.json()),
+    ]);
+    _heroState  = (stateRes.status === 'fulfilled' && !stateRes.value.error) ? stateRes.value : _heroState;
+    _perfSeries = (perfRes.status  === 'fulfilled' && !perfRes.value.error)  ? perfRes.value  : _perfSeries;
+    _hero24h    = (sparkRes.status === 'fulfilled' && !sparkRes.value.error) ? sparkRes.value : _hero24h;
+  } catch (err) {
+    // Network failure — keep prior cached payloads so cells render
+    // last-known state instead of going blank.
+    console.warn('dashboard cards fetch failed', err);
+  }
+  _renderDashboardCards();
+}
+
+// Backwards-compat alias — loadAll still calls _loadHeroAddon at the end
+// of its render pass. Keep the old name working without forking the call
+// site.
+const _loadHeroAddon = _loadDashboardCards;
+
+function _renderDashboardCards() {
   _renderHeroPortfolioDelta();
   _renderHeroSparkline();
   _renderHeroPosition();
   _renderHeroVsHodl();
   _renderHeroNextCheck();
+  _renderLatestDecision();
+  _renderPerformanceKPIs();
+  _renderPerformanceChart();
 }
+// Backwards-compat alias.
+const _renderHeroStrip = _renderDashboardCards;
 
 function _renderHeroPortfolioDelta() {
   const el = $('hero-portfolio-delta');
@@ -1578,22 +1718,29 @@ function _renderHeroPosition() {
 function _renderHeroVsHodl() {
   const spreadEl = $('hero-vshodl-spread');
   const hodlEl   = $('hero-vshodl-hodl');
+  const periodEl = $('hero-vshodl-period');
   if (!spreadEl) return;
+
+  // Reflect the active range in the cell label so users see *which*
+  // window the spread is anchored to. PR3 lets the cell follow the
+  // global range pill; PR2 had this hard-coded to "30d".
+  const periodApi = _currentPeriodAPI();
+  if (periodEl) periodEl.textContent = '· ' + periodApi;
 
   const pm = (_heroState && _heroState.period_metrics) || null;
   if (!pm || pm.bot_return_pct == null || pm.hodl_return_pct == null) {
-    spreadEl.innerHTML = '<span class="text-ink-tertiary text-label">No 30d data yet</span>';
+    spreadEl.innerHTML = `<span class="text-ink-tertiary text-label">No ${periodApi} data yet</span>`;
     if (hodlEl) hodlEl.textContent = '--';
     return;
   }
 
-  const bot   = Number(pm.bot_return_pct);
-  const hodl  = Number(pm.hodl_return_pct);
-  const sprd  = bot - hodl;
-  const sign  = sprd >= 0 ? '+' : '−';
-  const tone  = sprd > 0 ? 'text-tertiary'
-              : sprd < 0 ? 'text-error'
-              :            'text-ink-primary dark:text-on-surface';
+  const bot  = Number(pm.bot_return_pct);
+  const hodl = Number(pm.hodl_return_pct);
+  const sprd = bot - hodl;
+  const sign = sprd >= 0 ? '+' : '−';
+  const tone = sprd > 0 ? 'text-tertiary'
+             : sprd < 0 ? 'text-error'
+             :            'text-ink-primary dark:text-on-surface';
   spreadEl.innerHTML = `<span class="${tone}">${sign}${Math.abs(sprd).toFixed(2)}pp</span>`;
   if (hodlEl) hodlEl.textContent = (hodl >= 0 ? '+' : '') + hodl.toFixed(2) + '%';
 }
@@ -1656,6 +1803,341 @@ function _renderHeroNextCheck() {
   }
   tick();
   _heroCountdownTimer = setInterval(tick, 1000);
+}
+
+// ── PR3: Latest Decision card ─────────────────────────────────────────────
+//
+// Reads /api/dashboard/state.latest_decision (the most recent trades row
+// regardless of period). Type pill colour reflects action; agent dots
+// reflect each vote's direction. Reasoning text is truncated visually
+// via line-clamp-style CSS but the full text lives on hover via title.
+//
+// "See full reasoning" drawer is deferred — for the v1 truncated +
+// hover-full-text setup answers most "why?" questions in one glance.
+
+function _renderLatestDecision() {
+  const card = $('latest-decision-card');
+  if (!card) return;
+  const ld = (_heroState && _heroState.latest_decision) || null;
+
+  const pill   = $('ld-action-pill');
+  const dot    = $('ld-action-dot');
+  const lbl    = $('ld-action-label');
+  const conf   = $('ld-confidence');
+  const stat   = $('ld-status');
+  const ago    = $('ld-time-ago');
+  const reason = $('ld-reason');
+
+  if (!ld) {
+    if (lbl)    lbl.textContent  = 'Waiting for first decision';
+    if (conf)   conf.textContent = '';
+    if (stat)   stat.textContent = '';
+    if (ago)    ago.textContent  = '';
+    if (reason) reason.textContent = 'The bot has not run yet — first decision will appear after the next scheduled check.';
+    if (dot)    dot.className     = 'w-1.5 h-1.5 rounded-full bg-ink-tertiary';
+    if (pill) {
+      pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-label font-semibold border bg-surface dark:bg-dk-bg border-border-default dark:border-dk-border text-ink-secondary';
+    }
+    // Empty agent rows
+    ['market', 'news', 'economic', 'onchain'].forEach(k => {
+      const sigEl  = $('ld-agent-' + k + '-signal');
+      const confEl = $('ld-agent-' + k + '-conf');
+      const dotEl  = $('ld-agent-' + k + '-dot');
+      if (sigEl)  sigEl.textContent = '--';
+      if (confEl) confEl.textContent = '';
+      if (dotEl)  dotEl.className   = 'w-1.5 h-1.5 rounded-full bg-ink-tertiary';
+    });
+    return;
+  }
+
+  // ── Action pill ─────────────────────────────────────────────────────
+  // BUY = green, SELL = red, HOLD = gray. Pill border tone follows the
+  // action so the same colour reads consistently across glance + hover.
+  const action = (ld.action || 'HOLD').toUpperCase();
+  const PILL_TONES = {
+    BUY:  { dot: 'bg-tertiary', pill: 'border-tertiary text-tertiary bg-tertiary-soft dark:bg-[#0d1f17]' },
+    SELL: { dot: 'bg-error',    pill: 'border-error text-error bg-error-bg dark:bg-[#1a0c0c]' },
+    HOLD: { dot: 'bg-ink-tertiary', pill: 'border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface bg-surface dark:bg-dk-bg' },
+  };
+  const tone = PILL_TONES[action] || PILL_TONES.HOLD;
+  if (pill) pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-label font-semibold border ' + tone.pill;
+  if (dot)  dot.className  = 'w-1.5 h-1.5 rounded-full ' + tone.dot;
+  if (lbl)  lbl.textContent = action;
+
+  // ── Confidence + execution status ──────────────────────────────────
+  if (conf) {
+    if (ld.combined_score != null) {
+      const pct = Math.round(Number(ld.combined_score) * 100);
+      conf.innerHTML = `Confidence <span class="font-semibold text-ink-primary dark:text-on-surface">${pct}%</span>`;
+    } else {
+      conf.textContent = '';
+    }
+  }
+  if (stat) {
+    const STATUS_LABEL = {
+      executed:               'Executed',
+      executed_via_stoploss:  'Auto stop-loss',
+      skipped:                'Held',
+      error:                  'Errored',
+      reconciliation_pending: 'Reconciling',
+    };
+    stat.textContent = STATUS_LABEL[ld.execution_status] || (ld.execution_status || '');
+  }
+
+  // ── Time-ago — relative format mirroring the bot status pill ───────
+  if (ago) {
+    if (ld.ts_utc) {
+      const ms = Date.now() - new Date(ld.ts_utc.replace(' ', 'T') + 'Z').getTime();
+      if (ms >= 0 && !isNaN(ms)) {
+        if (ms < 60000)         ago.textContent = `· ${Math.floor(ms/1000)}s ago`;
+        else if (ms < 3600000)  ago.textContent = `· ${Math.floor(ms/60000)}m ago`;
+        else if (ms < 86400000) ago.textContent = `· ${Math.floor(ms/3600000)}h ago`;
+        else                    ago.textContent = `· ${Math.floor(ms/86400000)}d ago`;
+      } else {
+        ago.textContent = '';
+      }
+    } else {
+      ago.textContent = '';
+    }
+  }
+
+  // ── Agent vote rows ────────────────────────────────────────────────
+  // Each agent row: dot (semantic colour) + name + direction label +
+  // confidence %. Missing signal renders as "—" with a gray dot.
+  const VOTE_TONES = {
+    bullish: 'bg-tertiary',
+    bearish: 'bg-error',
+    neutral: 'bg-warn',
+  };
+  const votes = (ld.agent_votes || {});
+  ['market', 'news', 'economic', 'onchain'].forEach(k => {
+    const v       = votes[k] || {};
+    const sig     = (v.signal || '').toLowerCase();
+    const confVal = v.confidence;
+    const sigEl   = $('ld-agent-' + k + '-signal');
+    const confEl  = $('ld-agent-' + k + '-conf');
+    const dotEl   = $('ld-agent-' + k + '-dot');
+    if (dotEl) dotEl.className = 'w-1.5 h-1.5 rounded-full ' + (VOTE_TONES[sig] || 'bg-ink-tertiary');
+    if (sigEl) sigEl.textContent = sig ? (sig.charAt(0).toUpperCase() + sig.slice(1)) : '—';
+    if (confEl) {
+      if (confVal != null) {
+        confEl.textContent = Math.round(Number(confVal) * 100) + '%';
+      } else {
+        confEl.textContent = '';
+      }
+    }
+  });
+
+  // ── Reasoning text. Truncated visually by CSS line-clamp; full text
+  // available on hover via the title attribute. Spec deferred the
+  // proper expand → drawer to a follow-up.
+  if (reason) {
+    const text = (ld.action_reason || '').trim() || 'No rationale recorded for this decision.';
+    reason.textContent = text;
+    reason.setAttribute('title', text);
+  }
+}
+
+
+// ── PR3: Performance KPI strip ────────────────────────────────────────────
+//
+// Six KPIs above the equity chart, period-scoped. Bot/HODL return have
+// no sample-size floor (always defined from the equity series anchors).
+// Max DD / Win rate / Sharpe are sample-size-gated server-side; we
+// render "— (N=k, need N)" when the gate fires.
+
+function _renderPerformanceKPIs() {
+  const periodLabelEl = $('perf-period-label');
+  if (periodLabelEl) periodLabelEl.textContent = _currentPeriodAPI();
+
+  const pm = (_heroState && _heroState.period_metrics) || {};
+
+  function _renderPctKPI(id, value) {
+    const el = $('perf-kpi-' + id);
+    if (!el) return;
+    if (value == null || isNaN(Number(value))) {
+      el.innerHTML = '<span class="text-ink-tertiary">--</span>';
+      return;
+    }
+    const v    = Number(value);
+    const sign = v >= 0 ? '+' : '−';
+    const tone = v > 0 ? 'text-tertiary'
+               : v < 0 ? 'text-error'
+               :         'text-ink-primary dark:text-on-surface';
+    el.innerHTML = `<span class="${tone}">${sign}${Math.abs(v).toFixed(2)}%</span>`;
+  }
+
+  function _renderGated(id, gated, formatValue) {
+    // gated is shape { value, n, need?, reason? }. Below the floor we
+    // render "— (N=k, need N)" exactly as the spec specifies.
+    const el = $('perf-kpi-' + id);
+    if (!el) return;
+    if (!gated || gated.value == null) {
+      const n    = gated && gated.n    != null ? gated.n    : 0;
+      const need = gated && gated.need != null ? gated.need : '?';
+      el.innerHTML = `<span class="text-ink-tertiary text-label">— (N=${n}, need ${need})</span>`;
+      return;
+    }
+    el.innerHTML = formatValue(gated.value);
+  }
+
+  _renderPctKPI('bot-return',  pm.bot_return_pct);
+  _renderPctKPI('hodl-return', pm.hodl_return_pct);
+
+  // Spread = bot - hodl, in percentage points. Server doesn't return it
+  // pre-computed; cheap to derive client-side from the two pcts.
+  const spreadEl = $('perf-kpi-spread');
+  if (spreadEl) {
+    if (pm.bot_return_pct == null || pm.hodl_return_pct == null) {
+      spreadEl.innerHTML = '<span class="text-ink-tertiary">--</span>';
+    } else {
+      const sprd = Number(pm.bot_return_pct) - Number(pm.hodl_return_pct);
+      const sign = sprd >= 0 ? '+' : '−';
+      const tone = sprd > 0 ? 'text-tertiary'
+                 : sprd < 0 ? 'text-error'
+                 :            'text-ink-primary dark:text-on-surface';
+      spreadEl.innerHTML = `<span class="${tone}">${sign}${Math.abs(sprd).toFixed(2)}pp</span>`;
+    }
+  }
+
+  _renderGated('max-dd',   pm.max_dd_pct, v => `<span class="text-ink-primary dark:text-on-surface">−${Math.abs(Number(v)).toFixed(2)}%</span>`);
+  _renderGated('win-rate', pm.win_rate,   v => `<span class="text-ink-primary dark:text-on-surface">${Number(v).toFixed(1)}%</span>`);
+  _renderGated('sharpe',   pm.sharpe,     v => `<span class="text-ink-primary dark:text-on-surface">${Number(v).toFixed(2)}</span>`);
+}
+
+
+// ── PR3: Performance chart from /api/dashboard/series ─────────────────────
+//
+// Replaces the legacy client-side computation that read portfolio_after on
+// every row (the failure mode that produced the phantom $90K spike).
+// Equity step-curve + HODL benchmark + decision markers come straight from
+// the API so the equity invariant fix from PR1 is finally visible to
+// users.
+//
+// The legacy code path inside loadAll still runs (computes dca/cash, sets
+// _renderTradesTable etc.) but its perf-chart render is short-circuited
+// when _perfSeries is set — see the if-guard at the top of the legacy
+// chart block.
+
+function _renderPerformanceChart() {
+  const canvas = document.getElementById('perf-chart');
+  if (!canvas || typeof Chart === 'undefined') return;
+  if (!_perfSeries || !Array.isArray(_perfSeries.points)) return;
+
+  const points = _perfSeries.points;
+  if (points.length < 2) {
+    if (perfChart) { perfChart.destroy(); perfChart = null; }
+    const loadingEl = $('perf-loading');
+    if (loadingEl) loadingEl.style.display = 'none';
+    return;
+  }
+
+  // Series anchored at point 0 (period_start) — share the value with the
+  // first decision marker (if any) so the chart and table tell the same
+  // story. labels are short timestamps for tooltip display.
+  const labels  = points.map(p => p.t || '');
+  const botData = points.map(p => parseFloat(p.bot_value  || 0));
+  const hodlData = points.map(p => parseFloat(p.hodl_value || 0));
+
+  // Map decisions_overlay onto chart points. Overlay is one entry per
+  // in-window row; points has anchor + same rows, so points[i] for i>=1
+  // aligns with overlay[i-1]. We build per-point marker arrays at the
+  // same length as points so Chart.js sizes the dataset correctly.
+  const overlay = (_perfSeries.decisions_overlay || []);
+  const POINT_COLOR = {
+    BUY:  { bg: '#06a76b', border: '#ffffff' },
+    SELL: { bg: '#cf304a', border: '#ffffff' },
+    HOLD: { bg: '#F3BA2F', border: '#F3BA2F' },
+  };
+  const markerRadius = points.map(() => 0);
+  const markerBg     = points.map(() => 'rgba(0,0,0,0)');
+  const markerBorder = points.map(() => 'rgba(0,0,0,0)');
+  for (let i = 0; i < overlay.length && i + 1 < points.length; i++) {
+    const m = overlay[i];
+    const c = POINT_COLOR[m.type] || POINT_COLOR.HOLD;
+    // Executed BUY/SELL are filled markers; HOLD or non-executed are
+    // smaller / outlined so users can tell them apart visually.
+    const isExec = !!m.executed;
+    markerRadius[i + 1] = isExec ? 4 : 2;
+    markerBg[i + 1]     = isExec ? c.bg : 'rgba(0,0,0,0)';
+    markerBorder[i + 1] = c.bg;
+  }
+
+  if (perfChart) { perfChart.destroy(); perfChart = null; }
+  perfChart = new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Your bot',
+          data:  botData,
+          borderColor:     '#F3BA2F',
+          backgroundColor: 'rgba(243,186,47,0.08)',
+          fill:    true,
+          tension: 0,             // step semantics; PR1 invariant is step-shaped
+          stepped: 'before',
+          pointRadius:           markerRadius,
+          pointHoverRadius:      markerRadius.map(r => r > 0 ? r + 2 : 4),
+          pointBackgroundColor:  markerBg,
+          pointBorderColor:      markerBorder,
+          pointBorderWidth:      2,
+          borderWidth:           2.5,
+          order: 0,
+        },
+        {
+          label: 'Buy & Hold',
+          data:  hodlData,
+          borderColor:     '#848E9C',
+          backgroundColor: 'transparent',
+          borderDash: [6, 3],
+          tension: 0.3,
+          pointRadius: 0,
+          borderWidth: 1.5,
+          spanGaps:    true,
+          order: 1,
+        },
+      ],
+    },
+    options: {
+      ...(typeof chartDefaults !== 'undefined' ? chartDefaults : {}),
+      plugins: {
+        ...(typeof chartDefaults !== 'undefined' ? chartDefaults.plugins : {}),
+        legend: { display: false },
+        tooltip: {
+          ...((typeof chartDefaults !== 'undefined' && chartDefaults.plugins) ? chartDefaults.plugins.tooltip : {}),
+          callbacks: {
+            // Annotate executed BUY/SELL markers in the tooltip so users
+            // know which dots represent real fills vs HOLDs / errors.
+            afterBody: (items) => {
+              const idx = items[0]?.dataIndex;
+              if (idx == null || idx === 0) return '';
+              const m = overlay[idx - 1];
+              if (!m) return '';
+              if (!m.executed) {
+                if (m.type === 'HOLD') return 'HOLD (no trade)';
+                return m.type + ' (not executed)';
+              }
+              return m.type + (m.source === 'auto_stoploss' ? ' (auto stop-loss)' : '');
+            },
+          },
+        },
+      },
+      scales: {
+        ...(typeof chartDefaults !== 'undefined' ? chartDefaults.scales : {}),
+        y: {
+          ...((typeof chartDefaults !== 'undefined' && chartDefaults.scales) ? chartDefaults.scales.y : {}),
+          ticks: {
+            ...((typeof chartDefaults !== 'undefined' && chartDefaults.scales && chartDefaults.scales.y) ? chartDefaults.scales.y.ticks : {}),
+            callback: v => '$' + Number(v).toLocaleString(),
+          },
+        },
+      },
+    },
+  });
+
+  const loadingEl = $('perf-loading');
+  if (loadingEl) loadingEl.style.display = 'none';
 }
 
 let sigmixChart = null;
@@ -2255,7 +2737,12 @@ function _setRange(range) {
   document.querySelectorAll('#range-tabs button').forEach(b => {
     b.className = b.dataset.range === range ? TAB_ACTIVE_CLS : TAB_INACTIVE_CLS;
   });
-  loadAll(false);  // re-render from cache, don't refetch
+  // Cached pieces (trade table, distribution charts) re-render from
+  // _allRows; the dashboard cards (PR3) refetch /state and /series with
+  // the new period so the equity chart, KPI strip, Latest Decision, and
+  // Cell 3 all reflect the selected window.
+  loadAll(false);
+  _loadDashboardCards();
 }
 window._setRange = _setRange;
 
