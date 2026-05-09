@@ -1,7 +1,14 @@
+from datetime import date
 from typing import TypedDict, Optional
 
 
 class TradingState(TypedDict):
+
+    # --- Backtest / time travel ---
+    # Set ONLY by the backtest engine to pin the "now" of a historical replay.
+    # Live pipeline leaves this None; data layers read this and route to
+    # historical fetchers (no leakage of post-`backtest_date` data).
+    backtest_date: Optional[date]
 
     # --- Agent 1: Market / Data Analysis ---
     market_signal:     Optional[str]        # "bullish" or "bearish"
