@@ -874,14 +874,9 @@ async def login_page(request: Request):
     return _render(request, "login.html", "login", no_nav=True, no_footer=False)
 
 
-@app.get("/dashboard")
+@app.get("/dashboard", response_class=HTMLResponse)
 async def dashboard_page(request: Request):
-    """The dedicated dashboard page is being rebuilt — for now redirect to the
-    Overview page (/), which already carries the live portfolio + recent
-    activity. 308 keeps method/cache semantics safe for any external links or
-    bookmarks. Templated `dashboard.html` is left on disk as dead code."""
-    from fastapi.responses import RedirectResponse
-    return RedirectResponse(url="/", status_code=308)
+    return _render(request, "dashboard.html", "dashboard")
 
 
 @app.get("/execute", response_class=HTMLResponse)
