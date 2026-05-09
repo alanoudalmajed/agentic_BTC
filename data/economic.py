@@ -100,14 +100,21 @@ def _fetch_fred_series(series_id: str, api_key: str, limit: int = 13,
                        max_retries: int = 3, for_date: date | None = None) -> list[dict]:
     """Fetch last N observations from FRED for a given series, with retry.
 
-    Backtest leakage rule: when for_date is set we pass `realtime_end=for_date`
-    so FRED returns ONLY series vintages that were publicly available on or
-    before for_date. This is the correct vintage cut — `observation_end` alone
-    would still leak unreleased data because the period date (e.g. 2023-06-01
-    for June CPI) precedes the publication date (2023-07-12). `realtime_end`
-    filters by publication, so a 2023-06-15 backtest cannot accidentally read
-    the June CPI print. We also set `observation_end=for_date` as a belt-and-
-    suspenders cap on the observation period itself.
+    Backtest leakage rule (point-in-time vintage): when for_date is set we
+    pin BOTH realtime_start AND realtime_end to for_date. This returns the
+    single vintage of each observation that was active on for_date — i.e.,
+    the values a contemporary observer would have seen on that day, exactly
+    once each. We also cap `observation_end=for_date` so unreleased period
+    dates cannot appear (e.g. June CPI dated 2023-06-01 but published
+    2023-07-12 cannot reach a 2023-06-15 backtest).
+
+    Why both bounds: setting only `realtime_end` made FRED span every vintage
+    from series-start through for_date. For daily series like DGS10 that's
+    >2000 vintages and FRED rejects with HTTP 400. For monthly series it
+    silently broke `limit=N + sort=desc` — each row came back at its own
+    latest vintage, so `obs[12]` was no longer 12 months back, and YoY math
+    was wrong (CPI YoY at 2023-06-15 returned 2.28% vs the true 4.13%).
+    Pinning realtime_start=realtime_end fixes both.
     """
     params = {
         "series_id":       series_id,
@@ -118,6 +125,7 @@ def _fetch_fred_series(series_id: str, api_key: str, limit: int = 13,
     }
     if for_date is not None:
         d = for_date.strftime("%Y-%m-%d")
+        params["realtime_start"]  = d
         params["realtime_end"]    = d
         params["observation_end"] = d
 
