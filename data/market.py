@@ -13,7 +13,7 @@ import time
 import threading
 import requests
 import pandas as pd
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -67,10 +67,19 @@ def _get_binance_klines(
             time.sleep(10)
 
 
-def _load_btc_daily_data(start_date: str) -> pd.DataFrame:
-    """Fetch BTCUSDT daily candles from Binance from start_date until now."""
-    start_dt   = datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-    end_dt     = datetime.now(timezone.utc)
+def _load_btc_daily_data(start_date: str, end_date: str | None = None) -> pd.DataFrame:
+    """Fetch BTCUSDT daily candles from Binance between start_date and end_date.
+
+    end_date defaults to "now" (live mode). Backtest mode passes a historical
+    end_date so we never request bars beyond the decision day.
+    """
+    start_dt = datetime.strptime(start_date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    if end_date is None:
+        end_dt = datetime.now(timezone.utc)
+    else:
+        end_dt = datetime.strptime(end_date, "%Y-%m-%d").replace(
+            hour=23, minute=59, second=59, tzinfo=timezone.utc,
+        )
     start_ms   = int(start_dt.timestamp() * 1000)
     end_ms     = int(end_dt.timestamp() * 1000)
     one_day_ms = 24 * 60 * 60 * 1000
@@ -149,25 +158,33 @@ def _add_indicators(df: pd.DataFrame) -> pd.DataFrame:
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
-def fetch_market_window(start_date: str | None = None) -> pd.DataFrame:
+def fetch_market_window(
+    start_date: str | None = None,
+    for_date: date | None = None,
+) -> pd.DataFrame:
     """
     Fetch BTC market data and return the 90-day decision window with indicators.
 
-    Results are cached for 5 minutes (live mode only) so that parallel nodes
-    (market_node + meta_manager) share a single Binance API call.
+    Live mode  (for_date is None): cached 5 min; window ends today.
+    Backtest   (for_date set):     no cache; window ends at for_date so the
+                                   agent on day t cannot see future bars
+                                   (no data leakage).
 
     Args:
-        start_date: "YYYY-MM-DD" to start from.
-                    Defaults to today - 160 days for live trading.
+        start_date: "YYYY-MM-DD" to start from. Live-mode tuning knob; backtest
+                    callers should pass `for_date` instead.
+        for_date:   datetime.date pinning the "now" of a historical replay.
 
     Returns:
         DataFrame with columns: date, open, high, low, close, volume,
                                 sma_20, sma_50, rsi_14, atr_14
-        Always exactly 90 rows.
+        Always exactly 90 rows ending at min(for_date, today).
     """
     global _cache_data, _cache_time
 
-    use_cache = start_date is None
+    # Cache is live-mode only. Any historical request bypasses it so a
+    # 2023 backtest day never sees a 2026 cached frame.
+    use_cache = (for_date is None and start_date is None)
 
     if use_cache:
         with _cache_lock:
@@ -175,11 +192,24 @@ def fetch_market_window(start_date: str | None = None) -> pd.DataFrame:
                 print("  (Using cached Binance data)")
                 return _cache_data.copy()
 
-    if start_date is None:
+    end_date_str: str | None = None
+    if for_date is not None:
+        end_dt       = datetime(for_date.year, for_date.month, for_date.day,
+                                 23, 59, 59, tzinfo=timezone.utc)
+        start_dt     = end_dt - timedelta(days=_LIVE_LOOKBACK_DAYS)
+        start_date   = start_dt.strftime("%Y-%m-%d")
+        end_date_str = end_dt.strftime("%Y-%m-%d")
+    elif start_date is None:
         start_date = _default_start_date()
 
-    df = _load_btc_daily_data(start_date)
+    df = _load_btc_daily_data(start_date, end_date=end_date_str)
     df = _add_indicators(df)
+
+    # In backtest mode, defensively drop any rows past for_date — Binance can
+    # return a partial-day bar for the current UTC day, which would leak
+    # intra-day data into a "decision day t" snapshot.
+    if for_date is not None:
+        df = df[df["date"] <= for_date]
 
     if len(df) < 90:
         raise ValueError(f"Not enough data. Required: 90, available: {len(df)}")
