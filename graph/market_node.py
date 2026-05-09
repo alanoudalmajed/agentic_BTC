@@ -185,10 +185,12 @@ DATA
 # ── LangGraph Node ────────────────────────────────────────────────────────────
 
 def market_analysis_node(state: TradingState) -> TradingState:
-    print("\n=== MARKET NODE: Fetching data from Binance... ===")
+    backtest_date = state.get("backtest_date")
+    label = f" (as of {backtest_date})" if backtest_date else ""
+    print(f"\n=== MARKET NODE: Fetching data from Binance...{label} ===")
 
     try:
-        window_df = fetch_market_window()
+        window_df = fetch_market_window(for_date=backtest_date)
     except Exception as e:
         print(f"  ERROR: Market data fetch failed: {e}")
         return {
