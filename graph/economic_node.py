@@ -15,10 +15,12 @@ from graph.agent_helpers import run_signal_agent
 # ── LangGraph Node ────────────────────────────────────────────────────────────
 
 def economic_analysis_node(state: TradingState) -> TradingState:
-    print("\n=== ECONOMIC NODE: Fetching macro indicators... ===")
+    backtest_date = state.get("backtest_date")
+    label = f" (as of {backtest_date})" if backtest_date else ""
+    print(f"\n=== ECONOMIC NODE: Fetching macro indicators...{label} ===")
 
     try:
-        summary = fetch_macro_indicators()
+        summary = fetch_macro_indicators(for_date=backtest_date)
     except Exception as e:
         print(f"  ERROR: Economic data fetch failed: {e}")
         return {
