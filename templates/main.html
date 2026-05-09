@@ -586,7 +586,13 @@ const AGENTS = [
 // The wrapper carries an id (`flow-${id}-card`) so fetchHistory can dim the
 // whole card when an agent is disabled (live failure or backtest news-off)
 // and surface a per-agent reason in the footer slot.
-$('flow-agents').innerHTML = AGENTS.map(a => `
+//
+// Guarded: the #flow-agents container was removed from /overview (the full
+// pipeline lives on /meta now). Without this guard, an unguarded innerHTML
+// write on null throws synchronously and aborts every later top-level call
+// in this script tag — fetchWallet/fetchHistory/fetchMetaWeights all stop
+// running and the wallet/activity stay stuck on skeleton placeholders.
+if ($('flow-agents')) $('flow-agents').innerHTML = AGENTS.map(a => `
   <div id="flow-${a.id}-card"
        class="bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border rounded-md p-3 transition-opacity">
     <div class="flex items-center gap-2 mb-1">
