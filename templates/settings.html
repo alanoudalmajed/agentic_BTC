@@ -256,6 +256,76 @@
 
 </div>
 
+<!-- ── ADMIN-ONLY: Auto-trade Scheduler editor ──────────────────────────
+     Composed at the end of /settings (not a separate /admin/scheduler page)
+     so the admin toggles run-times on the same page where the user opts in.
+     Same wrapper/badge pattern as dashboard.html's #admin-section. -->
+<hr class="admin-only border-0 border-t border-border-default dark:border-dk-border mt-12 mb-0">
+<details id="admin-section" class="admin-only bg-surface/40 dark:bg-dk-bg/40 -mx-4 sm:-mx-6 px-4 sm:px-6 pt-6 pb-4 mb-4 border-l-2 border-admin/40 group">
+  <summary class="cursor-pointer list-none select-none flex items-center gap-2 mb-4">
+    <span class="material-symbols-outlined text-[18px] text-ink-tertiary transition-transform group-open:rotate-90">chevron_right</span>
+    <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-micro uppercase tracking-wider bg-admin-bg text-admin border border-admin/40">
+      <span class="material-symbols-outlined text-xs">shield_person</span>Admin
+    </span>
+    <span class="text-heading text-ink-primary dark:text-on-surface">Auto-trade Scheduler</span>
+    <span id="admSched-state" class="ml-auto inline-block px-2 py-1 rounded-full text-micro uppercase bg-surface dark:bg-dk-bg text-ink-secondary tabular">—</span>
+  </summary>
+  <div class="pl-4 sm:pl-6">
+    <section class="bg-white dark:bg-dk-card border border-border-default dark:border-dk-border rounded-xl p-5">
+      <p class="text-label text-ink-secondary mb-4">
+        Manage the global daily run times for automated trading. Times are in
+        <span class="tabular text-ink-primary dark:text-on-surface">Asia/Riyadh (AST · DST-free)</span>.
+      </p>
+
+      <div class="space-y-4">
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-body font-semibold text-ink-primary dark:text-on-surface">Current schedule</h3>
+            <span id="admSched-count" class="text-micro text-ink-tertiary tabular">0 / 6</span>
+          </div>
+          <div id="admSched-chips" class="flex flex-wrap gap-2 min-h-[28px]"></div>
+        </div>
+
+        <div>
+          <h3 class="text-body font-semibold text-ink-primary dark:text-on-surface mb-2">Presets</h3>
+          <div class="flex items-center flex-wrap gap-2">
+            <button type="button" data-preset="1" class="admSched-preset px-2 py-1 text-label font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">1×</button>
+            <button type="button" data-preset="2" class="admSched-preset px-2 py-1 text-label font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">2×</button>
+            <button type="button" data-preset="4" class="admSched-preset px-2 py-1 text-label font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">4×</button>
+            <button type="button" data-preset="6" class="admSched-preset px-2 py-1 text-label font-semibold rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">6×</button>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="text-body font-semibold text-ink-primary dark:text-on-surface mb-2">Add custom time</h3>
+          <div class="flex items-center gap-2">
+            <input type="time" id="admSched-add" class="w-28 tabular"/>
+            <button type="button" id="admSched-add-btn"
+                    class="btn-control bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary text-ink-primary dark:text-on-surface">
+              <span class="material-symbols-outlined text-[14px]">add</span>Add
+            </button>
+            <span class="text-micro text-ink-tertiary ml-1">AST · max <span id="admSched-max">6</span></span>
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-border-default dark:border-dk-border flex flex-wrap items-center justify-between gap-3">
+          <p id="admSched-next-run" class="text-label text-ink-secondary tabular">—</p>
+          <div class="flex gap-2">
+            <button type="button" id="admSched-save"
+                    class="px-3 py-2 bg-primary hover:bg-primary-hover text-on-primary font-semibold text-label rounded-md inline-flex items-center gap-2">
+              <span class="material-symbols-outlined text-[14px]">save</span>Save schedule
+            </button>
+            <button type="button" id="admSched-pause"
+                    class="px-3 py-2 bg-white dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-primary dark:text-on-surface font-semibold text-label rounded-md hover:border-error hover:text-error inline-flex items-center gap-2">
+              <span class="material-symbols-outlined text-[14px]">pause</span>Pause
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</details>
+
 <!-- Live-mode confirmation modal — replaces window.prompt() so the warning
      can be styled, RTL-friendly, and the typed-LIVE gate is keyboard-accessible.
      Promise-based: askForLiveConfirmation() resolves true only when the user
@@ -797,5 +867,137 @@ $('user-join-btn')?.addEventListener('click', toggleUserAuto);
 loadKeyState();
 loadRiskState();
 loadSched();
+
+// ── Admin section: Auto-trade Scheduler editor ─────────────────────────
+// Composed at the end of /settings (was a separate /admin/scheduler page).
+// State + DOM ids are namespaced (admSched*) so they don't collide with the
+// user-facing _admin_times read above. After Save/Pause we re-call
+// loadSched() so the user-card display at the top of the page reflects the
+// new schedule without a reload.
+(function admSchedInit() {
+  let _admSched_times = [];
+
+  function admSched_paintCount() {
+    const max = parseInt($('admSched-max')?.textContent || '6', 10);
+    const el = $('admSched-count'); if (el) el.textContent = `${_admSched_times.length} / ${max}`;
+  }
+
+  function admSched_paintChips() {
+    const c = $('admSched-chips'); if (!c) return;
+    c.innerHTML = '';
+    if (!_admSched_times.length) {
+      c.innerHTML = '<span class="text-label text-ink-tertiary italic">No slots configured.</span>';
+    } else {
+      _admSched_times.slice().sort().forEach((t) => {
+        const chip = document.createElement('span');
+        chip.className = 'inline-flex items-center gap-1 px-2 py-1 rounded-md bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-label tabular';
+        chip.innerHTML = `${t}<button type="button" class="text-ink-tertiary hover:text-error" data-t="${t}" aria-label="Remove ${t}"><span class="material-symbols-outlined text-[14px]">close</span></button>`;
+        c.appendChild(chip);
+      });
+      c.querySelectorAll('button[data-t]').forEach((b) => {
+        b.addEventListener('click', () => {
+          _admSched_times = _admSched_times.filter((x) => x !== b.dataset.t);
+          admSched_paintChips();
+        });
+      });
+    }
+    admSched_paintCount();
+  }
+
+  function admSched_paintState(s) {
+    const el = $('admSched-state'); if (!el) return;
+    if (!s) { el.textContent = 'Unknown'; return; }
+    el.textContent = s.active ? 'Active' : 'Paused';
+    el.className   = 'ml-auto inline-block px-2 py-1 rounded-full text-micro uppercase tabular ' +
+      (s.active ? 'bg-tertiary-soft text-tertiary' : 'bg-warn-bg dark:bg-[#1a170c] text-warn');
+  }
+
+  function admSched_paintNextRun(s) {
+    const el = $('admSched-next-run'); if (!el) return;
+    if (s && s.next_run)            el.textContent = `Next run: ${s.next_run}`;
+    else if (s && s.times?.length)  el.textContent = 'Saved — waiting for next slot.';
+    else                            el.textContent = 'No slots configured.';
+  }
+
+  function admSched_applyPreset(n) {
+    const grids = {
+      1: ['12:00'],
+      2: ['09:00', '21:00'],
+      4: ['00:00', '06:00', '12:00', '18:00'],
+      6: ['00:00', '04:00', '08:00', '12:00', '16:00', '20:00'],
+    };
+    _admSched_times = (grids[n] || []).slice();
+    admSched_paintChips();
+  }
+
+  function admSched_addCustom() {
+    const raw = ($('admSched-add')?.value || '').trim();
+    if (!raw) return;
+    const max = parseInt($('admSched-max')?.textContent || '6', 10);
+    if (_admSched_times.length >= max) { Toast?.show(`Max ${max} slots`, 'warn'); return; }
+    if (_admSched_times.includes(raw)) { Toast?.show('Slot already added', 'warn'); return; }
+    _admSched_times.push(raw);
+    $('admSched-add').value = '';
+    admSched_paintChips();
+  }
+
+  async function admSched_save() {
+    try {
+      const r = await fetch('/api/scheduler/times', {
+        method: 'POST',
+        headers: { ...Auth.headers(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ times: _admSched_times }),
+      });
+      const d = await r.json();
+      if (!d.ok) { Toast?.show(d.error || 'Save failed', 'error'); return; }
+      Toast?.show('Schedule saved', 'success');
+      _admSched_times = d.times || [];
+      admSched_paintChips();
+      admSched_paintState({ active: d.active });
+      admSched_paintNextRun({ active: d.active, times: d.times, next_run: d.next_run });
+      // Refresh the top user-facing card so its counter / "next run" line
+      // updates without forcing the admin to reload the page.
+      loadSched();
+    } catch (e) { Toast?.show(e.message || String(e), 'error'); }
+  }
+
+  async function admSched_pause() {
+    try {
+      const r = await fetch('/api/scheduler/stop', { method: 'POST', headers: Auth.headers() });
+      const d = await r.json();
+      admSched_paintState({ active: false });
+      admSched_paintNextRun({ active: false, times: _admSched_times });
+      Toast?.show(d.status || 'Paused', 'success');
+      loadSched();
+    } catch (e) { Toast?.show(e.message || String(e), 'error'); }
+  }
+
+  async function admSched_load() {
+    try {
+      const r = await fetch('/api/scheduler/status', { headers: Auth.headers() });
+      if (!r.ok) return;
+      const d = await r.json();
+      _admSched_times = (d.times || []).slice();
+      if (d.max_times) { const m = $('admSched-max'); if (m) m.textContent = String(d.max_times); }
+      admSched_paintChips();
+      admSched_paintState(d);
+      admSched_paintNextRun(d);
+    } catch (e) { /* silent — admin can re-open <details> to retry */ }
+  }
+
+  document.querySelectorAll('.admSched-preset').forEach((b) => {
+    b.addEventListener('click', () => admSched_applyPreset(parseInt(b.dataset.preset, 10)));
+  });
+  $('admSched-add-btn')?.addEventListener('click', admSched_addCustom);
+  $('admSched-add')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); admSched_addCustom(); }
+  });
+  $('admSched-save')?.addEventListener('click', admSched_save);
+  $('admSched-pause')?.addEventListener('click', admSched_pause);
+
+  // Only fetch when the admin is actually an admin in this session — no point
+  // hitting /api/scheduler/status from a user-mode preview.
+  if (window.Auth && Auth.isAdmin()) admSched_load();
+})();
 </script>
 {% endblock %}
