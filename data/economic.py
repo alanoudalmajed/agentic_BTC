@@ -15,7 +15,7 @@ import os
 import time
 import requests
 import yfinance as yf
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -40,11 +40,20 @@ _FRED_SERIES = {
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
-def _fetch_market_prices() -> dict:
-    """Fetch Dow, Nasdaq, S&P, Brent Oil, Gold via yfinance. Returns current, 7d/30d returns, and last 7 daily closes."""
+def _fetch_market_prices(for_date: date | None = None) -> dict:
+    """Fetch Dow, Nasdaq, S&P, Brent Oil, Gold via yfinance. Returns current, 7d/30d returns, and last 7 daily closes.
+
+    Backtest: when for_date is set, the window ends at for_date (inclusive)
+    so we never read prices from days after the decision day.
+    """
     result = {}
-    start  = (datetime.now(timezone.utc) - timedelta(days=_LOOKBACK_DAYS)).strftime("%Y-%m-%d")
-    end    = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    if for_date is None:
+        start = (datetime.now(timezone.utc) - timedelta(days=_LOOKBACK_DAYS)).strftime("%Y-%m-%d")
+        end   = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    else:
+        # yfinance `end` is exclusive — add 1 day so for_date itself is included.
+        start = (for_date - timedelta(days=_LOOKBACK_DAYS)).strftime("%Y-%m-%d")
+        end   = (for_date + timedelta(days=1)).strftime("%Y-%m-%d")
 
     for name, symbol in _MARKET_TICKERS.items():
         try:
@@ -88,21 +97,33 @@ def _fetch_market_prices() -> dict:
 
 
 def _fetch_fred_series(series_id: str, api_key: str, limit: int = 13,
-                       max_retries: int = 3) -> list[dict]:
-    """Fetch last N observations from FRED for a given series, with retry."""
+                       max_retries: int = 3, for_date: date | None = None) -> list[dict]:
+    """Fetch last N observations from FRED for a given series, with retry.
+
+    Backtest leakage rule: when for_date is set we pass `realtime_end=for_date`
+    so FRED returns ONLY series vintages that were publicly available on or
+    before for_date. This is the correct vintage cut — `observation_end` alone
+    would still leak unreleased data because the period date (e.g. 2023-06-01
+    for June CPI) precedes the publication date (2023-07-12). `realtime_end`
+    filters by publication, so a 2023-06-15 backtest cannot accidentally read
+    the June CPI print. We also set `observation_end=for_date` as a belt-and-
+    suspenders cap on the observation period itself.
+    """
+    params = {
+        "series_id":       series_id,
+        "api_key":         api_key,
+        "file_type":       "json",
+        "sort_order":      "desc",
+        "limit":           limit,
+    }
+    if for_date is not None:
+        d = for_date.strftime("%Y-%m-%d")
+        params["realtime_end"]    = d
+        params["observation_end"] = d
+
     for attempt in range(max_retries):
         try:
-            response = requests.get(
-                _FRED_BASE_URL,
-                params={
-                    "series_id":       series_id,
-                    "api_key":         api_key,
-                    "file_type":       "json",
-                    "sort_order":      "desc",
-                    "limit":           limit,
-                },
-                timeout=15,
-            )
+            response = requests.get(_FRED_BASE_URL, params=params, timeout=15)
             response.raise_for_status()
             return response.json().get("observations", [])
         except requests.exceptions.RequestException as e:
@@ -112,7 +133,7 @@ def _fetch_fred_series(series_id: str, api_key: str, limit: int = 13,
             time.sleep(5)
 
 
-def _fetch_fred_indicators() -> dict:
+def _fetch_fred_indicators(for_date: date | None = None) -> dict:
     """
     Fetch Inflation Rate and Interest Rate from FRED.
 
@@ -127,7 +148,7 @@ def _fetch_fred_indicators() -> dict:
 
     # ── Inflation Rate (CPI YoY) ──────────────────────────────────────────
     try:
-        obs = _fetch_fred_series("CPIAUCSL", api_key, limit=14)
+        obs = _fetch_fred_series("CPIAUCSL", api_key, limit=14, for_date=for_date)
         # obs[0] = most recent, obs[12] = same month one year ago
         valid = [o for o in obs if o["value"] != "."]
         if len(valid) >= 13:
@@ -147,7 +168,7 @@ def _fetch_fred_indicators() -> dict:
 
     # ── Interest Rate (Fed Funds Rate) ────────────────────────────────────
     try:
-        obs = _fetch_fred_series("FEDFUNDS", api_key, limit=2)
+        obs = _fetch_fred_series("FEDFUNDS", api_key, limit=2, for_date=for_date)
         valid = [o for o in obs if o["value"] != "."]
         if valid:
             current_rate = float(valid[0]["value"])
@@ -165,7 +186,7 @@ def _fetch_fred_indicators() -> dict:
 
     # ── Unemployment Rate ─────────────────────────────────────────────────
     try:
-        obs = _fetch_fred_series("UNRATE", api_key, limit=2)
+        obs = _fetch_fred_series("UNRATE", api_key, limit=2, for_date=for_date)
         valid = [o for o in obs if o["value"] != "."]
         if valid:
             current_unrate = float(valid[0]["value"])
@@ -183,7 +204,7 @@ def _fetch_fred_indicators() -> dict:
 
     # ── M2 Money Supply (YoY % change) ───────────────────────────────────
     try:
-        obs = _fetch_fred_series("M2SL", api_key, limit=14)
+        obs = _fetch_fred_series("M2SL", api_key, limit=14, for_date=for_date)
         valid = [o for o in obs if o["value"] != "."]
         if len(valid) >= 13:
             latest_m2   = float(valid[0]["value"])
@@ -203,7 +224,7 @@ def _fetch_fred_indicators() -> dict:
 
     # ── 10-Year Treasury Yield ────────────────────────────────────────────
     try:
-        obs = _fetch_fred_series("DGS10", api_key, limit=8)
+        obs = _fetch_fred_series("DGS10", api_key, limit=8, for_date=for_date)
         valid = [o for o in obs if o["value"] != "."]
         if valid:
             current_yield = float(valid[0]["value"])
@@ -224,9 +245,15 @@ def _fetch_fred_indicators() -> dict:
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
-def fetch_macro_indicators() -> dict:
+def fetch_macro_indicators(for_date: date | None = None) -> dict:
     """
     Fetch all macro indicators for the economic agent.
+
+    Args:
+        for_date: if set, return only data publicly available on or before
+                  this date (backtest mode). yfinance prices are clipped to
+                  for_date; FRED uses `realtime_end=for_date` so unreleased
+                  series vintages cannot leak into the snapshot.
 
     Returns:
         {
@@ -239,7 +266,7 @@ def fetch_macro_indicators() -> dict:
           "interest_rate":  { value (%), unit, period, change },
         }
     """
-    prices = _fetch_market_prices()
-    rates  = _fetch_fred_indicators()
+    prices = _fetch_market_prices(for_date=for_date)
+    rates  = _fetch_fred_indicators(for_date=for_date)
 
     return {**prices, **rates}
