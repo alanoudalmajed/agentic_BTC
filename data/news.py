@@ -11,6 +11,8 @@ Used by: graph/news_node.py
 
 import os
 import time
+from datetime import date, timedelta
+
 import requests
 
 # ── Constants ─────────────────────────────────────────────────────────────────
@@ -39,29 +41,38 @@ _LOW_RELEVANCE = [
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
-def _fetch_raw_articles() -> list[dict]:
-    """Call CryptoNews API with retry — fetches BTC news, up to 50 articles."""
+def _fetch_raw_articles(for_date: date | None = None) -> list[dict]:
+    """Call CryptoNews API with retry — fetches BTC news, up to 50 articles.
+
+    Live mode (for_date is None): no `date` param, returns latest articles.
+    Backtest mode (for_date set): passes `date=MMDDYYYY-MMDDYYYY` covering the
+        24h ending at for_date, which mirrors the live "last 24h" behavior
+        without leaking any post-decision news. Single-date format returns
+        HTTP 422 from this API — only ranges are accepted.
+    """
     token = os.getenv("CRYPTONEWS_API_TOKEN")
     if not token:
         raise ValueError("CRYPTONEWS_API_TOKEN missing in .env")
 
+    params = {
+        "section":  "alltickers",
+        "tickers":  "BTC",
+        "items":    50,
+        "token":    token,
+    }
+    if for_date is not None:
+        prev = for_date - timedelta(days=1)
+        params["date"] = f"{prev.strftime('%m%d%Y')}-{for_date.strftime('%m%d%Y')}"
+
     for attempt in range(_MAX_RETRIES):
         try:
-            response = requests.get(
-                _API_BASE,
-                params={
-                    "section":  "alltickers",
-                    "tickers":  "BTC",
-                    "items":    50,
-                    "token":    token,
-                },
-                timeout=20,
-            )
+            response = requests.get(_API_BASE, params=params, timeout=20)
             response.raise_for_status()
             data = response.json()
 
             articles = data.get("data", [])
-            print(f"  Fetched {len(articles)} articles from CryptoNews API")
+            print(f"  Fetched {len(articles)} articles from CryptoNews API"
+                  + (f" (as of {for_date})" if for_date else ""))
             return articles
 
         except requests.exceptions.RequestException as e:
@@ -141,13 +152,17 @@ def _filter_and_rank(articles: list[dict]) -> list[dict]:
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
-def fetch_btc_news() -> list[dict]:
+def fetch_btc_news(for_date: date | None = None) -> list[dict]:
     """
     Fetch BTC news from CryptoNews API.
     Returns top 10 most relevant articles, scored and ranked.
 
+    Args:
+        for_date: if set, return news from the 24h ending at this date
+                  (backtest mode). If None, return latest 24h (live mode).
+
     Returns:
         List of dicts: [{ "title", "description", "source", "published_at", "sentiment", "score" }]
     """
-    articles = _fetch_raw_articles()
+    articles = _fetch_raw_articles(for_date=for_date)
     return _filter_and_rank(articles)
