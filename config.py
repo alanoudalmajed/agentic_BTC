@@ -73,6 +73,22 @@ WEIGHT_MAX         = _env_float("WEIGHT_MAX", 0.60)
 MIN_NOTIONAL_USDT = _env_float("MIN_NOTIONAL_USDT", 10.0)
 
 
+# ── Sample-size floors for dashboard performance metrics ─────────────────────
+# A user with 2 closed trades doesn't have a statistically meaningful win
+# rate; rendering "Win rate 0%" next to "Annualized --" implies one is real
+# and the other isn't. Below the floor, the API returns null with a reason
+# field so the UI can render "— (N=2, need 5)" instead of a misleading zero.
+# Tune via env without code changes when we accumulate more data and want to
+# loosen the gates.
+MIN_SAMPLES: dict[str, int] = {
+    "win_rate":          _env_int("MIN_SAMPLES_WIN_RATE",          5),
+    "sharpe":            _env_int("MIN_SAMPLES_SHARPE",            20),
+    "annualized_return": _env_int("MIN_SAMPLES_ANNUALIZED_RETURN", 30),
+    "max_drawdown":      _env_int("MIN_SAMPLES_MAX_DRAWDOWN",      5),
+    "avg_hold_time":     _env_int("MIN_SAMPLES_AVG_HOLD_TIME",     3),
+}
+
+
 @lru_cache(maxsize=1)
 def get_anthropic_client() -> Anthropic:
     """Return a singleton Anthropic client (cached for the process lifetime)."""

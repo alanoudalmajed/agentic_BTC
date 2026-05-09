@@ -1913,6 +1913,134 @@ def load_history(user_id: int, limit: int | None = None) -> list[dict]:
         conn.close()
 
 
+# ── Equity series — execution-driven invariant ──────────────────────────────
+#
+# A HOLD never moves money, so trusting `portfolio_after` on every row makes
+# any bad reading from `get_balances` (testnet routinely returns transient or
+# stale balances) a permanent spike in the chart. The fix is structural: the
+# series only changes on real fills. Non-execution rows carry the prior value
+# forward. This makes the entire class of bug impossible by construction and
+# matches how equity curves are drawn in any standard backtester (Backtrader,
+# vectorbt, QuantConnect — same logic).
+#
+# Output is a list of {t, bot_value, hodl_value} step points, with an explicit
+# anchor at period_start so the bot/HODL lines start at the same value and
+# the question "did the bot beat holding BTC in this window?" is apples-to-
+# apples.
+
+def _is_execution_row(r: dict) -> bool:
+    """A row that actually moved the wallet — BUY/SELL with executed status.
+    Stop-loss auto-fills count: they're real Binance fills against open lots
+    even though no agent placed them. HOLDs never qualify regardless of
+    status.
+
+    The status set is inlined rather than referencing the module-level
+    EXECUTED_STATUSES constant — that constant lives in an in-flight diff
+    that is not part of this PR. The named-constant refactor lands once
+    both PRs are in the tree.
+    """
+    return (
+        (r.get("execution_status") or "") in ("executed", "executed_via_stoploss")
+        and (r.get("action") or "").upper() in ("BUY", "SELL")
+    )
+
+
+def compute_equity_series(
+    user_id: int,
+    period_start: str | None = None,
+    period_end:   str | None = None,
+) -> list[dict]:
+    """Equity step-series for the given user, period-scoped.
+
+    Args:
+        user_id:      user whose history to read.
+        period_start: ISO date "YYYY-MM-DD" or None for "all". Inclusive.
+        period_end:   ISO date "YYYY-MM-DD" or None for "no upper bound".
+                      Inclusive.
+
+    Returns a list of {t, bot_value, hodl_value} dicts. The first point is the
+    anchor — bot and HODL share the same value there by construction. Each
+    in-window row appends a point: bot_value steps on executions and carries
+    forward otherwise; hodl_value scales the anchor by btc_price ratio.
+
+    Returns [] if the user has no history at all.
+    """
+    rows = load_history(user_id)
+    if not rows:
+        return []
+
+    # Partition by window. Compare YYYY-MM-DD strings, mirroring how the
+    # dashboard's range filter works ([dashboard.html] _filterByRange).
+    pre_window: list[dict] = []
+    in_window: list[dict] = []
+    for r in rows:
+        date = (r.get("date") or "")[:10]
+        if period_start and date < period_start:
+            pre_window.append(r)
+        elif period_end and date > period_end:
+            continue
+        else:
+            in_window.append(r)
+
+    # ── Bot anchor at period_start ─────────────────────────────────────────
+    # Case 1: user has executions before the window — anchor at the last
+    #   pre-window execution's portfolio_after. Honest to "where the bot
+    #   stood when this window opened."
+    # Case 2/3: no pre-window executions — anchor at the user's initial
+    #   capital (very first row's portfolio_before). Matches the spec's
+    #   acceptance test: 0-execution accounts are flat at starting balance.
+    pre_executions = [r for r in pre_window if _is_execution_row(r)]
+    if pre_executions:
+        last_exec = pre_executions[-1]
+        bot_anchor    = float(last_exec.get("portfolio_after") or 0.0)
+        anchor_btc_px = float(last_exec.get("btc_price") or 0.0)
+    else:
+        first = rows[0]
+        bot_anchor    = float(first.get("portfolio_before") or first.get("portfolio_after") or 0.0)
+        anchor_btc_px = float(first.get("btc_price") or 0.0)
+
+    # ── Anchor timestamp ───────────────────────────────────────────────────
+    # When period_start is set, plant the anchor exactly there so the line
+    # opens at the user's chosen window edge. Without period_start, fall
+    # back to the first row's timestamp (period=all case).
+    if period_start:
+        anchor_t = period_start
+    else:
+        anchor_t = (rows[0].get("ts_utc") or rows[0].get("date") or "")
+
+    series: list[dict] = [{
+        "t":          anchor_t,
+        "bot_value":  round(bot_anchor, 2),
+        "hodl_value": round(bot_anchor, 2),
+    }]
+
+    # ── Walk the window ────────────────────────────────────────────────────
+    bot_running = bot_anchor
+    for r in in_window:
+        if _is_execution_row(r):
+            v = r.get("portfolio_after")
+            if v is not None:
+                bot_running = float(v)
+        # else: HOLD / errored / skipped — equity carries forward unchanged.
+
+        # HODL line: scale the anchor by today's BTC vs. anchor BTC. If we
+        # don't have an anchor BTC price (very first row had no btc_price),
+        # the HODL line stays flat at the anchor — degenerate but honest.
+        btc_px = float(r.get("btc_price") or 0.0)
+        if anchor_btc_px > 0 and btc_px > 0:
+            hodl_value = round(bot_anchor * (btc_px / anchor_btc_px), 2)
+        else:
+            hodl_value = round(bot_anchor, 2)
+
+        series.append({
+            "t":          r.get("ts_utc") or r.get("date") or "",
+            "bot_value":  round(bot_running, 2),
+            "hodl_value": hodl_value,
+        })
+
+    return series
+
+
 def needs_meta_review(user_id: int) -> bool:
     """True on Fridays when this user has at least one trade and we haven't
     already saved a meta review row for today. Used by the API layer to decide

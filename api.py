@@ -1328,11 +1328,412 @@ async def reconcile_btc(user: CurrentUser, body: dict = Body(default_factory=dic
 async def history(user: CurrentUser):
     try:
         from memory.trading_memory import load_history
-        return _ok(rows=load_history(user["id"]))
+        rows = load_history(user["id"])
+        # ── PR1 fix: don't mislabel mark-to-market deltas as PnL ──────────
+        # `pnl_usdt` is computed on every row as `portfolio_after −
+        # prev_portfolio_after`, which is meaningful only on executed
+        # BUY/SELL legs. On HOLD/error/skipped rows it's the bot's mark-to-
+        # market fluctuation across the prior position — easily mistaken for
+        # realized PnL on a row that never transacted (and the row's own
+        # `realised_pnl_usdt` is correctly 0/null on those rows). Strip
+        # `pnl_usdt` from anything that isn't a real execution so the UI
+        # can't misread it. The `realised_pnl_usdt` column stays — it's
+        # already gated to closing legs at write time.
+        # Status set inlined — the named EXECUTED_STATUSES constant lives
+        # in an in-flight diff outside this PR's scope.
+        for r in rows:
+            if not (
+                (r.get("execution_status") or "") in ("executed", "executed_via_stoploss")
+                and (r.get("action") or "").upper() in ("BUY", "SELL")
+            ):
+                r["pnl_usdt"] = None
+        return _ok(rows=rows)
     except Exception as e:
         logger.exception("api/history: load_history failed for user %s", user["id"])
         # Keep `rows: []` so the frontend can still render an empty table.
         return _err("history_unavailable", str(e), rows=[])
+
+
+# ── Dashboard endpoints (PR1) ───────────────────────────────────────────────
+#
+# Two endpoints feed the redesigned /dashboard:
+#   /api/dashboard/state    — aggregate snapshot (status + latest decision +
+#                             portfolio + open position + period metrics +
+#                             recent activity)
+#   /api/dashboard/series   — equity curve + HODL benchmark, period-scoped
+#
+# Sample-size gating returns null with a `reason` field for any metric below
+# its MIN_SAMPLES floor — the UI renders "— (N=2, need 5)" instead of a
+# misleading zero. Equity series uses the execution-driven invariant in
+# memory.compute_equity_series so HOLDs / errors can never spike the chart.
+
+def _parse_period(period: str) -> tuple[str | None, str | None]:
+    """Map a period pill ("7d"/"30d"/"90d"/"all") to (start_iso, end_iso).
+
+    Returns (None, None) for "all" (no bound). Returns (today−Nd, today)
+    for "7d"/"30d"/"90d". An unrecognised value defaults to "30d" — the
+    safest single window when the caller fat-fingers a query string.
+    """
+    from datetime import datetime, timezone, timedelta
+    today = datetime.now(timezone.utc).date()
+    p = (period or "").strip().lower()
+    if p == "all":
+        return (None, None)
+    days_map = {"7d": 7, "30d": 30, "90d": 90}
+    days = days_map.get(p, 30)
+    start = today - timedelta(days=days)
+    return (start.strftime("%Y-%m-%d"), today.strftime("%Y-%m-%d"))
+
+
+def _next_run_at_iso(times: list[str], tz_name: str) -> str | None:
+    """Next scheduled run as an ISO UTC timestamp, or None if no slots.
+
+    Walks today's slots first; any slot still in the future returns
+    immediately. Otherwise rolls to tomorrow's earliest slot. We don't
+    consider weekends / market holidays — the scheduler runs every day, the
+    risk gate handles "no liquid market" downstream.
+    """
+    if not times:
+        return None
+    import zoneinfo
+    from datetime import datetime, timedelta, timezone as _tz
+    try:
+        tz = zoneinfo.ZoneInfo(tz_name)
+    except Exception:
+        return None
+    now = datetime.now(tz)
+    candidates: list[datetime] = []
+    for t in times:
+        try:
+            hh, mm = t.split(":")
+            h, m = int(hh), int(mm)
+        except (ValueError, AttributeError):
+            continue
+        # Today's slot (if still ahead) and tomorrow's slot (always a
+        # candidate). Picking min() across both gives "next" naturally.
+        today_slot = now.replace(hour=h, minute=m, second=0, microsecond=0)
+        if today_slot > now:
+            candidates.append(today_slot)
+        candidates.append(today_slot + timedelta(days=1))
+    if not candidates:
+        return None
+    return min(candidates).astimezone(_tz.utc).isoformat()
+
+
+def _gated_period_metrics(rows_in_window: list[dict]) -> dict:
+    """Period metrics with sample-size floors applied.
+
+    `rows_in_window` is the user's already-window-filtered rows (any status).
+    n_executions counts only executed BUY/SELL legs — that's what statistical
+    metrics anchor to. Below each metric's MIN_SAMPLES floor we return null
+    with a `reason` field; the UI renders "— (N=k, need N)" instead of a
+    misleading zero. Bot/HODL return percentages have no floor — they're
+    always well-defined from the equity series anchors.
+    """
+    from config import MIN_SAMPLES
+
+    # Status set inlined — see note in /api/history above.
+    executions = [
+        r for r in rows_in_window
+        if (r.get("execution_status") or "") in ("executed", "executed_via_stoploss")
+        and (r.get("action") or "").upper() in ("BUY", "SELL")
+    ]
+    n_exec = len(executions)
+
+    def _gate(metric: str, value, floor_key: str):
+        floor = MIN_SAMPLES.get(floor_key, 0)
+        if n_exec < floor:
+            return {"value": None, "reason": "insufficient_executions",
+                    "n": n_exec, "need": floor}
+        return {"value": value, "n": n_exec}
+
+    # Win rate — fraction of closing legs (SELL) with positive realised PnL.
+    closes = [r for r in executions if (r.get("action") or "").upper() == "SELL"]
+    wins   = sum(1 for r in closes if float(r.get("realised_pnl_usdt") or 0.0) > 0)
+    win_rate_value = (wins / len(closes) * 100.0) if closes else None
+
+    # Drawdown — peak-to-trough on portfolio_after across executions only,
+    # consistent with the equity-series invariant (HOLDs don't move equity,
+    # so they can't define a peak or trough either).
+    max_dd = 0.0
+    peak   = None
+    for r in executions:
+        v = float(r.get("portfolio_after") or 0.0)
+        if v <= 0:
+            continue
+        if peak is None or v > peak:
+            peak = v
+        elif peak and peak > 0:
+            dd = (peak - v) / peak
+            if dd > max_dd:
+                max_dd = dd
+
+    # Sharpe — mean / stddev of per-execution simple returns. Below 20
+    # executions this is dominated by noise, hence the floor.
+    sharpe_value: float | None = None
+    if n_exec >= 2:
+        rets: list[float] = []
+        prev = None
+        for r in executions:
+            v = float(r.get("portfolio_after") or 0.0)
+            if v <= 0:
+                continue
+            if prev and prev > 0:
+                rets.append((v - prev) / prev)
+            prev = v
+        if len(rets) >= 2:
+            mean = sum(rets) / len(rets)
+            var  = sum((x - mean) ** 2 for x in rets) / (len(rets) - 1)
+            std  = var ** 0.5
+            if std > 0:
+                # Annualise assuming ~252 trading days; Sharpe scales by √N.
+                # Risk-free rate omitted (small for our horizons; adding it
+                # is a one-line change when we have a clean source).
+                sharpe_value = (mean / std) * (252 ** 0.5)
+
+    return {
+        "n_executions": n_exec,
+        "win_rate":     _gate("win_rate",     round(win_rate_value, 2) if win_rate_value is not None else None,
+                              "win_rate"),
+        "max_dd_pct":   _gate("max_dd_pct",   round(max_dd * 100.0, 2),
+                              "max_drawdown"),
+        "sharpe":       _gate("sharpe",       round(sharpe_value, 3) if sharpe_value is not None else None,
+                              "sharpe"),
+    }
+
+
+@app.get("/api/dashboard/series")
+async def dashboard_series(user: CurrentUser, period: str = "30d"):
+    """Equity series + HODL benchmark for the user, period-scoped.
+
+    Response:
+      { ok, period, points: [{t, bot_value, hodl_value}, ...] }
+
+    The series follows the execution-driven invariant — see
+    memory.compute_equity_series. The first point is an explicit anchor at
+    period_start so bot and HODL share that value (apples-to-apples). For
+    period=all the anchor is the user's first row (initial capital).
+    """
+    from memory.trading_memory import compute_equity_series
+    start, end = _parse_period(period)
+    try:
+        points = compute_equity_series(user["id"], start, end)
+    except Exception as e:
+        logger.exception("api/dashboard/series: failed for user %s", user["id"])
+        return _err("series_unavailable", str(e), period=period, points=[])
+    return _ok(period=period, points=points)
+
+
+@app.get("/api/dashboard/state")
+async def dashboard_state(user: CurrentUser, period: str = "30d"):
+    """Aggregate state snapshot for the redesigned /dashboard.
+
+    Bundles: bot status (alive/last/next), portfolio totals, latest
+    decision (with agent votes), open position summary, period metrics
+    (sample-size-gated), and the last 10 decisions/executions tagged with
+    a `source` discriminator ("agent" | "auto_stoploss") so the UI can
+    render auto-stoploss fills as their own row type.
+    """
+    from datetime import datetime, timezone, timedelta
+    from memory.trading_memory import (
+        load_history,
+        get_user_run_times, get_admin_run_times,
+    )
+
+    user_id = user["id"]
+    try:
+        rows = load_history(user_id)
+    except Exception as e:
+        logger.exception("api/dashboard/state: load_history failed for user %s", user_id)
+        return _err("state_unavailable", str(e))
+
+    # ── Bot status ─────────────────────────────────────────────────────────
+    # `last_check_at` is the most-recent row's ts_utc — the bot wrote a row,
+    # therefore the bot ran. `status` derives from the in-process scheduler
+    # state plus a recency heuristic: errored if the failure counter ticked
+    # within the last hour, live if the scheduler thread is active, paused
+    # otherwise. uptime_pct_30d would need a separate run-log infra to
+    # compute honestly; null for now and let PR1 ship without that gate.
+    last_check_at = (rows[-1].get("ts_utc") if rows else None) or None
+    failures      = _get_scheduler_failures_snapshot()
+    last_fail_at  = failures.get("last_at")
+    bot_status    = "live"
+    try:
+        if last_fail_at:
+            fail_dt = datetime.fromisoformat(str(last_fail_at).replace("Z", "+00:00"))
+            if datetime.now(timezone.utc) - fail_dt < timedelta(hours=1):
+                bot_status = "errored"
+    except (ValueError, TypeError):
+        pass
+    if bot_status != "errored" and not _scheduler_state.get("active"):
+        bot_status = "paused"
+
+    user_times  = get_user_run_times(user_id) or get_admin_run_times() or []
+    tz_name     = _scheduler_state.get("tz_name") or _SCHEDULER_TZ
+    next_run    = _next_run_at_iso(user_times, tz_name)
+
+    bot_block = {
+        "status":         bot_status,
+        "last_check_at":  last_check_at,
+        "next_check_at":  next_run,
+        "tz_name":        tz_name,
+        "uptime_pct_30d": None,   # deferred — needs run-log infra
+        "last_error":     failures.get("last_error"),
+    }
+
+    # ── Portfolio (latest snapshot) ────────────────────────────────────────
+    # Read from the most-recent row's after-fields. Avoids a per-request
+    # Binance call on the user-facing dashboard. The wallet endpoint is
+    # still the source of truth for the live page, but state aggregates
+    # what we have on hand without external I/O.
+    portfolio_block: dict = {
+        "total_usdt": None, "cash_usdt": None, "btc_amount": None,
+        "btc_mark":   None, "opened_at":  None,
+    }
+    if rows:
+        last_row = rows[-1]
+        first    = rows[0]
+        cash     = float(last_row.get("usdt_after") or 0.0)
+        btc      = float(last_row.get("btc_after")  or 0.0)
+        mark     = float(last_row.get("btc_price")  or 0.0)
+        portfolio_block = {
+            "total_usdt": round(cash + btc * mark, 2),
+            "cash_usdt":  round(cash, 2),
+            "btc_amount": round(btc, 8),
+            "btc_mark":   round(mark, 2),
+            "opened_at":  first.get("ts_utc") or first.get("date"),
+        }
+
+    # ── Latest decision (always the very last row, regardless of period) ──
+    latest_decision = None
+    if rows:
+        d = rows[-1]
+        agent_votes = {
+            "market":   {"signal":     d.get("market_signal"),
+                         "confidence": d.get("market_confidence")},
+            "news":     {"signal":     d.get("news_signal"),
+                         "confidence": d.get("news_confidence")},
+            "economic": {"signal":     d.get("economic_signal"),
+                         "confidence": d.get("economic_confidence")},
+            "onchain":  {"signal":     d.get("onchain_signal"),
+                         "confidence": d.get("onchain_confidence")},
+        }
+        latest_decision = {
+            "ts_utc":            d.get("ts_utc"),
+            "date":              d.get("date"),
+            "action":             d.get("action"),
+            "execution_status":  d.get("execution_status"),
+            "combined_score":    d.get("combined_score"),
+            "action_reason":     d.get("action_reason"),
+            "agent_votes":       agent_votes,
+            "btc_price":         d.get("btc_price"),
+            "operation_number":  d.get("operation_number"),
+        }
+
+    # ── Open position (sum of unconsumed BUY lots) ────────────────────────
+    open_btc      = 0.0
+    open_anchor   = None
+    weighted_cost = 0.0
+    for r in rows:
+        if (r.get("action") or "").upper() == "BUY" \
+           and (r.get("execution_status") or "") == "executed":
+            q = float(r.get("open_qty") or 0.0)
+            if q > 1e-12:
+                open_btc       += q
+                px              = float(r.get("btc_price") or 0.0)
+                weighted_cost  += q * px
+                open_anchor     = open_anchor or r.get("ts_utc")
+    open_position = None
+    if open_btc > 1e-12:
+        avg_entry = (weighted_cost / open_btc) if open_btc > 0 else 0.0
+        mark      = float(rows[-1].get("btc_price") or 0.0) if rows else 0.0
+        open_position = {
+            "size_btc":        round(open_btc, 8),
+            "avg_entry_price": round(avg_entry, 2),
+            "current_mark":    round(mark, 2),
+            "unrealized_pnl":  round((mark - avg_entry) * open_btc, 2)
+                               if (mark > 0 and avg_entry > 0) else None,
+            "opened_at":       open_anchor,
+        }
+
+    # ── Period metrics + bot/HODL returns ─────────────────────────────────
+    start_iso, end_iso = _parse_period(period)
+    if start_iso:
+        rows_in_window = [r for r in rows
+                          if (r.get("date") or "")[:10] >= start_iso
+                          and (r.get("date") or "")[:10] <= (end_iso or "9999")]
+    else:
+        rows_in_window = list(rows)
+
+    metrics = _gated_period_metrics(rows_in_window)
+
+    # Bot/HODL returns derived from the same series the chart will plot —
+    # one source of truth. compute_equity_series is cheap (no DB writes,
+    # one history read which we'd be doing anyway).
+    bot_return_pct  = None
+    hodl_return_pct = None
+    try:
+        from memory.trading_memory import compute_equity_series
+        series = compute_equity_series(user_id, start_iso, end_iso)
+        if len(series) >= 2:
+            anchor = series[0]
+            tail   = series[-1]
+            base   = float(anchor.get("bot_value") or 0.0)
+            if base > 0:
+                bot_return_pct  = round(
+                    (float(tail.get("bot_value")  or 0.0) - base) / base * 100.0, 2)
+                hodl_return_pct = round(
+                    (float(tail.get("hodl_value") or 0.0) - base) / base * 100.0, 2)
+    except Exception:
+        logger.exception("api/dashboard/state: equity series failed for user %s", user_id)
+
+    period_metrics = {
+        "period":         period,
+        "bot_return_pct": bot_return_pct,
+        "hodl_return_pct": hodl_return_pct,
+        **metrics,
+    }
+
+    # ── Recent activity (last 10, with source discriminator) ──────────────
+    # Auto-stop-loss fills are inserted by record_external_stoploss_sell with
+    # a sentinel marker in decision_context_json — they have no agent votes
+    # and a synthetic action_reason. Tag them as `source: auto_stoploss` so
+    # the UI can render them as a distinct row type instead of a fake HOLD/
+    # SELL decision row.
+    def _row_source(r: dict) -> str:
+        ctx_raw = r.get("decision_context_json") or ""
+        if "binance_auto_record" in str(ctx_raw):
+            return "auto_stoploss"
+        return "agent"
+
+    recent_activity = []
+    for r in rows[-10:][::-1]:   # newest first
+        is_exec = (
+            (r.get("execution_status") or "") in ("executed", "executed_via_stoploss")
+            and (r.get("action") or "").upper() in ("BUY", "SELL")
+        )
+        recent_activity.append({
+            "ts_utc":             r.get("ts_utc"),
+            "date":               r.get("date"),
+            "source":             _row_source(r),
+            "action":             r.get("action"),
+            "execution_status":   r.get("execution_status"),
+            "combined_score":     r.get("combined_score"),
+            "action_reason":      r.get("action_reason"),
+            "btc_price":          r.get("btc_price"),
+            "amount":             r.get("amount"),
+            "realised_pnl_usdt":  r.get("realised_pnl_usdt") if is_exec else None,
+            "is_execution":       is_exec,
+        })
+
+    return _ok(
+        bot=bot_block,
+        portfolio=portfolio_block,
+        latest_decision=latest_decision,
+        open_position=open_position,
+        period_metrics=period_metrics,
+        recent_activity=recent_activity,
+    )
 
 
 # ── Admin: cross-user performance metrics ───────────────────────────────────
