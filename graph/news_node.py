@@ -26,10 +26,12 @@ def format_articles(articles: list[dict]) -> str:
 # ── LangGraph Node ────────────────────────────────────────────────────────────
 
 def news_analysis_node(state: TradingState) -> TradingState:
-    print("\n=== NEWS NODE: Fetching Bitcoin news... ===")
+    backtest_date = state.get("backtest_date")
+    label = f" (as of {backtest_date})" if backtest_date else ""
+    print(f"\n=== NEWS NODE: Fetching Bitcoin news...{label} ===")
 
     try:
-        articles = fetch_btc_news()
+        articles = fetch_btc_news(for_date=backtest_date)
     except Exception as e:
         print(f"  ERROR: News data fetch failed: {e}")
         return {
