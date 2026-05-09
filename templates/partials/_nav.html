@@ -15,15 +15,13 @@
          a connected Binance wallet to make sense; app.js hides them and
          bounces direct visits to /settings until keys are saved. -->
     <div class="hidden md:flex items-center gap-1">
-      {# /dashboard was a token-preview placeholder and is now redirected to /,
-         so it's removed from the nav to stop offering users a duplicate
-         destination. The Overview link covers that role. #}
       {% set links = [
-        ('/',          'dashboard',    'Overview',  false),
-        ('/execute',   'analysis',     'Trade',     false),
-        ('/meta',      'meta',         'Meta Agent', true),
-        ('/settings',  'settings',     'Settings',  false),
-        ('/landing',   'landing',      'About',     false),
+        ('/',          'dashboard',      'Overview',   false),
+        ('/execute',   'analysis',       'Trade',      false),
+        ('/meta',      'meta',           'Meta Agent', true),
+        ('/dashboard', 'dashboard_full', 'Dashboard',  false),
+        ('/settings',  'settings',       'Settings',   false),
+        ('/landing',   'landing',        'About',      false),
       ] %}
       {% for href, key, label, requires_keys in links %}
         {% if active_page == key %}
@@ -65,6 +63,22 @@
     <button id="theme-toggle" aria-label="Toggle theme"
             class="flex items-center justify-center w-9 h-9 rounded-lg bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border hover:border-primary transition-colors">
       <span class="material-symbols-outlined text-ink-secondary dark:text-on-surface text-[18px]">dark_mode</span>
+    </button>
+
+    <!-- Bot status pill (PR2) — sticky indicator that the bot is alive +
+         when it last/next ran. Hidden by default; revealed by the inline
+         script below once /api/dashboard/state returns. On unauth pages
+         (login, landing) the fetch 401s and the pill stays hidden, which
+         is the right behavior. Click target reserved for the diagnostics
+         drawer in PR3 — currently a tooltip-only no-op button. -->
+    <button id="bot-status-pill" type="button"
+            class="hidden items-center gap-2 px-2.5 py-1.5 rounded-lg border bg-surface dark:bg-dk-bg border-border-default dark:border-dk-border text-label hover:border-primary transition-colors"
+            title="Bot status">
+      <span id="bot-status-dot" class="w-1.5 h-1.5 rounded-full bg-ink-tertiary"></span>
+      <span id="bot-status-label" class="font-semibold text-ink-primary dark:text-on-surface text-micro uppercase tracking-wider">--</span>
+      <span class="hidden lg:inline text-micro text-ink-tertiary tabular ml-1 pl-2 border-l border-border-default dark:border-dk-border">
+        <span id="bot-status-detail">--</span>
+      </span>
     </button>
 
     <!-- User chip -->
@@ -126,3 +140,114 @@
     </div>
   </div>
 </nav>
+
+<script>
+// ── Bot status pill (PR2) ─────────────────────────────────────────────────
+// Loads on every page that includes _nav.html. Hidden until the first
+// successful /api/dashboard/state response — auth-failed pages (login,
+// landing) silently keep it hidden. Refreshes every 60s; the relative
+// "Xm ago" text re-renders on each fetch so it stays accurate without a
+// separate per-second tick.
+//
+// Color logic per locked decision #2 (next-slot-based threshold):
+//   green   — last_check elapsed < 2× (next - last) prior gap
+//   amber   — overdue beyond that, or schedule unreadable, or paused
+//   red     — bot.status === "errored"
+(function() {
+  function _relAgo(ms) {
+    if (ms < 60000)        return Math.floor(ms / 1000) + 's ago';
+    const m = Math.floor(ms / 60000);
+    if (m < 60)            return m + 'm ago';
+    const h = Math.floor(m / 60);
+    if (h < 24)            return h + 'h ago';
+    return Math.floor(h / 24) + 'd ago';
+  }
+  function _relUntil(ms) {
+    if (ms < 60000)        return Math.floor(ms / 1000) + 's';
+    const m = Math.floor(ms / 60000);
+    if (m < 60)            return m + 'm';
+    const h = Math.floor(m / 60);
+    return h + 'h ' + (m - h * 60) + 'm';
+  }
+
+  function _renderPill(state) {
+    const pill   = document.getElementById('bot-status-pill');
+    const dot    = document.getElementById('bot-status-dot');
+    const label  = document.getElementById('bot-status-label');
+    const detail = document.getElementById('bot-status-detail');
+    if (!pill || !dot || !label) return;
+
+    const bot = state && state.bot;
+    if (!bot) { pill.classList.add('hidden'); pill.classList.remove('flex'); return; }
+
+    pill.classList.remove('hidden');
+    pill.classList.add('flex');
+
+    let dotColor   = 'bg-ink-tertiary';
+    let stateLabel = 'LIVE';
+
+    if (bot.status === 'errored') {
+      dotColor = 'bg-error'; stateLabel = 'ERROR';
+    } else if (bot.status === 'paused') {
+      dotColor = 'bg-warn'; stateLabel = 'PAUSED';
+    } else {
+      const lastTs = bot.last_check_at ? new Date(bot.last_check_at).getTime() : null;
+      const nextTs = bot.next_check_at ? new Date(bot.next_check_at).getTime() : null;
+      if (lastTs && nextTs) {
+        const priorGap = nextTs - lastTs;
+        const elapsed  = Date.now() - lastTs;
+        if (priorGap > 0 && elapsed > priorGap * 2) {
+          dotColor = 'bg-warn'; stateLabel = 'OVERDUE';
+        } else {
+          dotColor = 'bg-tertiary'; stateLabel = 'LIVE';
+        }
+      } else {
+        dotColor = 'bg-warn'; stateLabel = 'NO SCHED';
+      }
+    }
+    dot.className = 'w-1.5 h-1.5 rounded-full ' + dotColor;
+    label.textContent = stateLabel;
+
+    if (detail) {
+      const parts = [];
+      if (bot.last_check_at) {
+        const ago = Date.now() - new Date(bot.last_check_at).getTime();
+        if (ago >= 0) parts.push('last ' + _relAgo(ago));
+      }
+      if (bot.next_check_at) {
+        const next = new Date(bot.next_check_at).getTime() - Date.now();
+        if (next > 0) parts.push('next ' + _relUntil(next));
+      }
+      detail.textContent = parts.join(' · ') || '—';
+    }
+  }
+
+  async function _loadPill() {
+    // Auth.headers() is exposed by static/js/app.js. If it isn't loaded
+    // yet (early init on slow pages), retry once after a short delay.
+    if (!window.Auth || !Auth.headers) {
+      setTimeout(_loadPill, 250);
+      return;
+    }
+    try {
+      const r = await fetch('/api/dashboard/state?period=30d', { headers: Auth.headers() });
+      if (!r.ok) {
+        const pill = document.getElementById('bot-status-pill');
+        if (pill) { pill.classList.add('hidden'); pill.classList.remove('flex'); }
+        return;
+      }
+      const data = await r.json();
+      if (data && !data.error) _renderPill(data);
+    } catch (err) {
+      // Network failure — leave pill as-is (don't blank a working pill).
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', _loadPill);
+  } else {
+    _loadPill();
+  }
+  setInterval(_loadPill, 60000);
+})();
+</script>

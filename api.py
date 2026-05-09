@@ -1368,18 +1368,21 @@ async def history(user: CurrentUser):
 # memory.compute_equity_series so HOLDs / errors can never spike the chart.
 
 def _parse_period(period: str) -> tuple[str | None, str | None]:
-    """Map a period pill ("7d"/"30d"/"90d"/"all") to (start_iso, end_iso).
+    """Map a period pill ("24h"/"7d"/"30d"/"90d"/"all") to (start_iso, end_iso).
 
     Returns (None, None) for "all" (no bound). Returns (today−Nd, today)
-    for "7d"/"30d"/"90d". An unrecognised value defaults to "30d" — the
-    safest single window when the caller fat-fingers a query string.
+    for "7d"/"30d"/"90d". For "24h", returns (yesterday, today) — the
+    hero strip's 24h sparkline cell expresses its intent in the URL even
+    though the date-string range matches "1d". An unrecognised value
+    defaults to "30d" — the safest single window when the caller fat-
+    fingers a query string.
     """
     from datetime import datetime, timezone, timedelta
     today = datetime.now(timezone.utc).date()
     p = (period or "").strip().lower()
     if p == "all":
         return (None, None)
-    days_map = {"7d": 7, "30d": 30, "90d": 90}
+    days_map = {"24h": 1, "7d": 7, "30d": 30, "90d": 90}
     days = days_map.get(p, 30)
     start = today - timedelta(days=days)
     return (start.strftime("%Y-%m-%d"), today.strftime("%Y-%m-%d"))
