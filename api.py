@@ -170,9 +170,9 @@ def _evict_stale_analyses() -> None:
 # ── Rate limiting on /api/run ───────────────────────────────────────────────
 #
 # Each pipeline run fires 4-5 LLM calls (Market + News + Economic + OnChain,
-# plus the Meta-Manager on Fridays) — that's the most expensive endpoint in
-# the app. A bored user clicking "Run analysis" 30 times in a minute could
-# burn through a whole day of API budget.
+# plus the Meta-Manager when the user is due for a retune) — that's the most
+# expensive endpoint in the app. A bored user clicking "Run analysis" 30
+# times in a minute could burn through a whole day of API budget.
 #
 # We apply a sliding-window limiter per user_id: at most _RATE_LIMIT_RUNS in
 # any _RATE_LIMIT_WINDOW_SECONDS. Hits return an `auth_error`-style SSE event
@@ -766,13 +766,16 @@ def _autostart_daily_scheduler() -> None:
         logger.exception("scheduler: auto-start failed")
 
 
-# ── Weekly meta-retrain (every Friday 04:30 UTC) ────────────────────────────
+# ── Meta-retrain sweep (rolling 7-day cadence; 04:30 UTC daily wake) ────────
+# The loop wakes once per day; per-user retune eligibility is decided inside
+# `meta_manager_node` via `_is_meta_run_due` (≥7 days since the user's last
+# run). Calendar day-of-week no longer matters — Bitcoin trades 24/7.
 
 def _meta_retrain_once() -> None:
     """
-    Friday-morning Meta-Manager analytics, run once per active user. Each user
-    has their own trade log + meta_runs, so we iterate. Errors per user never
-    abort the rest of the sweep.
+    Daily Meta-Manager sweep. We iterate every user; the meta node itself
+    skips users whose last run is <7 days old, so the sweep is cheap on
+    days when nothing is due. Errors per user never abort the rest.
     """
     from datetime import datetime, timezone
     from graph.meta_manager_node import meta_manager_node
@@ -799,18 +802,17 @@ def _meta_retrain_once() -> None:
 
 
 def _meta_retrain_loop() -> None:
-    """Background loop — fires once each Friday 04:30 UTC."""
+    """Background loop — wakes daily at 04:30 UTC; per-user 7-day rule arbitrates."""
     import time
     from datetime import datetime, timezone
 
     while not _meta_retrain_state["stop"]:
         now = datetime.now(timezone.utc)
-        # weekday(): Mon=0 ... Fri=4 ... Sun=6
-        is_friday_window = (now.weekday() == 4 and now.hour == 4 and now.minute < 35)
+        is_sweep_window = (now.hour == 4 and now.minute < 35)
         last_run_iso = _meta_retrain_state.get("last_run") or ""
         already_today = last_run_iso[:10] == now.strftime("%Y-%m-%d")
 
-        if is_friday_window and not already_today:
+        if is_sweep_window and not already_today:
             try:
                 _meta_retrain_once()
             except Exception:
@@ -2312,10 +2314,11 @@ class ConfirmTradeIn(BaseModel):
     model_config = {"extra": "forbid"}
 
 
-def _maybe_run_friday_review(user_id: int) -> None:
-    """If today is Friday and the user has trades, run the LLM meta review
-    in the background. Used to be done synchronously inside save_trade(),
-    which blocked the trade response on a slow Anthropic call."""
+def _maybe_run_periodic_review(user_id: int) -> None:
+    """If the user is due for a periodic LLM meta review (≥7 days since their
+    last review) and has at least one trade, run it in the background. Used
+    to be done synchronously inside save_trade(), which blocked the trade
+    response on a slow Anthropic call."""
     from memory.trading_memory import (
         needs_meta_review, get_operation_count, trigger_meta_review,
     )
@@ -2385,9 +2388,9 @@ def confirm_trade(user: CurrentUser, body: ConfirmTradeIn = Body(default_factory
         state = trading_manager_node(analysis_state, user["id"], override=override)
         details = state.get("execution_details") or {}
 
-        # Friday weekly meta review — fire-and-forget so the user gets the
+        # Periodic meta review — fire-and-forget so the user gets the
         # trade result back immediately even if Anthropic is slow.
-        _maybe_run_friday_review(user["id"])
+        _maybe_run_periodic_review(user["id"])
 
         return _ok(
             action           = state.get("action"),
@@ -2620,8 +2623,9 @@ async def meta_latest_run(user: CurrentUser):
 async def meta_reviews(user: CurrentUser):
     """Return all periodic meta reviews + next-review countdown.
 
-    Reviews now run on Fridays (matching the Meta-Manager schedule) — so the
-    UI surfaces "days until Friday" instead of an operation count.
+    Reviews run on a rolling 7-day cadence (aligned with Meta-Manager
+    retunes) — the UI surfaces "days until next retune" computed from the
+    most recent review's date.
     """
     try:
         from datetime import datetime, timezone
@@ -2629,21 +2633,32 @@ async def meta_reviews(user: CurrentUser):
 
         reviews = load_meta_reviews(user["id"])
 
-        today    = datetime.now(timezone.utc)
-        weekday  = today.weekday()                       # Mon=0, Fri=4
-        days_to_friday = (4 - weekday) % 7               # 0 means today is Friday
-        if days_to_friday == 0:
+        # Days remaining until the next review. With no prior review we
+        # default to 0 (eligible immediately on the next trade).
+        days_to_next_retune = 0
+        if reviews:
+            last_iso = reviews[-1].get("review_date") or ""
+            try:
+                last_dt   = datetime.fromisoformat(str(last_iso).replace("Z", "+00:00"))
+                if last_dt.tzinfo is None:
+                    last_dt = last_dt.replace(tzinfo=timezone.utc)
+                elapsed   = (datetime.now(timezone.utc).date() - last_dt.date()).days
+                days_to_next_retune = max(0, 7 - elapsed)
+            except (ValueError, TypeError):
+                days_to_next_retune = 0
+
+        if days_to_next_retune == 0:
             next_label = "today"
-        elif days_to_friday == 1:
+        elif days_to_next_retune == 1:
             next_label = "tomorrow"
         else:
-            next_label = f"in {days_to_friday} days"
+            next_label = f"in {days_to_next_retune} days"
 
         return _ok(
-            reviews           = reviews,
-            total_operations  = get_operation_count(user["id"]),
-            next_review_label = next_label,
-            days_to_friday    = days_to_friday,
+            reviews             = reviews,
+            total_operations    = get_operation_count(user["id"]),
+            next_review_label   = next_label,
+            days_to_next_retune = days_to_next_retune,
         )
     except Exception as e:
         logger.exception("api/meta/reviews: failed for user %s", user["id"])
@@ -3070,7 +3085,7 @@ def run_agents(mode: str = "full", ticket: str | None = None):
                 "balance_before":   details.get("balance_before"),
                 "balance_after":    details.get("balance_after"),
             })
-            _maybe_run_friday_review(user_id)
+            _maybe_run_periodic_review(user_id)
         except Exception as e:
             yield _sse({"type": "manager_error", "error": str(e)})
 

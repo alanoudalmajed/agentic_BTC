@@ -22,7 +22,7 @@ import graph.meta_manager_node as mm
 mm._is_meta_run_due = lambda *_args, **_kw: True
 
 print("=" * 70)
-print("  FORCING META-MANAGER FULL RUN (Friday gate bypassed)")
+print("  FORCING META-MANAGER FULL RUN (7-day cadence bypassed)")
 print("=" * 70)
 
 result = mm.meta_manager_node({})

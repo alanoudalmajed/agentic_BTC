@@ -16,9 +16,9 @@ load_dotenv()
 # ── Models (split agents vs meta-side narrative for cost/quality tradeoff) ──
 # Specialized agents do narrow, single-source analysis with a strict JSON
 # contract → Sonnet 4.6 is the right tier (≈5× cheaper than Opus, same JSON
-# fidelity). The meta-side analytical review (every 10 ops) reasons across
-# many trades and benefits from Opus 4.7. Both env-driven so ops can A/B
-# without redeploying.
+# fidelity). The meta-side analytical review (rolling 7-day cadence) reasons
+# across many trades and benefits from Opus 4.7. Both env-driven so ops can
+# A/B without redeploying.
 AGENT_MODEL = os.getenv("AGENT_MODEL", "claude-sonnet-4-6")
 META_MODEL  = os.getenv("META_MODEL",  "claude-opus-4-7")
 

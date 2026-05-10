@@ -330,7 +330,7 @@
           <h4 class="text-body font-semibold text-ink-primary dark:text-on-surface">Progress reports</h4>
           <div class="flex items-center gap-2">
             <span class="px-2 py-0.5 bg-surface dark:bg-dk-bg border border-border-default dark:border-dk-border text-ink-secondary rounded text-micro uppercase" id="reviews-count">—</span>
-            <span class="px-2 py-0.5 bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary rounded text-micro uppercase" id="next-review-badge">Next: Friday</span>
+            <span class="px-2 py-0.5 bg-primary-soft dark:bg-[#3a2c00] text-on-primary dark:text-primary rounded text-micro uppercase" id="next-review-badge">Next: in 7 days</span>
           </div>
         </div>
         <div id="reviews-container" class="border border-border-default dark:border-dk-border rounded-lg divide-y divide-border-default dark:divide-dk-border">
@@ -384,7 +384,7 @@ function _shortDate(iso) {
   } catch (e) { return iso.slice(0, 10); }
 }
 
-// Next Meta-Manager retune = last run + 7 days (rolling, not Friday-anchored).
+// Next Meta-Manager retune = last run + 7 days (rolling cadence).
 // Used by the "Next run" summary card.
 function _nextRetuneLabel(from) {
   if (!from) return 'in 7 days';
@@ -1143,7 +1143,7 @@ function renderReviews(reviews, totalOps, nextLabel) {
 
   if (section) section.classList.remove('hidden');
   const countEl = $('reviews-count');           if (countEl)    countEl.textContent       = `${n} report${n === 1 ? '' : 's'}`;
-  const nextBadge = $('next-review-badge');     if (nextBadge)  nextBadge.textContent     = 'Next: ' + (nextLabel || 'Friday');
+  const nextBadge = $('next-review-badge');     if (nextBadge)  nextBadge.textContent     = 'Next: ' + (nextLabel || 'in 7 days');
 
   container.innerHTML = reviews.slice().reverse().map((r) => {
     const wr      = r.win_rate != null ? Math.round(r.win_rate * 100) : 0;
