@@ -1089,7 +1089,7 @@ async function fetchHistory() {
 // Render the Meta Agent tier — current trust weights, deltas vs the previous
 // re-tune, last/next run timestamps, and a one-line reasoning summary. Pulls
 // from /api/meta (live weights + previous_weights + changes) and
-// /api/meta/reviews (countdown to next Friday). Resilient to partial failures.
+// /api/meta/reviews (countdown to next retune). Resilient to partial failures.
 async function fetchMetaWeights() {
   const fmtPct = v => (v != null ? Math.round(v * 100) + '%' : '--');
 
@@ -1210,7 +1210,7 @@ async function fetchMetaWeights() {
   try {
     const r = await fetch('/api/meta/reviews', { headers: Auth.headers() }).then(r => r.json());
     if (r && r.next_review_label && $('meta-next-run')) {
-      $('meta-next-run').textContent = 'Friday · ' + r.next_review_label;
+      $('meta-next-run').textContent = r.next_review_label;
     }
   } catch (e) {}
 }

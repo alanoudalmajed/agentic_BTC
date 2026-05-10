@@ -1,8 +1,8 @@
 """
 Tests for the per-user rate limiter on /api/run.
 
-Each pipeline run fires 4-5 LLM calls (one per signal agent + meta on
-Fridays). A spammed click could drain the API budget in seconds, so the
+Each pipeline run fires 4-5 LLM calls (one per signal agent + Meta-Manager
+on retune cycles). A spammed click could drain the API budget in seconds, so the
 limiter caps each user at N runs per rolling minute. These tests verify:
 
   - First N requests are allowed
