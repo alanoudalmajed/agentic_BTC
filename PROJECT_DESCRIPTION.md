@@ -165,11 +165,12 @@ thresholds.
 - **Persistence:** every run is logged to `meta_runs`. The most recent
   pending row is "consumed" by the next executed trade (linked via
   `trades.meta_run_id`).
-- **Scheduling:** the in-process meta-retrain loop fires on a fixed
-  cadence (Friday by default) and on cold start.
+- **Scheduling:** the in-process meta-retrain loop wakes daily at 04:30
+  UTC; per-user retune eligibility is decided by a rolling 7-day rule
+  (≥7 days since the user's last run). Cold-start sweeps are unchanged.
 
-Every 10 executed operations, an analytics review is also generated and
-written to `meta_reviews` (win rate, total/best/worst P&L, narrative).
+On the same rolling 7-day cadence, an analytics review is also generated
+and written to `meta_reviews` (win rate, total/best/worst P&L, narrative).
 
 ---
 
@@ -210,7 +211,7 @@ each in a transaction.
 | `users`            | Accounts (email, hashed password / Google ID), Binance keys (Fernet-encrypted), risk + scheduler opt-in. |
 | `trades`           | One row per pipeline run (multi-run-per-day supported via `id` PK + `ts_utc`). Includes signals, weights snapshot, action, execution result, wallet before/after, P&L, plus per-row **explainability + reproducibility** payloads (see below). |
 | `meta_runs`        | One row per Meta-Manager run (weights, score per agent, calibration thresholds). Linked to the trade that consumed it via `trades.meta_run_id`. |
-| `meta_reviews`     | Analytics review every 10 ops (win rate, P&L stats, narrative).        |
+| `meta_reviews`     | Analytics review on a rolling 7-day cadence (win rate, P&L stats, narrative). |
 | `audit_log`        | Append-only record of sensitive admin actions.                          |
 | `system_settings`  | Small key/value store (admin scheduler slots, etc.).                    |
 | `schema_migrations`| Tracks which migrations have been applied.                              |

@@ -7,7 +7,7 @@ row per day (no duplicates) — re-running the same date upserts the row.
 Tables:
   trades        — one row per trading day (signals + decision + execution)
   meta_runs     — one row per Meta-Manager run (weights only after refactor)
-  meta_reviews  — analytics review every 10 trades (LLM commentary)
+  meta_reviews  — analytics review on a rolling 7-day cadence (LLM commentary)
   users         — accounts + Binance creds + risk/trading limits
 
 Public API:
@@ -1021,7 +1021,7 @@ def _migration_013_trades_user_op_index(conn: sqlite3.Connection) -> None:
     """Add a compound index on `trades(user_id, operation_number)`.
 
     `trigger_meta_review` ranges by `user_id AND operation_number BETWEEN ?`
-    every 10 ops, and the existing indexes (user_id+date, user_id+ts_utc)
+    each review cycle, and the existing indexes (user_id+date, user_id+ts_utc)
     don't cover that predicate — SQLite was falling back to a per-user scan.
     Pure additive, transactional, idempotent (`IF NOT EXISTS`).
     """
@@ -1070,6 +1070,26 @@ def _migration_014_realised_pnl_and_open_qty(conn: sqlite3.Connection) -> None:
     """)
 
 
+def _migration_015_meta_runs_reasoning_backfill(conn: sqlite3.Connection) -> None:
+    """Replace legacy `meta_runs.reasoning` rows that reference the removed
+    10-trade gate.
+
+    Old rows were written by a path that has since been removed (the gate
+    that held weights at zero until 10 trades were executed). The text
+    "Insufficient trades (5 < 10). Using equal weights." still rendered raw
+    on the Meta page, telling users about a rule that no longer applies.
+
+    Idempotent: rewrites only rows whose `reasoning` LIKE '%Insufficient
+    trades%< 10%' (any prior count, e.g. "(5 < 10)" or "(0 < 10)"). Rich
+    LLM-era reasoning and current generic strings are untouched.
+    """
+    conn.execute(
+        "UPDATE meta_runs "
+        "SET reasoning = 'Legacy: pre-removal of 10-trade gate.' "
+        "WHERE reasoning LIKE '%Insufficient trades%< 10%'"
+    )
+
+
 _MIGRATIONS: list[tuple[str, callable]] = [
     ("2026_04_30_01_users_constraints",  _migration_001_users_constraints),
     ("2026_04_30_02_trades_with_fk",     _migration_002_trades_with_fk),
@@ -1084,6 +1104,7 @@ _MIGRATIONS: list[tuple[str, callable]] = [
     ("2026_05_02_12_backtest_metrics",      _migration_012_backtest_metrics),
     ("2026_05_02_13_trades_user_op_index",  _migration_013_trades_user_op_index),
     ("2026_05_02_14_realised_pnl_and_open_qty", _migration_014_realised_pnl_and_open_qty),
+    ("2026_05_10_15_meta_runs_reasoning_backfill", _migration_015_meta_runs_reasoning_backfill),
 ]
 
 
@@ -1872,9 +1893,9 @@ def save_trade(state: dict, user_id: int) -> None:
         record["action"], record["execution_status"], pnl_usdt, cumul_pnl,
     )
 
-    # Friday review is triggered out-of-band by the API layer (see
-    # api.py _meta_review_async) — we used to call _trigger_meta_review here
-    # synchronously, which blocked the trade response on a slow LLM call.
+    # Periodic review is triggered out-of-band by the API layer (see
+    # api.py _maybe_run_periodic_review) — we used to call trigger_meta_review
+    # here synchronously, which blocked the trade response on a slow LLM call.
 
 
 def load_history(user_id: int, limit: int | None = None) -> list[dict]:
@@ -2042,11 +2063,10 @@ def compute_equity_series(
 
 
 def needs_meta_review(user_id: int) -> bool:
-    """True on Fridays when this user has at least one trade and we haven't
-    already saved a meta review row for today. Used by the API layer to decide
-    whether to fire `_trigger_meta_review` in the background."""
-    if datetime.now(timezone.utc).weekday() != 4:
-        return False
+    """True when this user has at least one trade AND ≥7 days have elapsed
+    since their most recent meta review (or they have none yet). Used by the
+    API layer to decide whether to fire `trigger_meta_review` in the
+    background — aligned with Meta-Manager's rolling 7-day retune cadence."""
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     conn = _get_conn()
     try:
@@ -2056,12 +2076,30 @@ def needs_meta_review(user_id: int) -> bool:
         ).fetchone()
         if not op_row or not op_row["n"]:
             return False
-        already = conn.execute(
+        # Don't double-fire on the same day even if we technically rolled
+        # past the 7-day mark a few hours ago.
+        already_today = conn.execute(
             "SELECT 1 FROM meta_reviews WHERE user_id = ? "
             "AND substr(review_date, 1, 10) = ? LIMIT 1",
             (user_id, today),
         ).fetchone()
-        return not already
+        if already_today:
+            return False
+        last = conn.execute(
+            "SELECT review_date FROM meta_reviews WHERE user_id = ? "
+            "ORDER BY review_date DESC LIMIT 1",
+            (user_id,),
+        ).fetchone()
+        if not last:
+            return True
+        try:
+            last_dt = datetime.fromisoformat(str(last["review_date"]).replace("Z", "+00:00"))
+            if last_dt.tzinfo is None:
+                last_dt = last_dt.replace(tzinfo=timezone.utc)
+        except (ValueError, TypeError):
+            return True
+        elapsed_days = (datetime.now(timezone.utc).date() - last_dt.date()).days
+        return elapsed_days >= 7
     finally:
         conn.close()
 

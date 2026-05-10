@@ -123,7 +123,7 @@ box(ax, 0.5, 2.8, 3.2, 1.3,
 box(ax, 4.4, 2.8, 5.2, 1.3,
     "MEMORY (SQLite — trading.db)\n\n"
     "• trades table  (operation_number, signals, P&L, weights)\n"
-    "• meta_reviews table  (LLM review every 10 ops, full logs)",
+    "• meta_reviews table  (LLM review on rolling 7-day cadence, full logs)",
     fc=C_OUT, fontsize=8)
 box(ax, 10.3, 2.8, 3.2, 1.3,
     "EMAIL NOTIFIER\n(SMTP / Gmail)\n\nBUY / SELL / ERROR\n→ alanoud7m@gmail.com",
